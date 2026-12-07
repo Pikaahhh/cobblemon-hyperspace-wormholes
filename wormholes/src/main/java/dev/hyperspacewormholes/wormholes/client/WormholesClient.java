@@ -2,6 +2,7 @@ package dev.hyperspacewormholes.wormholes.client;
 
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.CosmicJar;
+import dev.hyperspacewormholes.wormholes.ForestBlocks;
 import dev.hyperspacewormholes.wormholes.LuminescentIce;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.client.render.LodestoneLabelRenderer;
@@ -42,14 +43,15 @@ import net.minecraft.world.phys.Vec3;
  * Client entry point for the wormholes half. Hooks up renderers, dimension effects, keybinds, packet receivers, the HUD and
  * render hooks, the Ultra worlds' own music and skies, and Luminescent Ice's tint and gradient. The Ultra Jungle keeps the
  * overworld's sky with the clouds at y 260, over the tallest swole trees; the warp, Deep Sea, Cliff World, Plant, Desert,
- * Megalopolis and Ruin have none of vanilla's. Also the Megalopolis fight's scenes (Cinematics) and Light That Burns the Sky's
- * animation (BurnsSkyClient).
+ * Megalopolis, Ruin and Forest have none of vanilla's. Also the Megalopolis fight's scenes (Cinematics), Light That Burns the
+ * Sky's animation (BurnsSkyClient) and the mode screen (ModeScreen).
  */
 public class WormholesClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientPlayNetworking.registerGlobalReceiver(GameplayConfig.Sync.TYPE, (payload, context) -> GameplayConfig.receive(payload));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> GameplayConfig.forgetServer());
+        ModeScreen.register();
         EntityRendererRegistry.register(Wormholes.WORMHOLE, WormholeEntityRenderer::new);
         BlockEntityRenderers.register(Lodestones.BLOCK_ENTITY, LodestoneLabelRenderer::new);
         Block[] ice = LuminescentIce.family().toArray(Block[]::new);
@@ -57,6 +59,13 @@ public class WormholesClient implements ClientModInitializer {
         ColorProviderRegistry.BLOCK.register((state, level, pos, tint) -> LuminescentIce.colour(pos == null ? 64 : pos.getY()),
                 ice);
         ColorProviderRegistry.ITEM.register((stack, tint) -> LuminescentIce.colour(70), LuminescentIce.ITEM);
+        ColorProviderRegistry.BLOCK.register((state, level, pos, tint) -> ForestBlocks.leafTint(pos, tint), ForestBlocks.BLOSSOM);
+        ColorProviderRegistry.BLOCK.register((state, level, pos, tint) -> ForestBlocks.litterTint(pos), ForestBlocks.LEAF_LITTER);
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderType.cutout(), ForestBlocks.BLOSSOM, ForestBlocks.LEAF_LITTER);
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderType.cutoutMipped(), ForestBlocks.SKY_LEAVES);
+        ColorProviderRegistry.BLOCK.register((state, level, pos, tint) -> level != null && pos != null
+                ? net.minecraft.client.renderer.BiomeColors.getAverageFoliageColor(level, pos)
+                : net.minecraft.world.level.FoliageColor.getDefaultColor(), ForestBlocks.SKY_LEAVES);
         LuminescentIceModel.register();
         ItemProperties.register(CosmicJar.ITEM, Wormholes.id("energy"),
                 (stack, level, entity, seed) -> CosmicJar.energy(stack) / (float) CosmicJar.CAPACITY);
@@ -64,11 +73,13 @@ public class WormholesClient implements ClientModInitializer {
         DimensionRenderingRegistry.registerDimensionEffects(Wormholes.id("ultra_warp"), new UltraWarpEffects());
         DimensionRenderingRegistry.registerDimensionEffects(Wormholes.id("ultra_jungle"), new UltraJungleEffects());
         DimensionRenderingRegistry.registerDimensionEffects(Wormholes.id("ultra_ruin"), new UltraRuinEffects());
+        DimensionRenderingRegistry.registerDimensionEffects(Wormholes.id("ultra_forest"), new UltraRuinEffects());
         DimensionRenderingRegistry.registerSkyRenderer(Wormholes.ULTRA_WARP, TunnelRenderer::renderSky);
         DimensionRenderingRegistry.registerCloudRenderer(Wormholes.ULTRA_WARP, context -> {});
         DimensionRenderingRegistry.registerCloudRenderer(Wormholes.ULTRA_DEEP_SEA, context -> {});
         DimensionRenderingRegistry.registerCloudRenderer(Wormholes.WILDS_CLIFF, context -> {});
         DimensionRenderingRegistry.registerSkyRenderer(Wormholes.ULTRA_PLANT, UltraPlantSky::render);
+        DimensionRenderingRegistry.registerSkyRenderer(Wormholes.ULTRA_FOREST, UltraForestSky::render);
         DimensionRenderingRegistry.registerCloudRenderer(Wormholes.ULTRA_PLANT, context -> {});
         DimensionRenderingRegistry.registerCloudRenderer(Wormholes.ULTRA_DESERT, context -> {});
         DimensionRenderingRegistry.registerSkyRenderer(Wormholes.ULTRA_MEGALOPOLIS, UltraMegalopolisSky::render);
@@ -78,6 +89,7 @@ public class WormholesClient implements ClientModInitializer {
         WorldRenderEvents.AFTER_TRANSLUCENT.register(TunnelRenderer::renderAfterWater);
         WorldRenderEvents.AFTER_ENTITIES.register(SkyClouds::render);
         WorldRenderEvents.START.register(context -> WormholeEntityRenderer.clearQueued());
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(WormholeEntityRenderer::saveSolidDepth);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(WormholeEntityRenderer::drawAfterWater);
         WorldRenderEvents.LAST.register(WormholeEntityRenderer::drawLast);
         WorldRenderEvents.START.register(ShadowThroughWater::keepDrawn);
@@ -100,6 +112,9 @@ public class WormholesClient implements ClientModInitializer {
         UltraBurstScene.register();
         ClientPlayNetworking.registerGlobalReceiver(BossTransitionPayload.TYPE, (p, c) -> BossTransition.start(p));
         ClientTickEvents.END_CLIENT_TICK.register(BossTransition::tick);
+        ClientPlayNetworking.registerGlobalReceiver(dev.hyperspacewormholes.wormholes.network.MinibossCameraPayload.TYPE,
+                (p, c) -> dev.hyperspacewormholes.wormholes.client.battlecamera.BattleCamera.fixedShot(
+                        new net.minecraft.world.phys.Vec3(p.x(), p.y(), p.z()), new net.minecraft.world.phys.Vec3(p.lookX(), p.lookY(), p.lookZ()), p.fov()));
         WarpRenderTypes.register();
         BurnsSkyClient.register();
         BossClient.register();
@@ -112,6 +127,8 @@ public class WormholesClient implements ClientModInitializer {
         NecrozmaWeakened.register();
         UltraPlantAmbience.register();
         StatueMeshes.register();
+        ForestLightShafts.register();
+        ForestTrees.register();
         RoarClient.registerKey();
         ClientTickEvents.END_CLIENT_TICK.register(RoarClient::tick);
 
@@ -144,7 +161,7 @@ public class WormholesClient implements ClientModInitializer {
         }
     }
 
-    /** The Ultra Ruin's haze: its sky is nothing but the biome's fog colour, which no hour dims and no sunset tints. */
+    /** The Ultra Ruin's and Ultra Forest's haze: the sky is nothing but the biome's fog colour, which no hour dims and no sunset tints. */
     private static final class UltraRuinEffects extends DimensionSpecialEffects {
         UltraRuinEffects() {
             super(Float.NaN, true, SkyType.NONE, false, false);

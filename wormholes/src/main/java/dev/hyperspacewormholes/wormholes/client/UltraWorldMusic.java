@@ -53,7 +53,6 @@ public final class UltraWorldMusic extends AbstractTickableSoundInstance impleme
     private static boolean reactiveLooked;
 
     private final float rise;
-
     private boolean fading;
 
     private UltraWorldMusic(SoundEvent theme, boolean fadeIn, float rise) {
@@ -106,6 +105,7 @@ public final class UltraWorldMusic extends AbstractTickableSoundInstance impleme
         if (theme == null || wait > 0) return;
         wait = RETRY_TICKS;
         mc.getMusicManager().stopPlaying();
+        if (sinceHold < Integer.MAX_VALUE) Wormholes.LOGGER.debug("[music] {} fades back in {} ticks after the last hold", theme.getLocation(), sinceHold);
         boolean arriving = UltraWormholeMusic.isPlaying();
         current = new UltraWorldMusic(theme, arriving || sinceHold < Integer.MAX_VALUE, arriving ? ARRIVE_PER_TICK : FADE_PER_TICK);
         sinceHold = Integer.MAX_VALUE;

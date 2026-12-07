@@ -85,9 +85,9 @@ public final class WildsShadows {
         }
     }
 
+    private static final List<Shadow> HIDDEN = new ArrayList<>();
     private record Trip(ResourceKey<Level> world, @Nullable UUID player) {}
 
-    private static final List<Shadow> HIDDEN = new ArrayList<>();
     private static final Map<Trip, UUID> CURRENT = new HashMap<>();
     private static final List<PokemonEntity> STALE = new ArrayList<>();
 

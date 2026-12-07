@@ -13,7 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(value = ParticleStorm.class, remap = false)
 public abstract class HitCheckMixin {
     @Inject(method = "spawn()V", at = @At("HEAD"), require = 0)
-    private void horizons_movefx$prepare(CallbackInfo ci) {
+    private void horizons_movefx$logHit(CallbackInfo ci) {
         HitCheck.prepare((ParticleStorm) (Object) this);
+        HitCheck.log((ParticleStorm) (Object) this);
     }
 }

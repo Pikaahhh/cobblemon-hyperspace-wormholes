@@ -3,7 +3,7 @@ package dev.hyperspacewormholes.wormholes;
 import com.cobblemon.mod.common.Cobblemon;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -12,14 +12,21 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.GameRules;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
- * The gameplay settings, config/hyperspace_wormholes_gameplay.json (written on first start), also shown in Mod Menu.
+ * The gameplay settings, config/hyperspace_wormholes_gameplay.json (written on first start), also shown under Config in the mods list.
  * Every default matches how the mod plays without the file. Pity of 0 turns that pity off. The ring lists run no rings,
  * one, two, top tier. wormholeRingWeights multiply the odds of each ring count. wormholeShinyOneIn is the shiny chance
  * of a regular wormhole Pokemon as "1 in N" for no rings up to three, the ring ones as they are after 5,000 light-years
@@ -28,17 +35,23 @@ import java.util.Arrays;
  * wormholeLegendaryShinyOneIn and wormholeUltraBeastShinyOneIn are the "1 in N" shiny odds of legendaries (mythicals
  * and paradox Pokemon too) and Ultra Beasts past wormholes and from the Item Analyser, hyperspaceLegendaryShinyOneIn
  * Hyperspace's legendary bosses; 0, the default, is Cobblemon's own shiny rate (specialShinyRate).
- * distortionStarWeights are relative weights for 1 to 5 stars. A power multiplier of 1 is normal
- * and 0 turns that power off. maxDistortionsPerPlayer is how many a player keeps around them where the world has most,
- * half that in the quieter areas. distortionMinutes is how long a distortion stays. distortionsAvoidBases keeps new ones
- * distortionBaseDistance blocks from online players' respawn points and out of chunks players have spent an hour around. The legendary switches turn off each way of getting a legendary: Hyperspace's legendary
- * spawns, legendaries past wormholes, catching a beaten boss, and the Item Analyser's Cosmog. legendaryMonuments is MONUMENTS (Legendary Monuments'
- * own legendaries are left out of Hyperspace when it is installed) or BOTH. A server's values go to its players (Sync),
- * because the wormhole tunnel is worked out on both sides and has to match.
+ * distortionStarWeights are relative weights for 1 to 5 stars in Progression, standardDistortionStarWeights in Standard.
+ * The wormhole rarity settings (wormholeColourWeights, wormholeLegendaryChanceMultiplier, ultraBeastWorldWeights)
+ * multiply the game's odds: 1 is normal and 0 is never. progressionBeatenUltraBeastWeight makes the worlds of Ultra
+ * Beasts a Progression player has already beaten rarer until they beat Necrozma. showModeScreen asks players who
+ * haven't picked a mode which one they want. A power multiplier of 1 is normal and 0 turns that power off. bossCatches
+ * and cosmogSummon turn off catching a beaten boss and the Item Analyser's Cosmog. legendaryMonuments is MONUMENTS
+ * (Legendary Monuments' own legendaries are left out of Hyperspace when it is installed) or BOTH. A server's values go
+ * to its players (Sync), because the wormhole tunnel is worked out on both sides and has to match.
+ * The distortion, hard mode, legendary and Data Monitor switches are gamerules (Wormholes). If an older file still has
+ * them, moveToGameRules copies them into the world's gamerules once and drops them from the file.
  */
 public final class GameplayConfig {
-    public static final int RING_TIERS = 4, STARS = 5, MAX_DISTORTIONS = 16, MAX_DISTORTION_MINUTES = 10080, MAX_BASE_DISTANCE = 1000;
+    public static final int RING_TIERS = 4, STARS = 5;
     public static final String MONUMENTS = "monuments", BOTH = "both";
+    public static final List<String> COLOURS = List.of("red", "green", "yellow", "blue", "white", "purple", "orange", "gold");
+    public static final List<String> ULTRA_BEASTS = List.of("nihilego", "buzzwole", "pheromosa", "xurkitree", "kartana",
+            "celesteela", "guzzlord", "necrozma", "stakataka", "blacephalon", "poipole");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FILE = Wormholes.MOD_ID + "_gameplay.json";
     private static final double MOST = 1000, MOST_ONE_IN = 1_000_000;
@@ -53,6 +66,10 @@ public final class GameplayConfig {
     public Double wormholeBaseShinyChance;
     public Double wormholeShinyMultiplierPerRing;
     public double[] wormholeRingWeights = {1, 1, 1, 1};
+    public Map<String, Double> wormholeColourWeights = ones(COLOURS);
+    public double wormholeLegendaryChanceMultiplier = 1;
+    public Map<String, Double> ultraBeastWorldWeights = ones(ULTRA_BEASTS);
+    public double progressionBeatenUltraBeastWeight = 0.25;
     public double wormholeLegendaryShinyOneIn = 0;
     public double wormholeUltraBeastShinyOneIn = 0;
     public double hyperspaceLegendaryShinyOneIn = 0;
@@ -64,20 +81,15 @@ public final class GameplayConfig {
     public double bigHaulPowerMultiplier = 1;
     public double encounterPowerMultiplier = 1;
     public double catchingPowerMultiplier = 1;
-    public int maxDistortionsPerPlayer = 2;
-    public int distortionMinutes = 60;
-    public boolean distortionsAvoidBases = false;
-    public int distortionBaseDistance = 128;
     public int[] distortionStarWeights = {35, 28, 20, 12, 5};
-    public boolean bossHardModeAlwaysOn = false;
-    public boolean monitorBreaksFromLightning = true;
-    public boolean monitorBreaksFromElectricMoves = true;
-    public boolean monitorBreaksFromOtherMoves = true;
-    public boolean hyperspaceLegendaries = true;
-    public boolean wormholeLegendaries = true;
+    public int[] standardDistortionStarWeights = {28, 26, 22, 16, 8};
     public boolean bossCatches = true;
     public boolean cosmogSummon = true;
     public String legendaryMonuments = MONUMENTS;
+    public boolean showModeScreen = true;
+    private Integer maxDistortionsPerPlayer, distortionMinutes, distortionBaseDistance;
+    private Boolean distortionsAvoidBases, bossHardModeAlwaysOn, monitorBreaksFromElectricMoves, monitorBreaksFromOtherMoves,
+            hyperspaceLegendaries, wormholeLegendaries;
 
     /** "1 in N" for each ring count; the defaults round the game's chances at 5,000 light-years (1%, 10%, 19%, 36%) to 1 in 100, 10, 5 and 3. */
     public static final class ShinyOdds {
@@ -143,6 +155,43 @@ public final class GameplayConfig {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             if (ServerPlayNetworking.canSend(handler.getPlayer(), Sync.TYPE)) ServerPlayNetworking.send(handler.getPlayer(), new Sync(GSON.toJson(instance)));
         });
+        ServerLifecycleEvents.SERVER_STARTED.register(GameplayConfig::moveToGameRules);
+    }
+
+    private static void moveToGameRules(MinecraftServer server) {
+        GameplayConfig c = instance;
+        if (c.maxDistortionsPerPlayer == null && c.distortionMinutes == null && c.distortionBaseDistance == null
+                && c.distortionsAvoidBases == null && c.bossHardModeAlwaysOn == null && c.monitorBreaksFromElectricMoves == null
+                && c.monitorBreaksFromOtherMoves == null && c.hyperspaceLegendaries == null && c.wormholeLegendaries == null) return;
+        GameRules rules = server.getGameRules();
+        whole(server, rules, Wormholes.MAX_DISTORTIONS_PER_PLAYER, c.maxDistortionsPerPlayer, 2, 0, 16);
+        whole(server, rules, Wormholes.DISTORTION_LIFE_TIME, c.distortionMinutes, 60, 1, 10080);
+        whole(server, rules, Wormholes.DISTORTION_BASE_DISTANCE, c.distortionBaseDistance, 128, 0, 1000);
+        toggle(server, rules, Wormholes.DISTORTION_AVOID_BASES, c.distortionsAvoidBases, false);
+        toggle(server, rules, Wormholes.ENABLE_HARD_BOSS_MODE, c.bossHardModeAlwaysOn, false);
+        toggle(server, rules, Wormholes.ENABLE_LEGENDARY_HYPERSPACE, c.hyperspaceLegendaries, true);
+        toggle(server, rules, Wormholes.ENABLE_LEGENDARY_WORMHOLE, c.wormholeLegendaries, true);
+        boolean electric = c.monitorBreaksFromElectricMoves == null || c.monitorBreaksFromElectricMoves;
+        boolean other = c.monitorBreaksFromOtherMoves == null || c.monitorBreaksFromOtherMoves;
+        if (electric != other) Wormholes.LOGGER.debug("Old Data Monitor settings were mixed (electric {}, other moves {}); moveBreaksMonitor stays on", electric, other);
+        toggle(server, rules, Wormholes.MOVE_BREAKS_MONITOR, electric || other, true);
+        c.maxDistortionsPerPlayer = c.distortionMinutes = c.distortionBaseDistance = null;
+        c.distortionsAvoidBases = c.bossHardModeAlwaysOn = c.monitorBreaksFromElectricMoves = c.monitorBreaksFromOtherMoves = null;
+        c.hyperspaceLegendaries = c.wormholeLegendaries = null;
+        write();
+    }
+
+    private static void whole(MinecraftServer server, GameRules rules, GameRules.Key<GameRules.IntegerValue> key, Integer old, int fresh, int least, int most) {
+        if (old == null || old == fresh || rules.getInt(key) != fresh) return;
+        int value = Mth.clamp(old, least, most);
+        rules.getRule(key).set(value, server);
+        Wormholes.LOGGER.debug("Moved the old {} setting into this world's gamerule {} = {}", FILE, key.getId(), value);
+    }
+
+    private static void toggle(MinecraftServer server, GameRules rules, GameRules.Key<GameRules.BooleanValue> key, Boolean old, boolean fresh) {
+        if (old == null || old == fresh || rules.getBoolean(key) != fresh) return;
+        rules.getRule(key).set(old, server);
+        Wormholes.LOGGER.debug("Moved the old {} setting into this world's gamerule {} = {}", FILE, key.getId(), old);
     }
 
     public static void receive(Sync sync) {
@@ -167,6 +216,7 @@ public final class GameplayConfig {
 
     public static void save(GameplayConfig edited, boolean ownWorld) {
         edited.tidy();
+        edited.keepOld(instance);
         instance = edited;
         if (ownWorld) synced = null;
         write();
@@ -200,6 +250,18 @@ public final class GameplayConfig {
         }
     }
 
+    private void keepOld(GameplayConfig from) {
+        maxDistortionsPerPlayer = from.maxDistortionsPerPlayer;
+        distortionMinutes = from.distortionMinutes;
+        distortionBaseDistance = from.distortionBaseDistance;
+        distortionsAvoidBases = from.distortionsAvoidBases;
+        bossHardModeAlwaysOn = from.bossHardModeAlwaysOn;
+        monitorBreaksFromElectricMoves = from.monitorBreaksFromElectricMoves;
+        monitorBreaksFromOtherMoves = from.monitorBreaksFromOtherMoves;
+        hyperspaceLegendaries = from.hyperspaceLegendaries;
+        wormholeLegendaries = from.wormholeLegendaries;
+    }
+
     private void tidy() {
         GameplayConfig fresh = new GameplayConfig();
         hoopaPity = Math.max(0, hoopaPity);
@@ -209,6 +271,10 @@ public final class GameplayConfig {
         for (int i = 0; i < RING_TIERS; i++) wormholeShinyOneIn.set(i, oneIn(wormholeShinyOneIn.get(i), fresh.wormholeShinyOneIn.get(i)));
         wormholeRingWeights = list(wormholeRingWeights, fresh.wormholeRingWeights);
         if (Arrays.stream(wormholeRingWeights).sum() <= 0) wormholeRingWeights = fresh.wormholeRingWeights;
+        wormholeColourWeights = weights(wormholeColourWeights, COLOURS);
+        wormholeLegendaryChanceMultiplier = number(wormholeLegendaryChanceMultiplier);
+        ultraBeastWorldWeights = weights(ultraBeastWorldWeights, ULTRA_BEASTS);
+        progressionBeatenUltraBeastWeight = number(progressionBeatenUltraBeastWeight);
         wormholeLegendaryShinyOneIn = specialOneIn(wormholeLegendaryShinyOneIn);
         wormholeUltraBeastShinyOneIn = specialOneIn(wormholeUltraBeastShinyOneIn);
         hyperspaceLegendaryShinyOneIn = specialOneIn(hyperspaceLegendaryShinyOneIn);
@@ -220,11 +286,8 @@ public final class GameplayConfig {
         bigHaulPowerMultiplier = number(bigHaulPowerMultiplier);
         encounterPowerMultiplier = number(encounterPowerMultiplier);
         catchingPowerMultiplier = number(catchingPowerMultiplier);
-        maxDistortionsPerPlayer = Math.max(0, Math.min(MAX_DISTORTIONS, maxDistortionsPerPlayer));
-        distortionMinutes = Math.max(1, Math.min(MAX_DISTORTION_MINUTES, distortionMinutes));
-        distortionBaseDistance = Math.max(0, Math.min(MAX_BASE_DISTANCE, distortionBaseDistance));
-        if (distortionStarWeights == null || distortionStarWeights.length != STARS || Arrays.stream(distortionStarWeights).anyMatch(w -> w < 0)
-                || Arrays.stream(distortionStarWeights).sum() <= 0) distortionStarWeights = fresh.distortionStarWeights;
+        distortionStarWeights = stars(distortionStarWeights, fresh.distortionStarWeights);
+        standardDistortionStarWeights = stars(standardDistortionStarWeights, fresh.standardDistortionStarWeights);
         if (!BOTH.equals(legendaryMonuments)) legendaryMonuments = MONUMENTS;
     }
 
@@ -240,7 +303,7 @@ public final class GameplayConfig {
             double percent = Math.min(100, base + LEGACY_RING_PERCENT[i] * perRing);
             wormholeShinyOneIn.set(i, percent <= 0 ? 0 : 100 / percent);
         }
-        Wormholes.LOGGER.info("Shiny settings from before 2.1.0 ({}% base, x{} per ring) are now 1 in {}, {}, {} and {}", base, perRing,
+        Wormholes.LOGGER.debug("Shiny settings from before 2.1.0 ({}% base, x{} per ring) are now 1 in {}, {}, {} and {}", base, perRing,
                 wormholeShinyOneIn.noRings, wormholeShinyOneIn.oneRing, wormholeShinyOneIn.twoRings, wormholeShinyOneIn.threeRings);
     }
 
@@ -261,6 +324,43 @@ public final class GameplayConfig {
 
     public boolean leaveToMonuments() {
         return !BOTH.equals(legendaryMonuments);
+    }
+
+    private static int[] stars(int[] read, int[] fresh) {
+        if (read == null || read.length != STARS || Arrays.stream(read).anyMatch(w -> w < 0) || Arrays.stream(read).sum() <= 0) return fresh;
+        return read;
+    }
+
+    private static Map<String, Double> ones(List<String> keys) {
+        Map<String, Double> map = new LinkedHashMap<>();
+        for (String key : keys) map.put(key, 1.0);
+        return map;
+    }
+
+    private static Map<String, Double> weights(Map<String, Double> read, List<String> keys) {
+        Map<String, Double> map = new LinkedHashMap<>();
+        for (String key : keys) {
+            Double value = read == null ? null : read.get(key);
+            map.put(key, value == null ? 1 : number(value));
+        }
+        return map;
+    }
+
+    public static Map<String, Double> copyWeights(Map<String, Double> from) {
+        return new LinkedHashMap<>(from);
+    }
+
+    /** How much a colour's wormholes are weighted (the colour names in COLOURS; the game's blue is WATER). */
+    public double colourWeight(String colour) {
+        Double value = wormholeColourWeights.get(colour.toLowerCase(Locale.ROOT));
+        return value == null ? 1 : value;
+    }
+
+    /** How much a white wormhole is weighted towards this Ultra Beast's world (1 for any not listed). */
+    public double ultraBeastWeight(String species) {
+        String name = species.substring(species.indexOf(':') + 1).toLowerCase(Locale.ROOT);
+        Double value = ultraBeastWorldWeights.get(name);
+        return value == null ? 1 : value;
     }
 
     private static double[] list(double[] read, double[] fresh) {

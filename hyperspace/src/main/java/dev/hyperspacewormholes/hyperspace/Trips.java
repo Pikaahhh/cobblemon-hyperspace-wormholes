@@ -159,7 +159,9 @@ public class Trips {
         Spawns.sweep(portal.island);
         Tasks.arrive(player, trip);
         if (trip.hoopa) HoopaEvent.enter(player, trip.island);
-        if (trip.legendaryPending) HyperspaceAdvancements.legendary(player);
+        // awarded on entering a Hyperspace that holds a legendary or Mega
+        // (Progression: only once the legendary has really come for them, Spawns.spawnLegendary)
+        if (trip.legendaryPending && !dev.hyperspacewormholes.wormholes.modes.HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
         if (trip.megaPending) HyperspaceAdvancements.mega(player);
         notifySound(player, SoundEvents.PORTAL_TRAVEL, 0.4f, 1.4f);
         return true;

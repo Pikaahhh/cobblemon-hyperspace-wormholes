@@ -1,0 +1,80 @@
+{
+  "ambientocclusion": false,
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "star": "hyperspace_wormholes:block/ultra_forest_star_12",
+    "particle": "hyperspace_wormholes:block/ultra_forest_star_12"
+  },
+  "elements": [
+    {
+      "from": [
+        2.0,
+        0,
+        8
+      ],
+      "to": [
+        14.0,
+        6,
+        8
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "texture": "#star",
+          "uv": [
+            0,
+            0,
+            12.0,
+            6.0
+          ],
+          "tintindex": 0
+        },
+        "south": {
+          "texture": "#star",
+          "uv": [
+            0,
+            0,
+            12.0,
+            6.0
+          ],
+          "tintindex": 0
+        }
+      }
+    },
+    {
+      "from": [
+        8,
+        0,
+        2.0
+      ],
+      "to": [
+        8,
+        6,
+        14.0
+      ],
+      "shade": false,
+      "faces": {
+        "east": {
+          "texture": "#star",
+          "uv": [
+            0,
+            0,
+            12.0,
+            6.0
+          ],
+          "tintindex": 0
+        },
+        "west": {
+          "texture": "#star",
+          "uv": [
+            0,
+            0,
+            12.0,
+            6.0
+          ],
+          "tintindex": 0
+        }
+      }
+    }
+  ]
+}

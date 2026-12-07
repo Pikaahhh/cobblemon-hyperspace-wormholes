@@ -5,12 +5,12 @@ import dev.hyperspacewormholes.wormholes.ride.HomePoint;
 import dev.hyperspacewormholes.wormholes.ride.Mounts;
 import dev.hyperspacewormholes.wormholes.ride.RideLegend;
 import dev.hyperspacewormholes.wormholes.ride.WaysHome;
+import dev.hyperspacewormholes.wormholes.ride.WarpTunnel;
 import dev.hyperspacewormholes.wormholes.ride.UltraDimensions;
 import dev.hyperspacewormholes.wormholes.ride.UltraWarpRide;
 import dev.hyperspacewormholes.wormholes.ride.WormholeDestinations;
 import dev.hyperspacewormholes.wormholes.ride.WormholeOrder;
 import dev.hyperspacewormholes.wormholes.ride.WormholeType;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -21,7 +21,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
@@ -67,17 +66,15 @@ public class WormholeEntity extends Entity {
             SynchedEntityData.defineId(WormholeEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ENTERED_BY =
             SynchedEntityData.defineId(WormholeEntity.class, EntityDataSerializers.INT);
-    private static final int WATER_REACH = 5;
     private static final double MOUTH_RADIUS = RIM * 0.8;
     private static final double WELL_DEPTH = RADIUS * 1.8 * 0.6;
     private static final double MOUTH_REACH = 0.8;
 
     private @Nullable HomePoint returnTo;
+    private final Map<UUID, HomePoint> returns = new HashMap<>();
     private final Map<UUID, Double> lastAlong = new HashMap<>();
     private boolean singleUse;
     private boolean decorative;
-    private boolean nearWater;
-    private boolean submerged;
     private boolean commanded;
     private int closesAt;
     private int closingFor = -1;
@@ -151,7 +148,7 @@ public class WormholeEntity extends Entity {
     }
 
     public void setRings(int rings) {
-        entityData.set(RINGS, Mth.clamp(rings, 0, 4));
+        entityData.set(RINGS, Mth.clamp(rings, 0, WarpTunnel.GAME_TOP_RINGS));
     }
 
     public WormholeType getWormholeType() {
@@ -179,6 +176,15 @@ public class WormholeEntity extends Entity {
         this.decorative = decorative;
     }
 
+    public void addReturn(UUID owner, HomePoint home) {
+        returns.put(owner, home);
+        if (returnTo == null) returnTo = home;
+    }
+
+    public boolean isDecorative() {
+        return decorative;
+    }
+
     public void setReturnTo(@Nullable HomePoint returnTo) {
         this.returnTo = returnTo;
     }
@@ -186,29 +192,6 @@ public class WormholeEntity extends Entity {
     @Override
     public boolean shouldBeSaved() {
         return returnTo == null && !decorative && !isClosing() && super.shouldBeSaved();
-    }
-
-    public boolean isNearWater() {
-        return nearWater;
-    }
-
-    private boolean findWater() {
-        BlockPos middle = BlockPos.containing(center());
-        for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-WATER_REACH, -WATER_REACH, -WATER_REACH),
-                middle.offset(WATER_REACH, WATER_REACH, WATER_REACH))) {
-            if (level().getFluidState(pos).is(FluidTags.WATER)) return true;
-        }
-        return false;
-    }
-
-    public boolean isSubmerged() {
-        return submerged;
-    }
-
-    private boolean findSubmerged() {
-        Vec3 middle = center();
-        return level().getFluidState(BlockPos.containing(middle)).is(FluidTags.WATER)
-                && level().getFluidState(BlockPos.containing(middle.add(0, RIM * getScale() + 1, 0))).is(FluidTags.WATER);
     }
 
     public Vec3 center() {
@@ -221,10 +204,6 @@ public class WormholeEntity extends Entity {
         if (level().isClientSide) {
             if (isClosing()) closingFor++;
             else spawnSwirlParticles();
-            if (tickCount % 10 == 1) {
-                nearWater = findWater();
-                submerged = nearWater && findSubmerged();
-            }
             return;
         }
         if (isClosing()) {
@@ -265,7 +244,7 @@ public class WormholeEntity extends Entity {
             if (returnTo != null) {
                 if (tickCount >= 60 && UltraWarpRide.canUseWayHome(player)
                         && inMouth(vehicle != null ? vehicle : player)) {
-                    WaysHome.send(player, returnTo);
+                    WaysHome.send(player, returns.getOrDefault(player.getUUID(), returnTo));
                     if (closesOnUse()) {
                         enteredOn(vehicle);
                         close();
@@ -295,7 +274,7 @@ public class WormholeEntity extends Entity {
                     return;
                 }
             } else {
-                UltraWarpRide.enter(player, returnPos, yaw, order);
+                UltraWarpRide.enter(player, returnPos, yaw, order, commanded);
                 if (singleUse || closesOnUse()) {
                     enteredOn(vehicle);
                     closesAt = tickCount + UltraWarpRide.ENTRY_DELAY_TICKS;

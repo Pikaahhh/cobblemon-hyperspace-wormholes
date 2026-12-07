@@ -181,7 +181,7 @@ public final class StructureWormholes {
         int lifetime = WormholeDestinations.RETURN_WORMHOLE_TICKS + RiderArrival.TICKS;
         WormholeEntity wormhole = WormholeDestinations.open(level, spot.wormholeBase(), spot.yaw(), 0f, 1f,
                 WormholeType.PURPLE, lifetime, false);
-        wormhole.setReturnTo(home);
+        wormhole.addReturn(owner.getUUID(), home);
         WaysHome.track(wormhole, lifetime, owner.getUUID());
         return wormhole;
     }

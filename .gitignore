@@ -7,3 +7,6 @@ bin/
 # Editor and the old, never-used repository
 .vscode/
 .git-disabled/
+# Local copies of compile-only mod jars (licences don't allow committing them)
+libs/
+compile.log

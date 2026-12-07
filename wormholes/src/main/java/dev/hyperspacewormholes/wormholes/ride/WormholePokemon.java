@@ -14,8 +14,10 @@ import com.cobblemon.mod.common.pokemon.Species;
 import dev.hyperspacewormholes.wormholes.WormholeConfig;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.PokemonTags;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -28,11 +30,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Picks the wild Pokemon waiting past each tunnel wormhole from its colour, plus its level and its shiny and alpha odds from its rings.
  * Normal wormholes use the level tags, legendaries and Ultra Beasts have their own pools, and the Ultra Space Wilds use each colour's pool file (WormholePools), some legendaries needing certain legendaries in the party as in the game.
  * Odds follow the wormhole's rings and the light-years flown (WarpTunnel.band); legendaries and Ultra Beasts use the shiny odds from the settings. Necrozma is only ever had by beating it (NecrozmaFight), and species Cobblemon hasn't implemented are skipped.
+ * wormholeLegendaryChanceMultiplier and ultraBeastWorldWeights from the settings scale the legendary chance and each
+ * Ultra Beast world's share.
  */
 public final class WormholePokemon {
     public static final List<String> CATEGORIES = List.of("regular", "legendary", "mythical", "ultra_beast", "paradox");
@@ -68,9 +73,8 @@ public final class WormholePokemon {
     public static @Nullable String ultraBeastOfType(String type, RandomSource random) {
         String wanted = type.toLowerCase(Locale.ROOT);
         List<Candidate> pool = ultraBeasts().stream().filter(c -> c.types().contains(wanted)).toList();
-        if (pool.isEmpty()) return null;
-        Candidate chosen = pool.get(random.nextInt(pool.size()));
-        return spawn(chosen, LEGENDARY_LEVEL, wildShiny(chosen, random));
+        Candidate chosen = byUltraBeastWeight(pool, random);
+        return chosen == null ? null : spawn(chosen, LEGENDARY_LEVEL, wildShiny(chosen, random));
     }
 
     /** The Item Analyser's regular Pokemon: every Wilds colour's pokemon list together, by their weights and levels,
@@ -131,21 +135,25 @@ public final class WormholePokemon {
             case GOLD -> withoutClonedLegends(legendaries());
             default -> regular(difficulty);
         };
-        if (pool.isEmpty()) return null;
-        Candidate chosen = pool.get(random.nextInt(pool.size()));
+        Candidate chosen = type == WormholeType.WHITE ? byUltraBeastWeight(pool, random)
+                : pool.isEmpty() ? null : pool.get(random.nextInt(pool.size()));
+        if (chosen == null) return null;
         int level = type == WormholeType.WHITE || type == WormholeType.GOLD ? LEGENDARY_LEVEL : LEVELS[difficulty - 1];
         return spawn(chosen, level, ringShiny(chosen, rings, random));
     }
 
-    public static @Nullable String wilds(ResourceKey<Level> world, WormholeType type, int rings, double lightYears,
+    public static @Nullable String wilds(MinecraftServer server, ResourceKey<Level> world, WormholeType type, int rings, double lightYears,
                                          RandomSource random, @Nullable ServerPlayer player) {
         WormholePools.Pool pool = WormholePools.of(world);
         boolean game = WormholeConfig.get().gameWormholeColours;
         int band = WarpTunnel.band(lightYears);
-        boolean legend = GameplayConfig.get().wormholeLegendaries
-                && (game ? random.nextDouble() < legendChance(rings, band) : rings >= WILDS_LEGEND_RINGS);
+        double multiplier = GameplayConfig.get().wormholeLegendaryChanceMultiplier;
+        boolean legend = server.getGameRules().getBoolean(Wormholes.ENABLE_LEGENDARY_WORMHOLE)
+                && (game ? random.nextDouble() < legendChance(rings, band) * multiplier
+                : rings >= WILDS_LEGEND_RINGS && (multiplier >= 1 || random.nextDouble() < multiplier));
         List<Pooled> legends = !legend ? List.of()
-                : pooled(pool.legendaries()).stream().filter(p -> partyHas(player, p.entry().party())).toList();
+                : pooled(pool.legendaries()).stream().filter(p -> partyHas(player, p.entry().party())
+                        && HwModes.legendaryAvailable(player, speciesOf(p.candidate()))).toList();
         List<Pooled> found = legends.isEmpty() ? pooled(pool.pokemon()) : legends;
         if (found.isEmpty()) return pick(type, rings, random);
         Pooled chosen = weighted(found, !legends.isEmpty() && game ? player : null, random);
@@ -169,6 +177,26 @@ public final class WormholePokemon {
             found.add(new Pooled(c, entry));
         }
         return found;
+    }
+
+    /** Whether a wormhole Pokemon's properties are a legendary, mythical, paradox Pokemon or Ultra Beast. */
+    public static boolean isLegendOrUltraBeast(String properties) {
+        for (String part : properties.trim().split("\\s+")) {
+            if (!part.startsWith("species=")) continue;
+            Species species = find(part.substring("species=".length()));
+            return species != null && species.getLabels().stream().anyMatch(SPECIAL::contains);
+        }
+        return false;
+    }
+
+    /** Whether a wormhole Pokemon's properties are an Ultra Beast. */
+    public static boolean isUltraBeast(String properties) {
+        for (String part : properties.trim().split("\\s+")) {
+            if (!part.startsWith("species=")) continue;
+            Species species = find(part.substring("species=".length()));
+            return species != null && species.getLabels().contains("ultra_beast");
+        }
+        return false;
     }
 
     private static boolean locked(Candidate c) {
@@ -207,11 +235,11 @@ public final class WormholePokemon {
         return all;
     }
 
-    public static @Nullable String chosen(ResourceKey<Level> world, @Nullable String category, @Nullable String species,
+    public static @Nullable String chosen(MinecraftServer server, ResourceKey<Level> world, @Nullable String category, @Nullable String species,
                                           int rings, RandomSource random, @Nullable ServerPlayer player) {
         ResourceKey<Level> poolOf = species == null ? WormholeDestinations.named(category) : null;
         if (poolOf != null && WormholeDestinations.isWilds(poolOf)) {
-            return wilds(poolOf, WormholeDestinations.colourOf(poolOf), rings, VISIT_LIGHT_YEARS, random, player);
+            return wilds(server, poolOf, WormholeDestinations.colourOf(poolOf), rings, VISIT_LIGHT_YEARS, random, player);
         }
         Candidate chosen = species != null ? candidate(species) : null;
         if (species == null && category != null) {
@@ -246,21 +274,62 @@ public final class WormholePokemon {
     }
 
     public static @Nullable String ultraBeastWorld(int rings, RandomSource random) {
+        return ultraBeastWorld(rings, random, species -> 1);
+    }
+
+    /** The Ultra Beasts (Necrozma left out) a white wormhole can lead to with the settings as they are: implemented, and
+     *  not weighted out by ultraBeastWorldWeights. Progression asks for every one of them (modes.Progression). */
+    public static List<String> ultraBeastWorldSpecies() {
+        List<String> out = new ArrayList<>();
+        GameplayConfig config = GameplayConfig.get();
+        for (WorldOdds odds : ULTRA_BEAST_WORLD_ODDS) {
+            if (odds.species().equals("necrozma") || candidate(odds.species()) == null || config.ultraBeastWeight(odds.species()) <= 0) continue;
+            for (int weight : odds.byRings()) {
+                if (weight > 0) {
+                    out.add(odds.species());
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** ultraBeastWorld with each world's odds also multiplied by factor (given the species, e.g. "nihilego"). */
+    public static @Nullable String ultraBeastWorld(int rings, RandomSource random, ToDoubleFunction<String> factor) {
         int tier = Math.min(WarpTunnel.GAME_TOP_RINGS, rings);
         List<Candidate> found = new ArrayList<>();
-        List<Integer> weights = new ArrayList<>();
-        int total = 0;
+        List<Double> weights = new ArrayList<>();
+        double total = 0;
+        GameplayConfig config = GameplayConfig.get();
         for (WorldOdds odds : ULTRA_BEAST_WORLD_ODDS) {
             Candidate c = candidate(odds.species());
-            if (c == null) continue;
+            double weight = odds.byRings()[tier] * config.ultraBeastWeight(odds.species()) * factor.applyAsDouble(odds.species());
+            if (c == null || weight <= 0) continue;
             found.add(c);
-            weights.add(odds.byRings()[tier]);
-            total += odds.byRings()[tier];
+            weights.add(weight);
+            total += weight;
         }
-        if (total == 0) return null;
-        int roll = random.nextInt(total), i = 0;
-        while (roll >= weights.get(i)) roll -= weights.get(i++);
+        if (total <= 0) return null;
+        double roll = random.nextDouble() * total;
+        int i = 0;
+        while (i < weights.size() - 1 && roll >= weights.get(i)) roll -= weights.get(i++);
         return spawn(found.get(i), GAME_LEVEL, wildShiny(found.get(i), random));
+    }
+
+    private static @Nullable Candidate byUltraBeastWeight(List<Candidate> pool, RandomSource random) {
+        GameplayConfig config = GameplayConfig.get();
+        double total = 0;
+        for (Candidate c : pool) total += config.ultraBeastWeight(speciesOf(c));
+        if (total <= 0) return null;
+        double roll = random.nextDouble() * total;
+        for (Candidate c : pool) {
+            double weight = config.ultraBeastWeight(speciesOf(c));
+            if (weight <= 0) continue;
+            if (roll < weight) return c;
+            roll -= weight;
+        }
+        for (int i = pool.size() - 1; i >= 0; i--) if (config.ultraBeastWeight(speciesOf(pool.get(i))) > 0) return pool.get(i);
+        return null;
     }
 
     private static double legendChance(int rings, int band) {
@@ -301,7 +370,7 @@ public final class WormholePokemon {
     private static boolean ringShiny(Candidate c, int rings, RandomSource random) {
         float shinyRate = shinyRate(find(speciesOf(c)));
         double base = GameplayConfig.get().wormholeShinyOneIn.chance(0) * 100;
-        return rings >= WarpTunnel.SHINY_RINGS || random.nextFloat() < (base + SHINY_BOOST_PER_RING * rings) / shinyRate;
+        return random.nextFloat() < (base + SHINY_BOOST_PER_RING * Math.min(rings, WarpTunnel.GAME_TOP_RINGS)) / shinyRate;
     }
 
     private static boolean partyHas(@Nullable ServerPlayer player, List<String> species) {

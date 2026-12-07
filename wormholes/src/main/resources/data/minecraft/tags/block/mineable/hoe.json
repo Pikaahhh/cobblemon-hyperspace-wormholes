@@ -1,4 +1,7 @@
 {
   "replace": false,
-  "values": []
+  "values": [
+    "hyperspace_wormholes:moss_block_slab",
+    "hyperspace_wormholes:moss_block_stairs"
+  ]
 }

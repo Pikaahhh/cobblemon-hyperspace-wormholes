@@ -1,0 +1,196 @@
+{
+ "variants": {
+  "pattern=0": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_0"
+  },
+  "pattern=1": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_1"
+  },
+  "pattern=2": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_2"
+  },
+  "pattern=3": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_3"
+  },
+  "pattern=4": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_4"
+  },
+  "pattern=5": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_5"
+  },
+  "pattern=6": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_6"
+  },
+  "pattern=7": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_7"
+  },
+  "pattern=8": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_8"
+  },
+  "pattern=9": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_9"
+  },
+  "pattern=10": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_10"
+  },
+  "pattern=11": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_11"
+  },
+  "pattern=12": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_12"
+  },
+  "pattern=13": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_13"
+  },
+  "pattern=14": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_14"
+  },
+  "pattern=15": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_15"
+  },
+  "pattern=16": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_16"
+  },
+  "pattern=17": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_17"
+  },
+  "pattern=18": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_18"
+  },
+  "pattern=19": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_19"
+  },
+  "pattern=20": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_20"
+  },
+  "pattern=21": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_21"
+  },
+  "pattern=22": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_22"
+  },
+  "pattern=23": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_23"
+  },
+  "pattern=24": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_24"
+  },
+  "pattern=25": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_25"
+  },
+  "pattern=26": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_26"
+  },
+  "pattern=27": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_27"
+  },
+  "pattern=28": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_28"
+  },
+  "pattern=29": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_29"
+  },
+  "pattern=30": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_30"
+  },
+  "pattern=31": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_31"
+  },
+  "pattern=32": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_32"
+  },
+  "pattern=33": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_33"
+  },
+  "pattern=34": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_34"
+  },
+  "pattern=35": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_35"
+  },
+  "pattern=36": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_36"
+  },
+  "pattern=37": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_37"
+  },
+  "pattern=38": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_38"
+  },
+  "pattern=39": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_39"
+  },
+  "pattern=40": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_40"
+  },
+  "pattern=41": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_41"
+  },
+  "pattern=42": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_42"
+  },
+  "pattern=43": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_43"
+  },
+  "pattern=44": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_44"
+  },
+  "pattern=45": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_45"
+  },
+  "pattern=46": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_46"
+  },
+  "pattern=47": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_47"
+  },
+  "pattern=48": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_48"
+  },
+  "pattern=49": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_49"
+  },
+  "pattern=50": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_50"
+  },
+  "pattern=51": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_51"
+  },
+  "pattern=52": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_52"
+  },
+  "pattern=53": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_53"
+  },
+  "pattern=54": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_54"
+  },
+  "pattern=55": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_55"
+  },
+  "pattern=56": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_56"
+  },
+  "pattern=57": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_57"
+  },
+  "pattern=58": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_58"
+  },
+  "pattern=59": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_59"
+  },
+  "pattern=60": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_60"
+  },
+  "pattern=61": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_61"
+  },
+  "pattern=62": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_62"
+  },
+  "pattern=63": {
+   "model": "hyperspace_wormholes:block/ultra_forest_raked_sand_63"
+  }
+ }
+}

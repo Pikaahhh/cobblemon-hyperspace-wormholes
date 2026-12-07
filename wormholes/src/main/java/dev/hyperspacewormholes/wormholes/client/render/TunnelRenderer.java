@@ -10,14 +10,15 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import org.joml.Matrix4fStack;
+import org.lwjgl.opengl.GL11;
 import dev.hyperspacewormholes.wormholes.client.RideCamera;
 import dev.hyperspacewormholes.wormholes.client.RideClient;
 import dev.hyperspacewormholes.wormholes.client.RideOpening;
-import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.client.WarpEntryCamera;
 import dev.hyperspacewormholes.wormholes.client.WarpEntryClose;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.ride.TunnelLayout;
 import dev.hyperspacewormholes.wormholes.ride.WarpTunnel;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -27,30 +28,28 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.Sheets;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
-import org.lwjgl.opengl.GL11;
-
-import java.util.Random;
 
 /**
  * Draws Ultra Space during the ride, pixel-art style: the tunnel (UltraTunnel), the opening's corridor
- * (RideOpeningRenderer), wormholes, golden rings and blocks drifting along it, and the light trail behind you as you steer.
+ * (RideOpeningRenderer), wormholes and golden rings along it, and the light trail behind you as you steer.
  */
 public final class TunnelRenderer {
-    private static final float Z_NEAR = -50f;
     private static final float MAX_LENGTH = 440f;
     private static float heldBack;
+
+    private static final float[][][] CLOUD_COLORS = {
+            {{0.08f, 0.12f, 0.40f}, {0.22f, 0.14f, 0.55f}, {0.50f, 0.16f, 0.50f}, {0.10f, 0.32f, 0.50f}},
+            {{0.10f, 0.10f, 0.38f}, {0.30f, 0.12f, 0.50f}, {0.60f, 0.20f, 0.40f}, {0.55f, 0.35f, 0.20f}},
+            {{0.08f, 0.10f, 0.42f}, {0.26f, 0.12f, 0.58f}, {0.55f, 0.14f, 0.55f}, {0.12f, 0.30f, 0.55f}},
+            {{0.10f, 0.08f, 0.36f}, {0.45f, 0.38f, 0.12f}, {0.55f, 0.50f, 0.60f}, {0.20f, 0.30f, 0.60f}},
+    };
     private static final float[][][] TRAIL_COLORS = {
             {{1f, 1f, 1f}, {0.5f, 0.9f, 1f}, {0.3f, 0.4f, 1f}},
             {{1f, 0.9f, 0.4f}, {1f, 0.55f, 0.25f}, {1f, 0.35f, 0.5f}},
@@ -58,14 +57,6 @@ public final class TunnelRenderer {
             {{1f, 1f, 0.85f}, {1f, 0.8f, 0.3f}, {0.5f, 0.7f, 1f}},
     };
 
-    private static final BlockState[] DEBRIS_BLOCKS = {
-            Blocks.PURPLE_STAINED_GLASS.defaultBlockState(),
-            Blocks.LIGHT_BLUE_STAINED_GLASS.defaultBlockState(),
-            Blocks.BLUE_ICE.defaultBlockState(),
-            Blocks.CRYING_OBSIDIAN.defaultBlockState(),
-    };
-    private static final float DEBRIS_SPACING = 16f;
-    private static final float DEBRIS_RANGE = 240f;
     private static final Vector3f SCRATCH_A = new Vector3f(), SCRATCH_B = new Vector3f();
 
     private static float length() {
@@ -186,6 +177,7 @@ public final class TunnelRenderer {
         RenderSystem.enableBlend();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
         RenderSystem.setShaderColor(1, 1, 1, 1);
+
         Vec3 cam = context.camera().getPosition();
         Vec3 center = rideCenter(pt);
         float shrink = Math.min(1f, Minecraft.getInstance().gameRenderer.getDepthFar() * 0.8f / (MAX_LENGTH + (float) center.distanceTo(cam)));
@@ -234,10 +226,6 @@ public final class TunnelRenderer {
         Vector3f toCamera = new Vector3f((float) (cam.x - center.x), (float) (cam.y - center.y), (float) (cam.z - center.z));
 
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        renderDebris(mc, buffers, poseStack, toCamera, time, progress, offX, offY, pt);
-        buffers.endBatch(Sheets.cutoutBlockSheet());
-        buffers.endBatch(Sheets.translucentCullBlockSheet());
-        buffers.endBatch(Sheets.translucentItemSheet());
         float arrival = RideClient.arrival(pt);
         if (arrival <= 0f) return;
         renderWormholes(buffers, poseStack, cameraRotation, time, progress, offX, offY, length, pt, arrival,
@@ -341,62 +329,6 @@ public final class TunnelRenderer {
             poseStack.translate(ring.x() - offX + WarpTunnel.bendX(z, time), ring.y() - offY + WarpTunnel.bendY(z, time), z);
             poseStack.mulPose(facing(z, time));
             WormholeVisual.goldRing(buffers, poseStack.last().pose(), WarpTunnel.GoldRing.RADIUS * scale * pulse, alpha);
-            poseStack.popPose();
-        }
-    }
-
-    /** How much of something in the tunnel shows through the mouth of the opening's corridor, 0 to 1. */
-    private static float throughMouth(Vector3f toCamera, float x, float y, float z, float mouth, float rim) {
-        if (toCamera.z >= mouth) return 1f;
-        if (z <= mouth) return 0f;
-        float at = (mouth - toCamera.z) / (z - toCamera.z);
-        float across = Mth.sqrt(Mth.square(Mth.lerp(at, toCamera.x, x)) + Mth.square(Mth.lerp(at, toCamera.y, y)));
-        return Mth.clamp((0.9f - across / rim) / 0.25f, 0f, 1f);
-    }
-
-    private static void renderDebris(Minecraft mc, MultiBufferSource buffers, PoseStack poseStack, Vector3f toCamera,
-                                     float time, double progress, float offX, float offY, float pt) {
-        boolean opening = RideOpening.playing(pt);
-        float frame = RideOpening.frame(pt), unit = RideCamera.unit(body());
-        float mouth = RideOpening.mouth(frame) * unit, rim = RideOpening.MOUTH_RADIUS * RideOpening.scale(frame) * unit;
-        if (opening && mouth > DEBRIS_RANGE) return;
-        long seed = RideClient.seed() ^ 0x5DEECE66DL;
-        int first = Mth.floor((progress + Z_NEAR - heldBack) / DEBRIS_SPACING) - 1;
-        int last = Mth.floor((progress + DEBRIS_RANGE) / DEBRIS_SPACING) + 1;
-        for (int i = first; i <= last; i++) {
-            Random random = new Random(seed + i * 0x9E3779B97F4A7C15L);
-            float z = (float) (i * DEBRIS_SPACING + random.nextFloat() * DEBRIS_SPACING - progress);
-            if (z < Z_NEAR - heldBack || z > DEBRIS_RANGE) continue;
-            float angle = random.nextFloat() * Mth.TWO_PI;
-            float r = 26f + random.nextFloat() * 10f;
-            float size = 1.2f + random.nextFloat() * 1.6f;
-            BlockState block = DEBRIS_BLOCKS[random.nextInt(DEBRIS_BLOCKS.length)];
-            int count = 1 + random.nextInt(4);
-            Vector3f axis = new Vector3f(random.nextFloat() - 0.5f, random.nextFloat() - 0.5f, random.nextFloat() - 0.5f)
-                    .normalize();
-            float spinSpeed = 0.01f + random.nextFloat() * 0.03f;
-
-            float x = WarpTunnel.bendX(z, time) - offX + Mth.cos(angle) * r;
-            float y = WarpTunnel.bendY(z, time) - offY + Mth.sin(angle) * r;
-            if (opening) size *= throughMouth(toCamera, x, y, z, mouth, rim);
-            if (size < 0.05f) continue;
-
-            poseStack.pushPose();
-            poseStack.translate(x, y, z);
-            poseStack.mulPose(Axis.of(axis).rotation(time * spinSpeed + i));
-            poseStack.scale(size, size, size);
-            for (int b = 0; b < count; b++) {
-                poseStack.pushPose();
-                BlockState state = block;
-                if (b == 0) {
-                    poseStack.translate(-0.5f, -0.5f, -0.5f);
-                } else {
-                    poseStack.translate(random.nextInt(3) - 1.5f, random.nextInt(3) - 1.5f, random.nextInt(3) - 1.5f);
-                    state = DEBRIS_BLOCKS[random.nextInt(DEBRIS_BLOCKS.length)];
-                }
-                mc.getBlockRenderer().renderSingleBlock(state, poseStack, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-                poseStack.popPose();
-            }
             poseStack.popPose();
         }
     }

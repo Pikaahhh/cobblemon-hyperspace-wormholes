@@ -1,0 +1,81 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "bark": "minecraft:block/acacia_log",
+    "end": "minecraft:block/acacia_log",
+    "particle": "minecraft:block/acacia_log"
+  },
+  "elements": [
+    {
+      "from": [
+        7.2,
+        7.1,
+        8
+      ],
+      "to": [
+        8.8,
+        8.9,
+        9
+      ],
+      "rotation": {
+        "origin": [
+          8,
+          8,
+          8
+        ],
+        "axis": "x",
+        "angle": 45,
+        "rescale": false
+      },
+      "faces": {
+        "up": {
+          "texture": "#bark",
+          "uv": [
+            7.2,
+            4,
+            8.8,
+            5
+          ]
+        },
+        "down": {
+          "texture": "#bark",
+          "uv": [
+            7.2,
+            9,
+            8.8,
+            10
+          ]
+        },
+        "east": {
+          "texture": "#bark",
+          "uv": [
+            7.1,
+            2,
+            8.9,
+            3
+          ],
+          "rotation": 90
+        },
+        "west": {
+          "texture": "#bark",
+          "uv": [
+            7.1,
+            6,
+            8.9,
+            7
+          ],
+          "rotation": 90
+        },
+        "south": {
+          "texture": "#bark",
+          "uv": [
+            7.2,
+            7.1,
+            8.8,
+            8.9
+          ]
+        }
+      }
+    }
+  ]
+}

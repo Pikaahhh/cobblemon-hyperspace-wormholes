@@ -20,6 +20,18 @@ public final class ShowdownPool {
               if (globalThis.hwBoss) return globalThis.hwBoss;
               const pools = new Map();
               const members = new Map(), slotsOf = new Map();
+              let ohkoTest = false, ohkoBlocked = 0, ohkoThrough = 0;
+              const alwaysHit = function (battle) {
+                const proto = Object.getPrototypeOf(battle.actions);
+                if (proto.hwAlwaysHit) return;
+                proto.hwAlwaysHit = true;
+                const step = proto.hitStepAccuracy;
+                proto.hitStepAccuracy = function (targets, pokemon, move) {
+                  if (!ohkoTest || !move || !move.ohko) return step.call(this, targets, pokemon, move);
+                  if (this.battle.hwPool !== undefined && pokemon && !pokemon.hwBoss) ohkoThrough++;
+                  return targets.map(() => true);
+                };
+              };
               const STATS = ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion'];
               const toId = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
               const slot = function (battle, id) {
@@ -76,6 +88,7 @@ public final class ShowdownPool {
                 };
                 battle.actions.hitStepAccuracy = function (targets, pokemon, move) {
                   if (move && move.ohko && pokemon && !pokemon.hwBoss) {
+                    ohkoBlocked++;
                     for (const target of targets) this.battle.add('-immune', target, '[ohko]');
                     return targets.map(() => false);
                   }
@@ -95,7 +108,7 @@ public final class ShowdownPool {
                 };
               };
               // A boss with a z item counts as holding that Z-Crystal while Showdown works out its Z-Moves, and only
-              // then, so it keeps its real held item
+              // then, so it keeps its real held item.
               const withZ = function (p, fn) {
                 const pool = p && p.hwBoss !== undefined ? pools.get(p.hwBoss) : null;
                 if (!pool || !pool.zItem) return fn();
@@ -139,7 +152,7 @@ public final class ShowdownPool {
                 }
                 if (any) battle.faintMessages();
               };
-              // One trainer's Pokemon against a boss and then the whole wave, one active at a time.
+              // One trainer's Pokemon against a boss and then the whole wave; each player has one Pokemon out at a time.
               // Cobblemon asks for doubles, and before anyone is sent out each side
               // becomes one slot; callIn grows the wild side later, so no slot is ever null. A doubles game counts
               // everyone on the field as adjacent (activePerHalf 2), which is what this needs: spread moves reach every
@@ -267,6 +280,7 @@ public final class ShowdownPool {
                   const start = battle.start;
                   battle.start = function () {
                     try { attach(this); } catch (e) { this.hwError = String(e && e.stack || e); }
+                    if (ohkoTest) alwaysHit(this);
                     return start.apply(this, arguments);
                   };
                 }
@@ -304,6 +318,11 @@ public final class ShowdownPool {
                   if (!p) return 'none';
                   p.banned = new Set(String(moves || '').split(',').filter(Boolean).map(toId));
                   return String(p.banned.size);
+                },
+                ohkoTest(on) {
+                  ohkoTest = String(on) === 'true';
+                  if (ohkoTest) for (const [, stream] of battleMap) if (stream.battle) alwaysHit(stream.battle);
+                  return ohkoTest + ' blocked ' + ohkoBlocked + ' got through ' + ohkoThrough;
                 },
                 target(moveId) {
                   const m = Dex.moves.get(moveId);
@@ -646,6 +665,18 @@ public final class ShowdownPool {
 
     public static void ban(String id, List<String> moves) {
         call("ban", id, String.join(",", moves));
+        if (ohkoTest) call("ohkoTest", true);
+    }
+
+    /**
+     * Test command (/boss ohkotest): one-hit KO moves always hit, so one that gets past the ban shows up at once.
+     * Returns how many were stopped and how many got through.
+     */
+    public static boolean ohkoTest;
+
+    public static @Nullable String ohkoTest(boolean on) {
+        ohkoTest = on;
+        return call("ohkoTest", on);
     }
 
     public static String target(String moveId) {
@@ -694,6 +725,14 @@ public final class ShowdownPool {
         return "yes".equals(call("switching", battleId));
     }
 
+    /**
+     * Runs a trainer's replacement switch that a held battle only queued (chosen while the boss was paused); returns how
+     * many ran.
+     */
+    public static int flush(String battleId) {
+        return number(call("flush", battleId));
+    }
+
     public static void sendBack(String battleId) {
         call("sendBack", battleId);
     }
@@ -701,10 +740,6 @@ public final class ShowdownPool {
     /** Starts the next turn of a battle sitting between turns. */
     public static void turn(String battleId) {
         call("turn", battleId);
-    }
-
-    public static int flush(String battleId) {
-        return number(call("flush", battleId));
     }
 
     public static void join(String pokemonUuid, String id) {

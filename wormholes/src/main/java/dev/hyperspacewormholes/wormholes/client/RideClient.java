@@ -110,6 +110,7 @@ public final class RideClient {
         return ticks + partialTick;
     }
 
+    /** How far along the tunnel you are; during the opening shot it runs past at cruising speed up to its start. */
     public static double progress(float partialTick) {
         float time = time(partialTick);
         double at = WarpEntryClose.flying(time) ? WarpEntryClose.progress(time) : Mth.lerp(partialTick, prevProgress, progress);
@@ -154,6 +155,7 @@ public final class RideClient {
         boolean shrinks = size < 1f && (entity == body || entity.getVehicle() == body);
         boolean banks = Math.abs(roll) >= 0.05f && (entity == player || entity == mount);
         if (!shrinks && !banks) return;
+
         Vec3 pivot = body.getPosition(partialTick).add(0, body.getBbHeight() * 0.5, 0)
                 .subtract(entity.getPosition(partialTick));
         float yaw = facingYaw * Mth.DEG_TO_RAD;
@@ -228,7 +230,7 @@ public final class RideClient {
         List<RideStartPayload.WaystoneHole> holes = payload.waystones();
         active = true;
         seed = payload.seed();
-        layout = holes.isEmpty() ? TunnelLayout.seeded(seed, payload.gameColours(),
+        layout = holes.isEmpty() ? TunnelLayout.seeded(seed, payload.gameColours(), payload.legendaries(),
                 payload.only() < 0 ? null : WormholeType.byId(payload.only()), payload.onlyRings()) : TunnelLayout.fixed(seed,
                 IntStream.range(0, holes.size()).mapToObj(i -> new WarpTunnel.Wormhole(i, holes.get(i).distance(),
                         holes.get(i).x(), holes.get(i).y(), 0, WormholeType.byId(holes.get(i).type()))).toList(),
@@ -317,6 +319,7 @@ public final class RideClient {
     }
 
     public static void tick(Minecraft mc) {
+        if (mc.isPaused()) return;
         prevFlash = flash;
         boolean loading = mc.screen instanceof ReceivingLevelScreen;
         if (flash > 0 && loading) {

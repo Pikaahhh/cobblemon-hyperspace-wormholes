@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * Pokemon coming through their own little wormhole. It tears open over their spot, they drop out and settle, then it
- * closes.
+ * closes. The Pokemon has no AI until it lands, so it comes straight down.
  */
 public final class PokemonArrivals {
     private static final int PAUSE_TICKS = 40;
@@ -42,6 +42,7 @@ public final class PokemonArrivals {
         final boolean rainbow;
         Vec3 from;
         boolean noGravityBefore;
+        boolean noAiBefore;
         int age;
 
         Emergence(ServerLevel level, PokemonEntity entity, Vec3 landing, float yaw, WormholeType type, boolean rainbow) {
@@ -77,7 +78,9 @@ public final class PokemonArrivals {
             if (since == OPEN_TICKS) {
                 e.entity.moveTo(e.from.x, e.from.y, e.from.z, e.yaw, 0f);
                 e.noGravityBefore = e.entity.isNoGravity();
+                e.noAiBefore = e.entity.isNoAi();
                 e.entity.setNoGravity(true);
+                e.entity.setNoAi(true);
                 e.level.addFreshEntity(e.entity);
                 OwnEncounters.only(e.entity, () -> {
                     e.level.playSound(null, e.from.x, e.from.y, e.from.z, SoundEvents.PORTAL_TRAVEL, SoundSource.NEUTRAL, 0.3f, 1.8f);
@@ -98,6 +101,7 @@ public final class PokemonArrivals {
             e.entity.fallDistance = 0;
             if (t >= 1) {
                 e.entity.setNoGravity(e.noGravityBefore);
+                e.entity.setNoAi(e.noAiBefore);
                 it.remove();
             }
         }
@@ -165,6 +169,7 @@ public final class PokemonArrivals {
             } else if (!e.entity.isRemoved()) {
                 e.entity.setPos(e.landing);
                 e.entity.setNoGravity(e.noGravityBefore);
+                e.entity.setNoAi(e.noAiBefore);
             }
         }
         ACTIVE.clear();

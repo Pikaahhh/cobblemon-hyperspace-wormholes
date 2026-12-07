@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -32,9 +33,9 @@ import java.util.Map;
  *  "legendaries": ["articuno", {"pokemon": "rayquaza", "party": ["kyogre", "groudon"]}]}.
  * An entry is a species name (with any aspects after it, as in Pokemon tags) or an object with optional weight (relative,
  * default 1, 0 or less leaves it out), level (one number or a range, default: the mod's own level) and party (species the
- * player needs in their party for that one to come). Like any other data file, a datapack's file for a colour replaces the
- * mod's whole file; nothing merges. Ultra Beast worlds aren't covered. The Wilds tags these replace (wilds_cliff and
- * so on) are no longer read, and a datapack still shipping one gets a warning in the log.
+ * player needs in their party for that one to come). "replace" works as in tags: true (the default) drops the files
+ * before it and false adds to them. Ultra Beast worlds aren't covered. The older Wilds tags (wilds_cliff and so on)
+ * aren't read, and a datapack still shipping one gets a warning in the log.
  */
 public final class WormholePools implements SimpleSynchronousResourceReloadListener {
     private static final String DIRECTORY = "wormhole_pools";
@@ -89,17 +90,29 @@ public final class WormholePools implements SimpleSynchronousResourceReloadListe
     @Override
     public void onResourceManagerReload(ResourceManager manager) {
         Map<String, Pool> loaded = new HashMap<>();
-        manager.listResources(DIRECTORY, path -> path.getPath().endsWith(".json")).forEach((file, resource) -> {
+        manager.listResourceStacks(DIRECTORY, path -> path.getPath().endsWith(".json")).forEach((file, stack) -> {
             if (!file.getNamespace().equals(Wormholes.MOD_ID)) return;
             String path = file.getPath();
             String colour = path.substring(DIRECTORY.length() + 1, path.length() - ".json".length());
             Map<String, Entry> pokemon = new LinkedHashMap<>(), legendaries = new LinkedHashMap<>();
-            try (Reader reader = resource.openAsReader()) {
-                JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                read(json, "pokemon", pokemon, file);
-                read(json, "legendaries", legendaries, file);
-            } catch (IOException | RuntimeException e) {
-                Wormholes.LOGGER.error("Couldn't read wormhole pool {} from {}", file, resource.sourcePackId(), e);
+            for (Resource resource : stack) {
+                Map<String, Entry> morePokemon = new LinkedHashMap<>(), moreLegendaries = new LinkedHashMap<>();
+                boolean replace;
+                try (Reader reader = resource.openAsReader()) {
+                    JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+                    replace = !json.has("replace") || json.get("replace").getAsBoolean();
+                    read(json, "pokemon", morePokemon, file);
+                    read(json, "legendaries", moreLegendaries, file);
+                } catch (IOException | RuntimeException e) {
+                    Wormholes.LOGGER.error("Couldn't read wormhole pool {} from {}", file, resource.sourcePackId(), e);
+                    continue;
+                }
+                if (replace) {
+                    pokemon.clear();
+                    legendaries.clear();
+                }
+                pokemon.putAll(morePokemon);
+                legendaries.putAll(moreLegendaries);
             }
             loaded.put(colour, new Pool(weighted(pokemon), weighted(legendaries)));
         });

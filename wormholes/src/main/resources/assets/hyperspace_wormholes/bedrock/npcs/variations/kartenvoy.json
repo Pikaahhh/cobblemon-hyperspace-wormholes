@@ -1,0 +1,13 @@
+{
+  "name": "hyperspace_wormholes:kartenvoy",
+  "order": 0,
+  "variations": [
+    {
+      "aspects": [],
+      "layers": [],
+      "model": "hyperspace_wormholes:kartenvoy.geo",
+      "poser": "cobblemon:standard",
+      "texture": "hyperspace_wormholes:textures/npcs/kartenvoy.png"
+    }
+  ]
+}

@@ -23,11 +23,10 @@ import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
 /**
- * The Mod Menu page for GameplayConfig: one row per setting, grouped under headings, with Done saving to the same file
+ * The config page for GameplayConfig: one row per setting, grouped under headings, with Done saving to the same file
  * server owners edit by hand. A box left empty, not a number or not changed keeps the value it opened with (decimals show
  * two places, so an untouched 1 in 5.26 stays exactly what the file had). Hovering a name shows what it does, with an
- * example. Ring rarity is file only, and the griefing toggle sets all three of the file's Data Monitor switches, showing
- * Custom until it's pressed when the file has them mixed.
+ * example. The wormhole rarity rows are multipliers. The settings that are gamerules aren't on it.
  */
 public final class GameplayConfigScreen extends Screen {
     private static final String KEY = "config.hyperspace_wormholes.";
@@ -50,6 +49,10 @@ public final class GameplayConfigScreen extends Screen {
         to.necrozmaPity = from.necrozmaPity;
         to.wormholeShinyOneIn = from.wormholeShinyOneIn.copy();
         to.wormholeRingWeights = from.wormholeRingWeights.clone();
+        to.wormholeColourWeights = GameplayConfig.copyWeights(from.wormholeColourWeights);
+        to.wormholeLegendaryChanceMultiplier = from.wormholeLegendaryChanceMultiplier;
+        to.ultraBeastWorldWeights = GameplayConfig.copyWeights(from.ultraBeastWorldWeights);
+        to.progressionBeatenUltraBeastWeight = from.progressionBeatenUltraBeastWeight;
         to.wormholeLegendaryShinyOneIn = from.wormholeLegendaryShinyOneIn;
         to.wormholeUltraBeastShinyOneIn = from.wormholeUltraBeastShinyOneIn;
         to.hyperspaceLegendaryShinyOneIn = from.hyperspaceLegendaryShinyOneIn;
@@ -61,20 +64,12 @@ public final class GameplayConfigScreen extends Screen {
         to.bigHaulPowerMultiplier = from.bigHaulPowerMultiplier;
         to.encounterPowerMultiplier = from.encounterPowerMultiplier;
         to.catchingPowerMultiplier = from.catchingPowerMultiplier;
-        to.maxDistortionsPerPlayer = from.maxDistortionsPerPlayer;
-        to.distortionMinutes = from.distortionMinutes;
-        to.distortionsAvoidBases = from.distortionsAvoidBases;
-        to.distortionBaseDistance = from.distortionBaseDistance;
         to.distortionStarWeights = from.distortionStarWeights.clone();
-        to.bossHardModeAlwaysOn = from.bossHardModeAlwaysOn;
-        to.monitorBreaksFromLightning = from.monitorBreaksFromLightning;
-        to.monitorBreaksFromElectricMoves = from.monitorBreaksFromElectricMoves;
-        to.monitorBreaksFromOtherMoves = from.monitorBreaksFromOtherMoves;
-        to.hyperspaceLegendaries = from.hyperspaceLegendaries;
-        to.wormholeLegendaries = from.wormholeLegendaries;
+        to.standardDistortionStarWeights = from.standardDistortionStarWeights.clone();
         to.bossCatches = from.bossCatches;
         to.cosmogSummon = from.cosmogSummon;
         to.legendaryMonuments = from.legendaryMonuments;
+        to.showModeScreen = from.showModeScreen;
         return to;
     }
 
@@ -83,10 +78,11 @@ public final class GameplayConfigScreen extends Screen {
         reads.clear();
         rows = addRenderableWidget(new Rows(minecraft, width, height - HEADER - FOOTER, HEADER));
         GameplayConfig c = shown;
+        heading("modes", null);
+        toggle("showModeScreen", c.showModeScreen, value -> shown.showModeScreen = value);
         heading("bosses", null);
         whole("hoopaPity", c.hoopaPity, value -> shown.hoopaPity = value);
         whole("necrozmaPity", c.necrozmaPity, value -> shown.necrozmaPity = value);
-        toggle("hardMode", c.bossHardModeAlwaysOn, value -> shown.bossHardModeAlwaysOn = value);
         heading("wormholes", null);
         for (int i = 0; i < GameplayConfig.RING_TIERS; i++) {
             int rings = i;
@@ -94,19 +90,34 @@ public final class GameplayConfigScreen extends Screen {
         }
         decimal("legendaryShiny", c.wormholeLegendaryShinyOneIn, value -> shown.wormholeLegendaryShinyOneIn = value);
         decimal("ultraBeastShiny", c.wormholeUltraBeastShinyOneIn, value -> shown.wormholeUltraBeastShinyOneIn = value);
-        griefing(c);
+        heading("rarity", tip("rarity"));
+        decimal("legendaryChance", c.wormholeLegendaryChanceMultiplier, value -> shown.wormholeLegendaryChanceMultiplier = value);
+        for (String colour : GameplayConfig.COLOURS) {
+            decimal("colour." + colour, c.colourWeight(colour), value -> shown.wormholeColourWeights.put(colour, value));
+        }
+        for (int i = 0; i < GameplayConfig.RING_TIERS; i++) {
+            int rings = i;
+            decimal("rings" + rings, c.wormholeRingWeights[rings], value -> shown.wormholeRingWeights[rings] = value);
+        }
+        heading("ultraBeasts", tip("ultraBeasts"));
+        for (String beast : GameplayConfig.ULTRA_BEASTS) {
+            Component name = Component.translatable("cobblemon.species." + beast + ".name");
+            decimal(name, Component.translatable(KEY + "ultraBeast.tip", name), c.ultraBeastWeight(beast),
+                    value -> shown.ultraBeastWorldWeights.put(beast, value));
+        }
+        decimal("progressionBeatenUltraBeast", c.progressionBeatenUltraBeastWeight, value -> shown.progressionBeatenUltraBeastWeight = value);
         heading("legendaries", tip("legendaries"));
-        toggle("hyperspaceLegendaries", c.hyperspaceLegendaries, value -> shown.hyperspaceLegendaries = value);
-        toggle("wormholeLegendaries", c.wormholeLegendaries, value -> shown.wormholeLegendaries = value);
         toggle("bossCatches", c.bossCatches, value -> shown.bossCatches = value);
         toggle("cosmogSummon", c.cosmogSummon, value -> shown.cosmogSummon = value);
         monuments(c);
         heading("hyperspace", null);
-        whole("maxDistortions", c.maxDistortionsPerPlayer, value -> shown.maxDistortionsPerPlayer = value);
-        whole("distortionMinutes", c.distortionMinutes, value -> shown.distortionMinutes = value);
-        toggle("distortionsAvoidBases", c.distortionsAvoidBases, value -> shown.distortionsAvoidBases = value);
-        whole("distortionBaseDistance", c.distortionBaseDistance, value -> shown.distortionBaseDistance = value);
         decimal("hyperspaceLegendaryShiny", c.hyperspaceLegendaryShinyOneIn, value -> shown.hyperspaceLegendaryShinyOneIn = value);
+        heading("standardStars", tip("standardStars"));
+        for (int i = 0; i < GameplayConfig.STARS; i++) {
+            int star = i;
+            whole(Component.translatable(KEY + "star", star + 1), Component.translatable(KEY + "standardStar.tip", star + 1),
+                    c.standardDistortionStarWeights[star], value -> shown.standardDistortionStarWeights[star] = value);
+        }
         heading("stars", tip("stars"));
         for (int i = 0; i < GameplayConfig.STARS; i++) {
             int star = i;
@@ -160,7 +171,10 @@ public final class GameplayConfigScreen extends Screen {
     }
 
     private void decimal(String name, double value, DoubleConsumer set) {
-        Component label = Component.translatable(KEY + name);
+        decimal(Component.translatable(KEY + name), tip(name), value, set);
+    }
+
+    private void decimal(Component label, @Nullable Component tip, double value, DoubleConsumer set) {
         String opened = value == Math.rint(value) ? String.valueOf((long) value) : String.format(Locale.ROOT, "%.2f", value);
         EditBox box = box(label, opened, "[0-9]*[.]?[0-9]*");
         reads.add(c -> {
@@ -170,7 +184,7 @@ public final class GameplayConfigScreen extends Screen {
             } catch (NumberFormatException ignored) {
             }
         });
-        rows.add(new Row(label, box, tip(name)));
+        rows.add(new Row(label, box, tip));
     }
 
     private EditBox box(Component label, String value, String allowed) {
@@ -189,23 +203,6 @@ public final class GameplayConfigScreen extends Screen {
         }).size(BOX_WIDTH, 18).build();
         reads.add(c -> set.accept(on[0]));
         rows.add(new Row(Component.translatable(KEY + name), button, tip(name)));
-    }
-
-    private void griefing(GameplayConfig c) {
-        boolean same = c.monitorBreaksFromLightning == c.monitorBreaksFromElectricMoves && c.monitorBreaksFromElectricMoves == c.monitorBreaksFromOtherMoves;
-        boolean[] on = {same && c.monitorBreaksFromLightning}, chosen = {same};
-        Button button = Button.builder(same ? CommonComponents.optionStatus(on[0]) : Component.translatable(KEY + "custom"), b -> {
-            on[0] = !on[0];
-            chosen[0] = true;
-            b.setMessage(CommonComponents.optionStatus(on[0]));
-        }).size(BOX_WIDTH, 18).build();
-        reads.add(config -> {
-            if (!chosen[0]) return;
-            config.monitorBreaksFromLightning = on[0];
-            config.monitorBreaksFromElectricMoves = on[0];
-            config.monitorBreaksFromOtherMoves = on[0];
-        });
-        rows.add(new Row(Component.translatable(KEY + "griefing"), button, tip("griefing")));
     }
 
     private void monuments(GameplayConfig c) {

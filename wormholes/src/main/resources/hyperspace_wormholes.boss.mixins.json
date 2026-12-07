@@ -10,6 +10,7 @@
     "BossFaintSkipMixin",
     "BossSendOutMixin",
     "BossLogMixin",
+    "BossHealthTimingMixin",
     "BossPrizeTrackingMixin",
     "BossPrizeHitMixin",
     "WaveSlotsMixin"

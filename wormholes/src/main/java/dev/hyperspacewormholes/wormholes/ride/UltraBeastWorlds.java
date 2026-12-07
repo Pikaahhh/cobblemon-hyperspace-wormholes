@@ -28,10 +28,10 @@ public final class UltraBeastWorlds {
             Map.entry("pheromosa", Wormholes.ULTRA_DESERT),
             Map.entry("celesteela", Wormholes.ULTRA_CRATER),
             Map.entry("necrozma", Wormholes.ULTRA_MEGALOPOLIS),
-            Map.entry("guzzlord", Wormholes.ULTRA_RUIN));
+            Map.entry("guzzlord", Wormholes.ULTRA_RUIN),
+            Map.entry("kartana", Wormholes.ULTRA_FOREST));
     public static final Map<String, ResourceKey<Level>> WILDS_HOMES = Map.of(
             "stakataka", Wormholes.WILDS_CRAG,
-            "kartana", Wormholes.WILDS_CRAG,
             "blacephalon", Wormholes.WILDS_CAVE,
             "poipole", Wormholes.WILDS_WATER,
             "naganadel", Wormholes.WILDS_CLIFF);

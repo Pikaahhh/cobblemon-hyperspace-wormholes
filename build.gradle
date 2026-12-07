@@ -36,7 +36,16 @@ dependencies {
     modCompileOnly("maven.modrinth:modmenu:11.0.3") { transitive = false }
     compileOnly "org.jetbrains.kotlin:kotlin-stdlib:${project.kotlin_stdlib_version}"
 
-    // Lets VeilShaderFix skip a Veil mixin that can't apply; bundled inside our jar (MIT).
+    // Radical Cobblemon Trainers API (optional, never bundled): the Ultra worlds' trainers (wormholes/trainers/rct)
+    // compile against it. A copy of the jar in libs/ (git-ignored) is used when there; otherwise Modrinth's maven.
+    def rctapiJar = file("libs/rctapi-fabric-${project.rctapi_version}.jar")
+    if (rctapiJar.exists()) {
+        modCompileOnly files(rctapiJar)
+    } else {
+        modCompileOnly("maven.modrinth:CBfM2yw7:${project.rctapi_modrinth_version}") { transitive = false }
+    }
+
+    // MixinSquared (MIT) lets VeilShaderFix skip a broken Veil mixin; bundled inside our jar.
     include(implementation("com.github.bawnorton.mixinsquared:mixinsquared-fabric:${project.mixinsquared_version}"))
 
     // Dev-only runtime so runServer/runClient boot with Cobblemon; never bundled.
@@ -44,10 +53,19 @@ dependencies {
     modLocalRuntime 'net.fabricmc:fabric-language-kotlin:1.14.1+kotlin.2.4.20'
 }
 
+// usum/'s textures/particle/usum/ and the horizons_movefx_usum namespace hold files taken from Ultra Sun (textures, move
+// sounds and the imported model motions), for local testing only. They go into the jar only with -PwithUsum, so a plain
+// build never carries them.
+def withUsum = project.hasProperty('withUsum')
 processResources {
     inputs.property 'version', project.version
+    inputs.property 'withUsum', withUsum
     filesMatching('fabric.mod.json') {
         expand 'version': project.version
+    }
+    if (!withUsum) {
+        exclude 'assets/horizons_movefx/textures/particle/usum/**'
+        exclude 'assets/horizons_movefx_usum/**'
     }
 }
 

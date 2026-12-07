@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/outer_stairs",
+  "textures": {
+    "bottom": "hyperspace_wormholes:block/white_sand",
+    "top": "hyperspace_wormholes:block/white_sand",
+    "side": "hyperspace_wormholes:block/white_sand"
+  }
+}

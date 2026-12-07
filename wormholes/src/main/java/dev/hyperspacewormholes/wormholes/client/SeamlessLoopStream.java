@@ -19,7 +19,8 @@ import java.util.Map;
 /**
  * A looping music stream that plays its file from the start once and then repeats only the part between the track's
  * loop points, sample-exact, like Ultra Sun and Ultra Moon loop their battle music. BossMusicLoopMixin hands it to any
- * looping sound whose file is in LOOPS, since vanilla's LoopingAudioStream would replay the whole file.
+ * looping sound whose file is in LOOPS (the Necrozma themes and the Ultra Beast miniboss theme), since vanilla's
+ * LoopingAudioStream would replay the whole file.
  * At the seam, pass one runs FADE frames on into a copy of the loop start while the next pass fades in, so the two
  * places' slightly different Vorbis coding never meets as a step.
  */
@@ -30,6 +31,7 @@ public final class SeamlessLoopStream implements AudioStream {
     private static final Map<String, Loop> LOOPS = Map.of(
             "hyperspace_wormholes:sounds/music/usum/ultra_necrozma_battle.ogg", new Loop(516096, 3233405, FADE, 32728),
             "hyperspace_wormholes:sounds/music/usum/necrozma_fused_battle.ogg", new Loop(14336, 2732000, FADE, 32728),
+            "hyperspace_wormholes:sounds/music/usum/ultra_beast_battle.ogg", new Loop(329728, 2746564, FADE, 32728),
             "hyperspace_wormholes:sounds/music/za/hoopa_unbound_battle.ogg", new Loop(1984000, 8896000, FADE, 48000),
             "hyperspace_wormholes:sounds/music/za/hyperspace_lumiose_field.ogg", new Loop(528000, 3792000, FADE, 48000),
             "hyperspace_wormholes:sounds/music/za/hyperspace_lumiose_field_2.ogg", new Loop(0, 4464000, FADE, 48000),

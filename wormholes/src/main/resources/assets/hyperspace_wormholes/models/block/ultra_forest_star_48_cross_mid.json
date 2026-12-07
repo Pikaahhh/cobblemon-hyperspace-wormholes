@@ -1,0 +1,98 @@
+{
+  "ambientocclusion": false,
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "star": "hyperspace_wormholes:block/ultra_forest_star_48",
+    "particle": "hyperspace_wormholes:block/ultra_forest_star_48"
+  },
+  "elements": [
+    {
+      "from": [
+        -16.0,
+        7,
+        8
+      ],
+      "to": [
+        32.0,
+        29,
+        8
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "texture": "#star",
+          "uv": [
+            0,
+            0,
+            16.0,
+            7.333333333333333
+          ],
+          "tintindex": 0
+        },
+        "south": {
+          "texture": "#star",
+          "uv": [
+            0,
+            0,
+            16.0,
+            7.333333333333333
+          ],
+          "tintindex": 0
+        }
+      },
+      "rotation": {
+        "origin": [
+          8,
+          7,
+          8
+        ],
+        "axis": "y",
+        "angle": 45
+      }
+    },
+    {
+      "from": [
+        -16.0,
+        7,
+        8
+      ],
+      "to": [
+        32.0,
+        29,
+        8
+      ],
+      "shade": false,
+      "faces": {
+        "north": {
+          "texture": "#star",
+          "uv": [
+            0,
+            0,
+            16.0,
+            7.333333333333333
+          ],
+          "tintindex": 0
+        },
+        "south": {
+          "texture": "#star",
+          "uv": [
+            0,
+            0,
+            16.0,
+            7.333333333333333
+          ],
+          "tintindex": 0
+        }
+      },
+      "rotation": {
+        "origin": [
+          8,
+          7,
+          8
+        ],
+        "axis": "y",
+        "angle": -45
+      }
+    }
+  ]
+}

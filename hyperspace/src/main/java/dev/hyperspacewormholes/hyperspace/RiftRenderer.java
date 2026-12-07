@@ -183,21 +183,12 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         boolean unstable = rift.unstable();
         float lockAge = rift.lockedAt() == 0 ? Float.MAX_VALUE : tick - rift.lockedAt();
 
-        Layers layers = new Layers();
         float p = Mth.clamp(lockAge / Rift.LOCK_TIME, 0, 1);
         float size = rift.locked() ? Mth.lerp(p, 1, LOCKED_SCALE) : Mth.lerp(p, LOCKED_SCALE, 1);
-        if (rift.portal()) portal(layers, time, now, ended, seed, unstable, size);
-        else distortion(layers, time, now, ended < 0 ? Float.MAX_VALUE : Rift.FADE - ended, stirred, seed);
-        int jx = 0, jy = 0;
-        int beat = (int) (now / 2);
-        if (unstable && hash(seed, beat, 8, 0) < 0.3f) {
-            jx = hash(seed, beat, 9, 0) < 0.5f ? -1 : 1;
-            jy = hash(seed, beat, 10, 0) < 0.5f ? -1 : 1;
-        }
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-rift.getYRot()));
-        pose.translate(jx * PX, jy * PX, -WALL);
-        layers.draw(pose, buffers);
+        pose.translate(0, 0, -WALL);
+        drawLook(pose, buffers, rift.portal(), time, now, ended, stirred, unstable, seed, size);
         pose.popPose();
 
         double exact = rift.level().getGameTime() + (double) partialTicks;
@@ -208,6 +199,23 @@ public class RiftRenderer extends EntityRenderer<Rift> {
             if (!lines.isEmpty()) label(lines, rift.labelFade, rift.getYRot(), pose, buffers);
         }
         super.render(rift, entityYaw, partialTicks, pose, buffers, light);
+    }
+
+    private static void drawLook(PoseStack pose, MultiBufferSource buffers, boolean portal, float time, float now, float ended,
+                                 boolean stirred, boolean unstable, int seed, float size) {
+        Layers layers = new Layers();
+        if (portal) portal(layers, time, now, ended, seed, unstable, size);
+        else distortion(layers, time, now, ended < 0 ? Float.MAX_VALUE : Rift.FADE - ended, stirred, seed);
+        int jx = 0, jy = 0;
+        int beat = (int) (now / 2);
+        if (unstable && hash(seed, beat, 8, 0) < 0.3f) {
+            jx = hash(seed, beat, 9, 0) < 0.5f ? -1 : 1;
+            jy = hash(seed, beat, 10, 0) < 0.5f ? -1 : 1;
+        }
+        pose.pushPose();
+        pose.translate(jx * PX, jy * PX, 0);
+        layers.draw(pose, buffers);
+        pose.popPose();
     }
 
     private void label(List<FormattedCharSequence> lines, float fade, float riftYaw, PoseStack pose, MultiBufferSource buffers) {

@@ -1,6 +1,7 @@
 package dev.hyperspacewormholes.hyperspace.mixin;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import dev.hyperspacewormholes.hyperspace.MapIcons;
 import dev.hyperspacewormholes.hyperspace.MinimapIcons;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceKey;
@@ -14,9 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Lets MinimapIcons draw the distortion icons on Xaero's Minimap at the end of each of its element passes (it only
- * draws in the pass over the map), in the same place as the minimap's own icons. Another mod's class isn't remapped and
- * this config has no refmap, so the selector is written out both ways: intermediary names in a real game, Mojang names
- * in a dev run. Optional (hyperspace_wormholes.maps.mixins.json): without Xaero's Minimap nothing applies.
+ * draws in the pass over the map), in the same place as the minimap's own icons. Optional
+ * (hyperspace_wormholes.maps.mixins.json): without Xaero's Minimap nothing applies.
  */
 @Pseudo
 @Mixin(targets = "xaero.hud.minimap.element.render.MinimapElementRendererHandler", remap = false)
@@ -26,6 +26,7 @@ public class XaeroMinimapMixin {
             at = @At("RETURN"), require = 0)
     private void hyperspace_wormholes$icons(GuiGraphics graphics, Vec3 renderPos, float partialTick, RenderTarget framebuffer,
                                             double backgroundCoordinateScale, ResourceKey<Level> mapDimension, CallbackInfo ci) {
+        MapIcons.hooked("Xaero's Minimap render");
         MinimapIcons.render(this, graphics, renderPos, mapDimension);
     }
 }

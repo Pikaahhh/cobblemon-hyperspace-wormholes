@@ -10956,6 +10956,15 @@
       }
     ]
   },
+  "music.ultra_beast_battle": {
+    "sounds": [
+      {
+        "name": "hyperspace_wormholes:music/usum/ultra_beast_battle",
+        "stream": true,
+        "volume": 0.434
+      }
+    ]
+  },
   "music.hoopa_unbound_battle": {
     "sounds": [
       {
@@ -10972,6 +10981,9 @@
         "stream": true
       }
     ]
+  },
+  "music.ultra_forest": {
+    "sounds": [{"name": "hyperspace_wormholes:music/ultra_forest", "stream": true}]
   },
   "music.ultra_ruin": {
     "sounds": [

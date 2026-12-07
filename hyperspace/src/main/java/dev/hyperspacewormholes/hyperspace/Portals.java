@@ -1,6 +1,6 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
+import dev.hyperspacewormholes.wormholes.Wormholes;
 import com.cobblemon.mod.common.pokemon.Species;
 import dev.hyperspacewormholes.hyperspace.mixin.DisplayAccessor;
 import dev.hyperspacewormholes.hyperspace.mixin.TextDisplayAccessor;
@@ -76,6 +76,16 @@ public class Portals {
         });
     }
 
+    private static Vec3 facing(ServerPlayer player) {
+        Vec3 look = player.getLookAngle();
+        Vec3 normal = new Vec3(look.x, 0, look.z);
+        return normal.lengthSqr() < 1.0E-4 ? Vec3.directionFromRotation(0, player.getYRot()) : normal.normalize();
+    }
+
+    public static boolean grounded(ServerPlayer player) {
+        return grounded(player.level(), player.position().add(facing(player).scale(2.5)));
+    }
+
     public static boolean grounded(Level level, Vec3 base) {
         AABB below = new AABB(base.x - 0.3, base.y - 1.0, base.z - 0.3, base.x + 0.3, base.y - 1.0E-3, base.z + 0.3);
         return !level.noCollision(below);
@@ -93,11 +103,22 @@ public class Portals {
         return false;
     }
 
+    public static boolean fits(ServerPlayer player) {
+        Vec3 normal = facing(player);
+        return fits(player.level(), player.position().add(normal.scale(2.5)), normal);
+    }
+
     public static boolean fits(Level level, Vec3 portalBase, Vec3 normal) {
         Vec3 base = portalBase.add(0, LIFT, 0);
         Vec3 side = new Vec3(-normal.z, 0, normal.x).scale(WIDTH / 2);
         AABB box = new AABB(base.add(side).add(normal.scale(0.2)), base.subtract(side).subtract(normal.scale(0.2)).add(0, HEIGHT, 0));
         return level.noCollision(box);
+    }
+
+    public static boolean open(ServerPlayer player, ItemStack stack) {
+        Vec3 normal = facing(player);
+        return open(player, stack, player.position().add(normal.scale(2.5)), normal, DonutBoosts.stars(stack),
+                DonutBoosts.types(stack), DonutBoosts.seconds(stack), null, null);
     }
 
     public static boolean open(ServerPlayer player, ItemStack stack, Vec3 base, Vec3 normal, int stars, List<String> types, int seconds,
@@ -124,7 +145,7 @@ public class Portals {
         portal.splice = splice;
         portal.hoopa = hoopa;
         portal.opener = player.getUUID();
-        boolean legends = GameplayConfig.get().hyperspaceLegendaries;
+        boolean legends = player.server.getGameRules().getBoolean(Wormholes.ENABLE_LEGENDARY_HYPERSPACE);
         portal.legendary = hoopa ? null : legendary != null ? legendary : DonutBoosts.legendary(stack);
         portal.mega = hoopa ? null : mega != null ? mega : DonutBoosts.mega(stack);
         portal.legendaryChance = hoopa || !legends ? 0 : DonutBoosts.legendaryChance(stack, stars);

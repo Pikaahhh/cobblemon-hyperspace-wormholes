@@ -1,0 +1,1210 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "OR": [
+          {
+            "north": "true",
+            "width": "1"
+          },
+          {
+            "east": "true",
+            "width": "1"
+          },
+          {
+            "south": "true",
+            "width": "1"
+          },
+          {
+            "west": "true",
+            "width": "1"
+          },
+          {
+            "up": "true",
+            "width": "1"
+          },
+          {
+            "down": "true",
+            "width": "1"
+          },
+          {
+            "up_north": "false",
+            "up_east": "false",
+            "up_south": "false",
+            "up_west": "false",
+            "width": "1"
+          }
+        ]
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_core_2"
+      }
+    },
+    {
+      "when": {
+        "north": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_2"
+      }
+    },
+    {
+      "when": {
+        "east": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "south": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "up": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_2",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_2",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "up_north": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_2"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_north": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_2"
+      }
+    },
+    {
+      "when": {
+        "up_east": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_east": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "up_south": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_south": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "up_west": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_west": "true",
+        "width": "1"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "OR": [
+          {
+            "north": "true",
+            "width": "2"
+          },
+          {
+            "east": "true",
+            "width": "2"
+          },
+          {
+            "south": "true",
+            "width": "2"
+          },
+          {
+            "west": "true",
+            "width": "2"
+          },
+          {
+            "up": "true",
+            "width": "2"
+          },
+          {
+            "down": "true",
+            "width": "2"
+          },
+          {
+            "up_north": "false",
+            "up_east": "false",
+            "up_south": "false",
+            "up_west": "false",
+            "width": "2"
+          }
+        ]
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_core_4"
+      }
+    },
+    {
+      "when": {
+        "north": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_4"
+      }
+    },
+    {
+      "when": {
+        "east": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "south": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "up": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_4",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_4",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "up_north": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_4"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_north": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_4"
+      }
+    },
+    {
+      "when": {
+        "up_east": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_east": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "up_south": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_south": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "up_west": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_west": "true",
+        "width": "2"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "OR": [
+          {
+            "north": "true",
+            "width": "3"
+          },
+          {
+            "east": "true",
+            "width": "3"
+          },
+          {
+            "south": "true",
+            "width": "3"
+          },
+          {
+            "west": "true",
+            "width": "3"
+          },
+          {
+            "up": "true",
+            "width": "3"
+          },
+          {
+            "down": "true",
+            "width": "3"
+          },
+          {
+            "up_north": "false",
+            "up_east": "false",
+            "up_south": "false",
+            "up_west": "false",
+            "width": "3"
+          }
+        ]
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_core_6"
+      }
+    },
+    {
+      "when": {
+        "north": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_6"
+      }
+    },
+    {
+      "when": {
+        "east": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_6",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "south": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_6",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_6",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "up": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_6",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_6",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "up_north": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_6"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_north": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_6"
+      }
+    },
+    {
+      "when": {
+        "up_east": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_6",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_east": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_6",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "up_south": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_6",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_south": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_6",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "up_west": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_6",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_west": "true",
+        "width": "3"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_6",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "OR": [
+          {
+            "north": "true",
+            "width": "4"
+          },
+          {
+            "east": "true",
+            "width": "4"
+          },
+          {
+            "south": "true",
+            "width": "4"
+          },
+          {
+            "west": "true",
+            "width": "4"
+          },
+          {
+            "up": "true",
+            "width": "4"
+          },
+          {
+            "down": "true",
+            "width": "4"
+          },
+          {
+            "up_north": "false",
+            "up_east": "false",
+            "up_south": "false",
+            "up_west": "false",
+            "width": "4"
+          }
+        ]
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_core_8"
+      }
+    },
+    {
+      "when": {
+        "north": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_8"
+      }
+    },
+    {
+      "when": {
+        "east": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_8",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "south": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_8",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_8",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "up": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_8",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_8",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "up_north": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_8"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_north": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_8"
+      }
+    },
+    {
+      "when": {
+        "up_east": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_8",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_east": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_8",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "up_south": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_8",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_south": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_8",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "up_west": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_8",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_west": "true",
+        "width": "4"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_8",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "OR": [
+          {
+            "north": "true",
+            "width": "5"
+          },
+          {
+            "east": "true",
+            "width": "5"
+          },
+          {
+            "south": "true",
+            "width": "5"
+          },
+          {
+            "west": "true",
+            "width": "5"
+          },
+          {
+            "up": "true",
+            "width": "5"
+          },
+          {
+            "down": "true",
+            "width": "5"
+          },
+          {
+            "up_north": "false",
+            "up_east": "false",
+            "up_south": "false",
+            "up_west": "false",
+            "width": "5"
+          }
+        ]
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_core_10"
+      }
+    },
+    {
+      "when": {
+        "north": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_10"
+      }
+    },
+    {
+      "when": {
+        "east": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_10",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "south": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_10",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_10",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "up": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_10",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_10",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "up_north": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_10"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_north": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_10"
+      }
+    },
+    {
+      "when": {
+        "up_east": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_10",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_east": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_10",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "up_south": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_10",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_south": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_10",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "up_west": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_10",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_west": "true",
+        "width": "5"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_10",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "OR": [
+          {
+            "north": "true",
+            "width": "6"
+          },
+          {
+            "east": "true",
+            "width": "6"
+          },
+          {
+            "south": "true",
+            "width": "6"
+          },
+          {
+            "west": "true",
+            "width": "6"
+          },
+          {
+            "up": "true",
+            "width": "6"
+          },
+          {
+            "down": "true",
+            "width": "6"
+          },
+          {
+            "up_north": "false",
+            "up_east": "false",
+            "up_south": "false",
+            "up_west": "false",
+            "width": "6"
+          }
+        ]
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_core_12"
+      }
+    },
+    {
+      "when": {
+        "north": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_12"
+      }
+    },
+    {
+      "when": {
+        "east": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_12",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "south": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_12",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_12",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "up": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_12",
+        "x": 270
+      }
+    },
+    {
+      "when": {
+        "down": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_arm_12",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "up_north": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_12"
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_north": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_12"
+      }
+    },
+    {
+      "when": {
+        "up_east": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_12",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_east": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_12",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "up_south": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_12",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_south": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_12",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "up_west": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_12",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "north": "false",
+        "east": "false",
+        "south": "false",
+        "west": "false",
+        "up": "false",
+        "down": "false",
+        "up_west": "true",
+        "width": "6"
+      },
+      "apply": {
+        "model": "hyperspace_wormholes:block/ultra_forest_branch_diag_back_12",
+        "y": 270
+      }
+    }
+  ]
+}

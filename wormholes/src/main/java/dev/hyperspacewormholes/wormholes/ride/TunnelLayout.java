@@ -6,7 +6,8 @@ import java.util.List;
 
 /**
  * Which wormholes a ride's tunnel has: an endless run from the seed (in the game's colours or the difficulty ones, as
- * the server's config says), or a fixed list on a waystone ride. A ride to one destination (a /wormhole create
+ * the server's config says, gold ones only while the enableLegendaryWormhole gamerule is on), or a fixed list on a
+ * waystone ride. A ride to one destination (a /wormhole create
  * order with ride=true) keeps the seeded run but every wormhole in it is the destination's colour with the order's
  * rings (only, onlyRings).
  */
@@ -18,37 +19,43 @@ public final class TunnelLayout {
     private final @Nullable List<WarpTunnel.Wormhole> fixed;
     private final List<String> names;
     private final boolean gameColours;
+    private final boolean legendaries;
     private final @Nullable WormholeType only;
     private final int onlyRings;
 
     private TunnelLayout(long seed, @Nullable List<WarpTunnel.Wormhole> fixed, List<String> names, boolean gameColours,
-                         @Nullable WormholeType only, int onlyRings) {
+                         boolean legendaries, @Nullable WormholeType only, int onlyRings) {
         this.seed = seed;
         this.fixed = fixed;
         this.names = names;
         this.gameColours = gameColours;
+        this.legendaries = legendaries;
         this.only = only;
         this.onlyRings = onlyRings;
     }
 
     public static TunnelLayout seeded(long seed) {
-        return seeded(seed, true);
+        return seeded(seed, true, true);
     }
 
-    public static TunnelLayout seeded(long seed, boolean gameColours) {
-        return seeded(seed, gameColours, null, 0);
+    public static TunnelLayout seeded(long seed, boolean gameColours, boolean legendaries) {
+        return seeded(seed, gameColours, legendaries, null, 0);
     }
 
-    public static TunnelLayout seeded(long seed, boolean gameColours, @Nullable WormholeType only, int onlyRings) {
-        return new TunnelLayout(seed, null, List.of(), gameColours, only, onlyRings);
+    public static TunnelLayout seeded(long seed, boolean gameColours, boolean legendaries, @Nullable WormholeType only, int onlyRings) {
+        return new TunnelLayout(seed, null, List.of(), gameColours, legendaries, only, onlyRings);
     }
 
     public static TunnelLayout fixed(long seed, List<WarpTunnel.Wormhole> wormholes, List<String> names) {
-        return new TunnelLayout(seed, List.copyOf(wormholes), List.copyOf(names), true, null, 0);
+        return new TunnelLayout(seed, List.copyOf(wormholes), List.copyOf(names), true, true, null, 0);
     }
 
     public boolean gameColours() {
         return gameColours;
+    }
+
+    public boolean legendaries() {
+        return legendaries;
     }
 
     public @Nullable WormholeType only() {
@@ -65,7 +72,7 @@ public final class TunnelLayout {
 
     public WarpTunnel.Wormhole wormhole(int index) {
         if (fixed == null) {
-            WarpTunnel.Wormhole w = WarpTunnel.wormhole(seed, index, gameColours);
+            WarpTunnel.Wormhole w = WarpTunnel.wormhole(seed, index, gameColours, legendaries);
             return only == null ? w : new WarpTunnel.Wormhole(w.index(), w.distance(), w.x(), w.y(), onlyRings, only, w.scale());
         }
         if (index < fixed.size()) return fixed.get(index);

@@ -38,6 +38,7 @@ final class PassengerLandings {
     private static final double MOUTH_CLEAR = 8, APART = 2, SPOT_CLEAR = 18, STEP = 1.01, NEARBY = 40;
     private static final double WIDTH = 0.6, HEIGHT = 1.8;
     private static final double[] MOUTH_STEPS = {MOUTH_CLEAR, 7, 6, 5, 4}, APART_STEPS = {APART, 1.5, 1};
+    private static final double[] ZONE_MOUTH_STEPS = {2, 1.5, 1};
     private static final double MOUTH_WIDE = WormholeEntity.RIM * 0.8;
 
     private record Cell(int dx, int dz, Vec3 at, boolean edge) {}
@@ -64,6 +65,13 @@ final class PassengerLandings {
 
     private PassengerLandings() {}
 
+    /** Whether at is the arrival of the Ultra world zone it is in (the copy nearest it). */
+    static boolean atZoneArrival(ServerLevel level, Vec3 at) {
+        Zone zone = UltraZones.of(level);
+        if (zone == null) return false;
+        return Vec3.atBottomCenterOf(zone.near(at.x, at.z).arrival()).distanceToSqr(at) < 0.01;
+    }
+
     /**
      * Spots for count players: the driver's first. ours are the ones landing, who are no obstacle; exit is the wormhole
      * they come out of, if there is one; hold keeps the driver on the arrival (a legend flying to it).
@@ -85,10 +93,14 @@ final class PassengerLandings {
         List<Cell> cells = walk(level, arrival, from, floor != null);
         List<Vec3> out = new ArrayList<>();
         Vec3 ahead = new Vec3(-Mth.sin(yaw * Mth.DEG_TO_RAD), 0, Mth.cos(yaw * Mth.DEG_TO_RAD));
+        boolean zoneArrival = atZoneArrival(level, arrival);
+        double[] mouthSteps = zoneArrival ? ZONE_MOUTH_STEPS : MOUTH_STEPS;
         for (int i = 0; i < count; i++) {
             Vec3 driver = i == 0 ? null : out.getFirst();
-            Vec3 at = hold && i == 0 ? arrival : pick(cells, holes, taken, i == 0 ? from : driver, ahead,
-                    driver == null || exit == null ? 0 : mouth(holes, driver) - 0.01);
+            Vec3 at = hold && i == 0 ? arrival
+                    : zoneArrival && i == 0 && nearest(taken, from) >= 1 ? from
+                    : pick(cells, holes, taken, i == 0 ? from : driver, ahead,
+                    driver == null || exit == null ? 0 : mouth(holes, driver) - 0.01, mouthSteps);
             out.add(at == null ? from : at);
             taken.add(out.getLast());
         }
@@ -96,11 +108,11 @@ final class PassengerLandings {
     }
 
     private static @Nullable Vec3 pick(List<Cell> cells, List<Hole> holes, List<Vec3> taken, Vec3 near, Vec3 ahead,
-                                       double out) {
+                                       double out, double[] mouthSteps) {
         for (boolean edges : new boolean[]{false, true}) {
             for (double least : new double[]{out, 0}) {
                 for (double apart : APART_STEPS) {
-                    for (double clear : MOUTH_STEPS) {
+                    for (double clear : mouthSteps) {
                         Vec3 at = nearest(cells, holes, taken, near, ahead, Math.max(least, clear), apart, edges);
                         if (at != null) return at;
                     }

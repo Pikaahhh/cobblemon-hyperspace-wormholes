@@ -25,3 +25,7 @@ stairs minecraft:calcite
 slab hyperspace_wormholes:megalo_light
 slab hyperspace_wormholes:megalo_tread
 fence minecraft:calcite
+slab minecraft:moss_block
+stairs minecraft:moss_block
+slab hyperspace_wormholes:white_sand
+stairs hyperspace_wormholes:white_sand

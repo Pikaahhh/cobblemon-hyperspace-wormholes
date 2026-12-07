@@ -25,13 +25,13 @@ import net.minecraft.world.phys.Vec3;
  * The distortion's own record is what's saved, so rifts come back when its chunk loads again.
  */
 public class Rift extends Entity {
-    public static final int SPLICE_HEAD_START = 30;
     public static final EntityType<Rift> TYPE = register("rift", EntityType.Builder.<Rift>of(Rift::new, MobCategory.MISC)
             .sized(0.5f, 0.5f).fireImmune().noSave().noSummon().clientTrackingRange(10).updateInterval(20));
     public static final double HEIGHT = 1.5;
     public static final int APPEAR = 67;
     public static final int FADE = 100;
     public static final int OPENING = 61;
+    public static final int SPLICE_HEAD_START = 30;
     public static final int GATE = 45;
     public static final int CLOSING = 20;
     public static final int STIR = 200;

@@ -47,11 +47,11 @@ import java.util.Set;
  */
 public class HyperspaceEdge {
     private static final int HALF = 52;
-    private static final float NO_LINE = 4095f;
     private static final int SIZE = HALF * 2 + 1;
     private static final float CURTAIN_DEPTH = 64f;
     private static final int RES = 4;
     private static final float FAR = 4f;
+    private static final float NO_LINE = 4095f;
     private static final float CREEP = 0.5f;
     private static final float CREEP_SECONDS = 7f;
     private static final int GAP = 24;
@@ -97,6 +97,7 @@ public class HyperspaceEdge {
                 shader -> curtainShader = shader));
         ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> changed());
     }
+
     public static void changed() {
         changes++;
     }
@@ -336,17 +337,17 @@ public class HyperspaceEdge {
             }
         }
         if (!any) return null;
-
         if (last != null && same(edge, last)) {
             edge = last;
         } else {
-        trace(edge);
-        layers(edge);
+            trace(edge);
+            layers(edge);
         }
         edge.built = level.getGameTime();
         edge.seen = changes;
         return edge;
     }
+
     private static boolean same(Edge a, Edge b) {
         return a.x0 == b.x0 && a.z0 == b.z0 && Arrays.deepEquals(a.solid, b.solid) && Arrays.deepEquals(a.height, b.height)
                 && Arrays.deepEquals(a.lowest, b.lowest) && Arrays.deepEquals(a.snow, b.snow)
@@ -591,10 +592,12 @@ public class HyperspaceEdge {
         }
         return new Line(points, closed, runs);
     }
+
     private static AABB box(float[] p, float[] q) {
         return new AABB(Math.min(p[0], q[0]) - 0.5, Math.min(p[2], q[2]), Math.min(p[1], q[1]) - 0.5,
                 Math.max(p[0], q[0]) + 0.5, Math.max(p[2], q[2]) + 0.2, Math.max(p[1], q[1]) + 0.5);
     }
+
     private static void ribbon(BufferBuilder buffer, Line line, Vec3 cam, float time) {
         float[][] loop = line.points();
         int n = loop.length;
