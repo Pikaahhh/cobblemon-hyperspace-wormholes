@@ -22,11 +22,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * The Ultra Plant gets the game's blue haze, from HAZE_START out to HAZE_REACH times the view distance, so the far edge
  * is about 60% hazed into the fog colour (the biome's blue, which UltraPlantSky's horizon meets).
  * The Ultra Ruin is thick with haze: from RUIN_START to RUIN_END whatever the view distance, into the biome's fog colour,
- * which is all its sky is too (WormholesClient's effects for it).
+ * which is all its sky is too (WormholesClient's effects for it). The Ultra Forest gets a faint green mist from
+ * FOREST_START to FOREST_END.
  */
 @Mixin(FogRenderer.class)
 public abstract class UltraNoFogMixin {
-    private static final float HAZE_START = 44, HAZE_REACH = 1.6f, RUIN_START = 4, RUIN_END = 96;
+    private static final float HAZE_START = 44, HAZE_REACH = 1.6f, RUIN_START = 4, RUIN_END = 96, FOREST_START = 24,
+            FOREST_END = 200;
 
     @Inject(method = "setupFog", at = @At("RETURN"), require = 0)
     private static void hyperspace_wormholes$noUltraFog(Camera camera, FogRenderer.FogMode mode, float renderDistance,
@@ -53,6 +55,11 @@ public abstract class UltraNoFogMixin {
         if (camera.getEntity().level().dimension() == Wormholes.ULTRA_RUIN) {
             RenderSystem.setShaderFogStart(RUIN_START);
             RenderSystem.setShaderFogEnd(Math.min(renderDistance, RUIN_END));
+            return;
+        }
+        if (camera.getEntity().level().dimension() == Wormholes.ULTRA_FOREST) {
+            RenderSystem.setShaderFogStart(FOREST_START);
+            RenderSystem.setShaderFogEnd(Math.min(renderDistance * 1.5f, FOREST_END));
             return;
         }
         if (UltraZones.isZone(camera.getEntity().level())) return;

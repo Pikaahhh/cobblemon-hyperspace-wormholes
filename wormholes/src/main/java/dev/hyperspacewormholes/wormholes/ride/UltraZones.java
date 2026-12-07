@@ -25,9 +25,9 @@ import java.util.UUID;
 
 /**
  * The Ultra worlds that are playable zones (see Zone): the four Ultra Space Wilds, the Ultra Jungle, Deep Sea, Crater,
- * Plant, Desert, Megalopolis and Ruin. An invisible wall keeps everyone but spectators inside a zone's walk mask and below
- * its ceiling (UltraZoneWallMixin), and the way home is the only way out. Arrivals land at the copy nearest where the
- * rider set off.
+ * Plant, Desert, Megalopolis, Ruin and Forest. An invisible wall keeps everyone but spectators inside a zone's walk mask
+ * and below its ceiling (UltraZoneWallMixin), and the way home is the only way out. Arrivals land at the copy nearest
+ * where the rider set off.
  */
 public final class UltraZones {
     private static final Map<ResourceKey<Level>, String> ZONES = Map.ofEntries(Map.entry(Wormholes.WILDS_CLIFF, "wilds_289"),
@@ -35,11 +35,13 @@ public final class UltraZones {
             Map.entry(Wormholes.WILDS_WATER, "wilds_292"), Map.entry(Wormholes.ULTRA_JUNGLE, "jungle_286"),
             Map.entry(Wormholes.ULTRA_DEEP_SEA, "deep_sea_277"), Map.entry(Wormholes.ULTRA_CRATER, "crater_283"),
             Map.entry(Wormholes.ULTRA_PLANT, "plant_282"), Map.entry(Wormholes.ULTRA_DESERT, "desert_284"),
-            Map.entry(Wormholes.ULTRA_MEGALOPOLIS, "megalo_281"), Map.entry(Wormholes.ULTRA_RUIN, "ruin_288"));
+            Map.entry(Wormholes.ULTRA_MEGALOPOLIS, "megalo_281"), Map.entry(Wormholes.ULTRA_RUIN, "ruin_288"),
+            Map.entry(Wormholes.ULTRA_FOREST, "forest_285"));
     public static final List<ResourceKey<Level>> WILDS = List.of(Wormholes.WILDS_CLIFF, Wormholes.WILDS_CRAG,
             Wormholes.WILDS_CAVE, Wormholes.WILDS_WATER);
     public static final List<ResourceKey<Level>> ZONE_ONLY = List.of(Wormholes.WILDS_CLIFF, Wormholes.WILDS_CRAG,
-            Wormholes.WILDS_CAVE, Wormholes.WILDS_WATER, Wormholes.ULTRA_DEEP_SEA, Wormholes.ULTRA_MEGALOPOLIS, Wormholes.ULTRA_RUIN);
+            Wormholes.WILDS_CAVE, Wormholes.WILDS_WATER, Wormholes.ULTRA_DEEP_SEA, Wormholes.ULTRA_MEGALOPOLIS, Wormholes.ULTRA_RUIN,
+            Wormholes.ULTRA_FOREST);
     private static final Map<UUID, Stood> LAST_INSIDE = new HashMap<>();
 
     record Stood(ResourceKey<Level> dimension, Vec3 pos) {}

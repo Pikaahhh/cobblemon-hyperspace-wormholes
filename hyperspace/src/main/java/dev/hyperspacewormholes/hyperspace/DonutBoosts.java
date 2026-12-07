@@ -188,6 +188,18 @@ public class DonutBoosts {
         return BERRY_TYPES.containsKey(base) ? base : null;
     }
 
+    public static ItemStack commandDonut(int stars, int seconds, String type, String legendary, String mega, int shiny, int alpha) {
+        CompoundTag boosts = new CompoundTag();
+        boosts.putInt("stars", stars);
+        boosts.putInt("calories", seconds);
+        if (type != null) boosts.putString("type", type);
+        if (legendary != null) boosts.putString("legendary", legendary);
+        if (mega != null) boosts.putString("mega", mega);
+        if (shiny > 1) boosts.putInt("shiny", shiny);
+        if (alpha > 1) boosts.putInt("alpha", alpha);
+        return save(new ItemStack(ModItems.DONUT.get()), boosts);
+    }
+
     private static CompoundTag custom(ItemStack stack) {
         CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         return data == null ? new CompoundTag() : data.copyTag().getCompound(Hyperspace.MOD_ID);

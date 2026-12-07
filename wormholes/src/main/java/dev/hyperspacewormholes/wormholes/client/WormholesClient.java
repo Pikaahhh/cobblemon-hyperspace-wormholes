@@ -5,8 +5,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.CosmicJar;
+import dev.hyperspacewormholes.wormholes.ForestBlocks;
 import dev.hyperspacewormholes.wormholes.LuminescentIce;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.client.battlecamera.BattleCamera;
 import dev.hyperspacewormholes.wormholes.client.render.RenderStages;
 import dev.hyperspacewormholes.wormholes.client.render.LodestoneLabelRenderer;
 import dev.hyperspacewormholes.wormholes.client.render.TunnelRenderer;
@@ -17,6 +19,7 @@ import dev.hyperspacewormholes.wormholes.lodestone.Lodestones;
 import dev.hyperspacewormholes.wormholes.network.BossHudPayload;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
+import dev.hyperspacewormholes.wormholes.network.MinibossCameraPayload;
 import dev.hyperspacewormholes.wormholes.network.RideEndPayload;
 import dev.hyperspacewormholes.wormholes.network.RideFollowPayload;
 import dev.hyperspacewormholes.wormholes.network.RideMusicPayload;
@@ -30,11 +33,13 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
@@ -55,24 +60,33 @@ import java.util.function.BiConsumer;
  * Client entry point for the wormholes half. Hooks up renderers, dimension effects, keybinds, packet receivers, the HUD and
  * render hooks, the Ultra worlds' own music and skies, and Luminescent Ice's tint and gradient. The Ultra Jungle keeps the
  * overworld's sky with the clouds at y 260, over the tallest swole trees; the warp, Deep Sea, Cliff World, Plant, Desert,
- * Megalopolis and Ruin have none of vanilla's. Also the Megalopolis fight's scenes (Cinematics) and Light That Burns the Sky's
- * animation (BurnsSkyClient).
+ * Megalopolis, Ruin and Forest have none of vanilla's. Also the Megalopolis fight's scenes (Cinematics), Light That Burns the
+ * Sky's animation (BurnsSkyClient) and the mode screen (ModeScreen).
  */
 public class WormholesClient {
     public static void init(IEventBus modBus) {
         Packets.onClient(GameplayConfig.Sync.TYPE, payload -> GameplayConfig.receive(payload));
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> GameplayConfig.forgetServer());
+        ModeScreen.register(modBus);
         modBus.addListener(EntityRenderersEvent.RegisterRenderers.class,
                 event -> {
                     event.registerEntityRenderer(Wormholes.WORMHOLE.get(), WormholeEntityRenderer::new);
                     event.registerBlockEntityRenderer(Lodestones.BLOCK_ENTITY.get(), LodestoneLabelRenderer::new);
                 });
-        modBus.addListener(RegisterColorHandlersEvent.Block.class, event -> event.register(
-                (state, level, pos, tint) -> LuminescentIce.colour(pos == null ? 64 : pos.getY()), ice()));
+        modBus.addListener(RegisterColorHandlersEvent.Block.class, event -> {
+            event.register((state, level, pos, tint) -> LuminescentIce.colour(pos == null ? 64 : pos.getY()), ice());
+            event.register((state, level, pos, tint) -> ForestBlocks.leafTint(pos, tint), ForestBlocks.BLOSSOM.get());
+            event.register((state, level, pos, tint) -> ForestBlocks.litterTint(pos), ForestBlocks.LEAF_LITTER.get());
+            event.register((state, level, pos, tint) -> level != null && pos != null
+                    ? BiomeColors.getAverageFoliageColor(level, pos) : FoliageColor.getDefaultColor(), ForestBlocks.SKY_LEAVES.get());
+        });
         modBus.addListener(RegisterColorHandlersEvent.Item.class,
                 event -> event.register((stack, tint) -> LuminescentIce.colour(70), LuminescentIce.ITEM.get()));
         modBus.addListener(FMLClientSetupEvent.class, event -> event.enqueueWork(() -> {
             for (Block block : ice()) ItemBlockRenderTypes.setRenderLayer(block, RenderType.translucent());
+            ItemBlockRenderTypes.setRenderLayer(ForestBlocks.BLOSSOM.get(), RenderType.cutout());
+            ItemBlockRenderTypes.setRenderLayer(ForestBlocks.LEAF_LITTER.get(), RenderType.cutout());
+            ItemBlockRenderTypes.setRenderLayer(ForestBlocks.SKY_LEAVES.get(), RenderType.cutoutMipped());
             ItemProperties.register(CosmicJar.ITEM.get(), Wormholes.id("energy"),
                     (stack, level, entity, seed) -> CosmicJar.energy(stack) / (float) CosmicJar.CAPACITY);
         }));
@@ -88,11 +102,13 @@ public class WormholesClient {
             event.register(Wormholes.id("ultra_megalopolis"),
                     new CloudlessEffects((level, view) -> UltraMegalopolisSky.render(view)));
             event.register(Wormholes.id("ultra_ruin"), new UltraRuinEffects());
+            event.register(Wormholes.id("ultra_forest"), new UltraForestEffects());
         });
         RenderStages.afterEntities(TunnelRenderer::renderWorld);
         RenderStages.afterTranslucent(TunnelRenderer::renderAfterWater);
         RenderStages.afterEntities(SkyClouds::render);
         RenderStages.start(event -> WormholeEntityRenderer.clearQueued());
+        RenderStages.beforeDebug(WormholeEntityRenderer::saveSolidDepth);
         RenderStages.afterTranslucent(WormholeEntityRenderer::drawAfterWater);
         RenderStages.last(WormholeEntityRenderer::drawLast);
         RenderStages.start(ShadowThroughWater::keepDrawn);
@@ -115,6 +131,8 @@ public class WormholesClient {
         UltraBurstScene.register();
         Packets.onClient(BossTransitionPayload.TYPE, p -> BossTransition.start(p));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> BossTransition.tick(Minecraft.getInstance()));
+        Packets.onClient(MinibossCameraPayload.TYPE, p -> BattleCamera.fixedShot(
+                new Vec3(p.x(), p.y(), p.z()), new Vec3(p.lookX(), p.lookY(), p.lookZ()), p.fov()));
         WarpRenderTypes.register(modBus);
         BurnsSkyClient.register();
         BossClient.register();
@@ -127,6 +145,8 @@ public class WormholesClient {
         NecrozmaWeakened.register();
         UltraPlantAmbience.register();
         StatueMeshes.register();
+        ForestLightShafts.register(modBus);
+        ForestTrees.register(modBus);
         RoarClient.registerKey(modBus);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> RoarClient.tick(Minecraft.getInstance()));
 
@@ -192,8 +212,8 @@ public class WormholesClient {
         }
     }
 
-    /** The Ultra Ruin's haze: its sky is nothing but the biome's fog colour, which no hour dims and no sunset tints. */
-    private static final class UltraRuinEffects extends DimensionSpecialEffects {
+    /** The Ultra Ruin's and Ultra Forest's haze: the sky is nothing but the biome's fog colour, which no hour dims and no sunset tints. */
+    private static class UltraRuinEffects extends DimensionSpecialEffects {
         UltraRuinEffects() {
             super(Float.NaN, true, SkyType.NONE, false, false);
         }
@@ -211,6 +231,17 @@ public class WormholesClient {
         @Override
         public float[] getSunriseColor(float timeOfDay, float partialTick) {
             return null;
+        }
+    }
+
+    /** The Ultra Ruin's effects with the Ultra Forest's own sky drawn over the fog colour. */
+    private static final class UltraForestEffects extends UltraRuinEffects {
+        @Override
+        public boolean renderSky(ClientLevel level, int ticks, float partialTick, Matrix4f modelViewMatrix, Camera camera,
+                                 Matrix4f projectionMatrix, boolean isFoggy, Runnable setupFog) {
+            setupFog.run();
+            UltraForestSky.render(level, modelViewMatrix, partialTick);
+            return true;
         }
     }
 

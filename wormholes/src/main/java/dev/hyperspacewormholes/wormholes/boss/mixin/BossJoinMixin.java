@@ -7,6 +7,7 @@ import com.cobblemon.mod.common.battles.BattleStartResult;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.boss.Boss;
 import dev.hyperspacewormholes.wormholes.boss.Bosses;
+import dev.hyperspacewormholes.wormholes.modes.Progression;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,6 +26,11 @@ public abstract class BossJoinMixin {
     @Inject(method = "pve", at = @At("HEAD"), cancellable = true, remap = false)
     private void hyperspace_wormholes$joinBoss(ServerPlayer player, PokemonEntity entity, UUID lead, BattleFormat format, boolean clone,
             boolean heal, float flee, PartyStore party, CallbackInfoReturnable<BattleStartResult> cir) {
+        BattleStartResult miniboss = Progression.minibossBattle(player, entity, lead);
+        if (miniboss != null) {
+            cir.setReturnValue(miniboss);
+            return;
+        }
         Boss boss = Bosses.of(entity);
         if (boss != null) cir.setReturnValue(boss.join(player, lead));
     }

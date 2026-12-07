@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
 import dev.hyperspacewormholes.wormholes.lodestone.Lodestones;
+import dev.hyperspacewormholes.wormholes.trainers.ZoneTrainers;
 import dev.hyperspacewormholes.wormholes.network.RideEndPayload;
 import dev.hyperspacewormholes.wormholes.network.RideFollowPayload;
 import dev.hyperspacewormholes.wormholes.network.RideMusicPayload;
@@ -31,6 +32,7 @@ import dev.hyperspacewormholes.wormholes.ride.HomePoint;
 import dev.hyperspacewormholes.wormholes.ride.WaysHome;
 import dev.hyperspacewormholes.wormholes.ride.RiderArrival;
 import dev.hyperspacewormholes.wormholes.ride.DuplicatePokemonCleanup;
+import dev.hyperspacewormholes.wormholes.ride.Mounts;
 import dev.hyperspacewormholes.wormholes.ride.UltraDimensions;
 import dev.hyperspacewormholes.wormholes.ride.UltraNoBuilding;
 import dev.hyperspacewormholes.wormholes.ride.MegaloKeepOut;
@@ -64,6 +66,7 @@ import dev.hyperspacewormholes.wormholes.world.ZoneTilePiece;
 import dev.hyperspacewormholes.wormholes.world.ZoneTreesFeature;
 import dev.hyperspacewormholes.wormholes.zmove.LightThatBurnsTheSky;
 import com.mojang.serialization.MapCodec;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import net.minecraft.commands.synchronization.ArgumentTypeInfo;
 import net.minecraft.commands.synchronization.ArgumentTypeInfos;
 import net.minecraft.commands.synchronization.SingletonArgumentInfo;
@@ -82,6 +85,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.feature.Feature;
@@ -122,6 +126,8 @@ import java.util.stream.IntStream;
  */
 public class Wormholes {
     public static final String MOD_ID = "hyperspace_wormholes";
+    /** Whether the test-only /boss and /hyperspace subcommands are registered (set by a JVM flag). */
+    public static final boolean TEST_COMMANDS = Boolean.getBoolean("horizons.autotest");
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     private static final DeferredRegister<Feature<?>> FEATURES = DeferredRegister.create(Registries.FEATURE, MOD_ID);
@@ -150,6 +156,7 @@ public class Wormholes {
     public static final ResourceKey<Level> ULTRA_CRATER = dimension("ultra_crater");
     public static final ResourceKey<Level> ULTRA_MEGALOPOLIS = dimension("ultra_megalopolis");
     public static final ResourceKey<Level> ULTRA_RUIN = dimension("ultra_ruin");
+    public static final ResourceKey<Level> ULTRA_FOREST = dimension("ultra_forest");
     public static final ResourceKey<Level> WILDS_CLIFF = dimension("ultra_wilds_cliff");
     public static final ResourceKey<Level> WILDS_CRAG = dimension("ultra_wilds_crag");
     public static final ResourceKey<Level> WILDS_CAVE = dimension("ultra_wilds_cave");
@@ -176,7 +183,7 @@ public class Wormholes {
         STRUCTURE_PROCESSORS.register("waterlog_in_water", () -> ZoneProcessors.WATERLOGGING);
         STRUCTURE_PROCESSORS.register("zone_carve", () -> ZoneProcessors.CARVING);
         for (String world : List.of("ultra_jungle", "ultra_deep_sea", "ultra_space_wilds", "ultra_crater", "ultra_desert", "ultra_plant",
-                "ultra_megalopolis", "ultra_ruin")) {
+                "ultra_megalopolis", "ultra_ruin", "ultra_forest")) {
             sound("music." + world);
         }
     }
@@ -184,6 +191,33 @@ public class Wormholes {
     public static final Supplier<AttachmentType<HomePoint>> RETURN_POINT = attachment("return_point", HomePoint.CODEC);
     public static final Supplier<AttachmentType<HomePoint>> ULTRA_HOME = attachment("deep_sea_home", HomePoint.CODEC);
     public static final Supplier<AttachmentType<Long>> NEXT_RUN = attachment("next_run", Codec.LONG);
+    /** Seconds between a player's Ultra Warp Rides; 0 turns it off. */
+    public static final GameRules.Key<GameRules.IntegerValue> WORMHOLE_COOLDOWN = intRule(
+            "wormholeCooldown", GameRules.Category.PLAYER, 150, 0, Integer.MAX_VALUE);
+    /** Distortions a player keeps around them where the world has most, half that in quieter areas. */
+    public static final GameRules.Key<GameRules.IntegerValue> MAX_DISTORTIONS_PER_PLAYER = intRule(
+            "maxDistortionsPerPlayer", GameRules.Category.SPAWNING, 2, 0, 16);
+    /** Minutes a new distortion stays. */
+    public static final GameRules.Key<GameRules.IntegerValue> DISTORTION_LIFE_TIME = intRule(
+            "distortionLifeTime", GameRules.Category.SPAWNING, 60, 1, 10080);
+    /** Keeps new distortions away from online players' respawn points and lived-in chunks. */
+    public static final GameRules.Key<GameRules.BooleanValue> DISTORTION_AVOID_BASES = GameRules.register(
+            "distortionAvoidBases", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(false));
+    /** Blocks from a respawn point that distortionAvoidBases keeps new distortions. */
+    public static final GameRules.Key<GameRules.IntegerValue> DISTORTION_BASE_DISTANCE = intRule(
+            "distortionBaseDistance", GameRules.Category.SPAWNING, 128, 0, 1000);
+    /** Hoopa and Necrozma fight in hard mode even the first time. */
+    public static final GameRules.Key<GameRules.BooleanValue> ENABLE_HARD_BOSS_MODE = GameRules.register(
+            "enableHardBossMode", GameRules.Category.MOBS, GameRules.BooleanValue.create(false));
+    /** Legendaries can appear on Hyperspace trips. */
+    public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_HYPERSPACE = GameRules.register(
+            "enableLegendaryHyperspace", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(true));
+    /** Legendaries can wait past wormholes, gold ones included; riders get it in RideStartPayload. */
+    public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_WORMHOLE = GameRules.register(
+            "enableLegendaryWormhole", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(true));
+    /** Pokemon's moves can break Data Monitors; off, none does. */
+    public static final GameRules.Key<GameRules.BooleanValue> MOVE_BREAKS_MONITOR = GameRules.register(
+            "moveBreaksMonitor", GameRules.Category.MOBS, GameRules.BooleanValue.create(true));
     public static final Supplier<AttachmentType<Integer>> WHITE_WITHOUT_NECROZMA = attachment("white_without_necrozma", Codec.INT);
     /** Whether this player has beaten the bosses: they fight in hard mode from then on and pity is off. */
     public static final Supplier<AttachmentType<Boolean>> NECROZMA_BEATEN = attachment("necrozma_beaten", Codec.BOOL);
@@ -193,7 +227,10 @@ public class Wormholes {
     /** Whether this player has picked up the Hoopa event's Prison Bottle (one copy ever). */
     public static final Supplier<AttachmentType<Boolean>> PRISON_BOTTLE_TAKEN = attachment("prison_bottle_taken", Codec.BOOL);
 
-    /** Whose own an encounter is; nobody else can see or touch it (OwnEncounters). */
+    /** The H&W mode this player picked ("standard" or "progression"); missing until they pick (modes.HwModes). */
+    public static final Supplier<AttachmentType<String>> HW_MODE = attachment("hw_mode", Codec.STRING);
+
+    /** Whose own an encounter (and what belongs to it) is; nobody else can see or touch it (ride/OwnEncounters). */
     public static final Supplier<AttachmentType<UUID>> OWN_PLAYER = attachment("own_player", UUIDUtil.CODEC);
 
     public static final DeferredHolder<EntityType<?>, EntityType<WormholeEntity>> WORMHOLE = ENTITY_TYPES.register("wormhole",
@@ -224,8 +261,13 @@ public class Wormholes {
         return sound;
     }
 
-    private static <T> Supplier<AttachmentType<T>> attachment(String path, Codec<T> codec) {
+    public static <T> Supplier<AttachmentType<T>> attachment(String path, Codec<T> codec) {
         return ATTACHMENT_TYPES.register(path, () -> AttachmentType.<T>builder(() -> null).serialize(codec).copyOnDeath().build());
+    }
+
+    private static GameRules.Key<GameRules.IntegerValue> intRule(String name, GameRules.Category category, int value, int min, int max) {
+        return GameRules.register(name, category, GameRules.IntegerValue.create(value, min, max, (server, rule) -> {
+        }));
     }
 
     /** Runs when an entity is added to a server level. One the handler discards never makes it in. */
@@ -252,11 +294,13 @@ public class Wormholes {
 
         WormholeConfig.load();
         GameplayConfig.register();
+        HwModes.register();
         PokemonTags.register();
         WormholePools.register();
         modBus.addListener((AddPackFindersEvent event) -> event.addPackFinders(id("resourcepacks/full_mipmaps"),
                 PackType.CLIENT_RESOURCES, Component.literal("Full Mipmaps"), PackSource.BUILT_IN, true, Pack.Position.TOP));
         DesertBlocks.register(modBus);
+        ForestBlocks.register(modBus);
 
         Packets.toClient(RideStartPayload.TYPE, RideStartPayload.CODEC);
         Packets.toClient(RideEndPayload.TYPE, RideEndPayload.CODEC);
@@ -287,6 +331,7 @@ public class Wormholes {
         ItemAnalyser.register(modBus);
         SteamVent.register(modBus);
         DuplicatePokemonCleanup.register();
+        Mounts.register();
         UltraDeepSea.register();
         UltraBeastWorlds.register();
         UltraDimensions.register();
@@ -306,13 +351,13 @@ public class Wormholes {
         UltraPlantLightning.register();
         WormholesAdvancements.register(modBus);
         Lodestones.register(modBus);
+        ZoneTrainers.register();
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
             InteractionResult result = ItemAnalyser.onUse(event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
             if (result == InteractionResult.PASS) return;
             event.setCanceled(true);
             event.setCancellationResult(result);
         });
-        onEntityLoad(ItemAnalyser::onLightning);
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> ItemAnalyser.tick(event.getServer()));
         NeoForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {
             if (!ItemAnalyser.canBreak((Level) event.getLevel(), event.getPos())) event.setCanceled(true);
@@ -325,6 +370,7 @@ public class Wormholes {
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> WaysHome.tick(event.getServer()));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> PokemonArrivals.tick(event.getServer()));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> RiderArrival.tick(event.getServer()));
+        onEntityLoad((entity, level) -> UltraWarpRide.onEntityLoad(entity));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> {
             PokemonArrivals.finishAll();
             RiderArrival.finishAll();

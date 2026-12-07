@@ -20,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -85,6 +86,7 @@ public final class Zone {
     }
 
     private static Zone load(String name) {
+        long began = System.nanoTime();
         try {
             CompoundTag data = TemplateTiles.data(FOLDER, name);
             TemplateTiles.Columns columns = TemplateTiles.columns(FOLDER, name, data);
@@ -100,6 +102,7 @@ public final class Zone {
             Zone zone = new Zone(corner[0], corner[1], corner[2], size[0], size[2], ceiling, name.startsWith(UNREPEATED) ? 0 : REPEAT,
                     arrival, data.getFloat("yaw"), spot, exit, palette, data.getByteArray("walk"), columns.start(), columns.runs(),
                     readGround(name));
+            ZoneCheck.log("zone", name, began, zone::write);
             return zone;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -138,6 +141,31 @@ public final class Zone {
         byte[] magic = new byte[4];
         in.readFully(magic);
         return new String(magic);
+    }
+
+    private void write(DataOutputStream out) throws IOException {
+        for (int v : new int[]{x0, y0, z0, sx, sz, ceiling, repeat, arrival.getX(), arrival.getY(), arrival.getZ()}) out.writeInt(v);
+        out.writeFloat(yaw);
+        out.writeBoolean(spot != null);
+        if (spot != null) {
+            out.writeInt(spot.getX());
+            out.writeInt(spot.getY());
+            out.writeInt(spot.getZ());
+        }
+        out.writeBoolean(exit != null);
+        if (exit != null) {
+            out.writeDouble(exit.centre().x);
+            out.writeDouble(exit.centre().y);
+            out.writeDouble(exit.centre().z);
+            out.writeFloat(exit.yaw());
+            out.writeFloat(exit.pitch());
+            out.writeFloat(exit.radius());
+        }
+        out.writeInt(palette.length);
+        for (BlockState state : palette) out.writeUTF(BlockStateParser.serialize(state));
+        out.write(walk);
+        for (int v : start) out.writeInt(v);
+        for (short v : runs) out.writeShort(v);
     }
 
     public static BlockState block(String id) {

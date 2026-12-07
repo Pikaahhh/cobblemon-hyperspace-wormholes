@@ -237,12 +237,14 @@ public final class HoopaEvent {
             return;
         }
         events.put(island, new Event(player.serverLevel(), island, player.getUUID()));
+        Hyperspace.LOGGER.debug("[hoopa] {} started the Hoopa Unbound event on island {}", player.getName().getString(), island);
     }
     static boolean splice(ServerPlayer player) {
         WorldData.Trip trip = WorldData.get(player.level().getServer()).trips.get(player.getUUID());
         Event e = trip == null ? null : events.get(trip.island);
         if (e == null || e.spliced || e.stage == Stage.CATCH || e.stage == Stage.OPEN) return false;
         e.spliced = true;
+        Hyperspace.LOGGER.debug("[hoopa] island {}: {} spliced out", e.island, player.getName().getString());
         open(e);
         return true;
     }
@@ -325,6 +327,7 @@ public final class HoopaEvent {
     private static void enter(Event e, Stage stage) {
         e.stage = stage;
         e.ticks = 0;
+        Hyperspace.LOGGER.debug("[hoopa] island {}: {}", e.island, stage);
     }
 
     private static void step(Event e) {
@@ -399,7 +402,7 @@ public final class HoopaEvent {
         Boss boss = Bosses.of(hoopa);
         ServerPlayer trigger = e.level.getServer().getPlayerList().getPlayer(e.trigger);
         // hard mode when whoever triggered it has beaten it before
-        if (boss != null && (GameplayConfig.get().bossHardModeAlwaysOn || trigger != null && trigger.getExistingData(Wormholes.HOOPA_BEATEN).orElse(false))) Bosses.harden(boss);
+        if (boss != null && (e.level.getServer().getGameRules().getBoolean(Wormholes.ENABLE_HARD_BOSS_MODE) || trigger != null && trigger.getExistingData(Wormholes.HOOPA_BEATEN).orElse(false))) Bosses.harden(boss);
         return true;
     }
 
@@ -536,8 +539,18 @@ public final class HoopaEvent {
             e.seated.clear();
             e.seated.addAll(e.ready);
             transition(e, opening(def()), def().music);
+            Hyperspace.LOGGER.debug("[hoopa] island {}: opening for {} trainers", e.island, e.seated.size());
             enter(e, Stage.FIGHT);
         }
+    }
+
+    /** A test aid: this player right-clicks the Hoopa waiting on their island, wherever they stand. */
+    static boolean ready(ServerPlayer player) {
+        WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
+        Event e = trip == null ? null : events.get(trip.island);
+        if (e == null || e.stage != Stage.WAITING) return false;
+        ready(e, player);
+        return true;
     }
 
     private static void ready(Event e, ServerPlayer player) {
@@ -629,12 +642,14 @@ public final class HoopaEvent {
             turn(legend, closest(ours, legend).position(), FOE_STEP);
         }
     }
+
     private static PokemonEntity targeted(List<PokemonEntity> legends, Boss.Facing each, PokemonEntity from) {
         for (PokemonEntity legend : legends) {
             if (each.target() != null && each.target().getSpecies() == legend.getPokemon().getSpecies()) return legend;
         }
         return closest(legends, from);
     }
+
     private static PokemonEntity closest(List<PokemonEntity> from, Entity to) {
         PokemonEntity best = from.get(0);
         for (PokemonEntity each : from) if (each.distanceToSqr(to) < best.distanceToSqr(to)) best = each;
@@ -813,6 +828,7 @@ public final class HoopaEvent {
             HyperspaceAdvancements.hoopa(player);
         }
         for (ServerPlayer player : boss.players()) player.setData(Wormholes.HOOPA_BEATEN, true);
+        for (ServerPlayer player : boss.players()) dev.hyperspacewormholes.wormholes.modes.HwModes.beatHoopa(player);
         placeBottles(e, here);
         enter(e, Stage.CATCH);
     }
@@ -862,6 +878,7 @@ public final class HoopaEvent {
             if (found == null) throw new IllegalStateException("no effect " + BOTTLE_EFFECT);
             type.getMethod("revertEffects", Pokemon.class, List.class, Optional.class, PokemonEntity.class)
                     .invoke(found, hoopa.getPokemon(), List.of("djinn_state=confined"), Optional.empty(), null);
+            Hyperspace.LOGGER.debug("[hoopa] Prison Bottle effect, on its entity {}: {}", hoopa.getPokemon().getEntity() == hoopa, hoopa.getPokemon().getAspects());
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             Hyperspace.LOGGER.warn("[hoopa] couldn't play the Prison Bottle effect", ex);
         }
@@ -889,6 +906,7 @@ public final class HoopaEvent {
                 NecrozmaFight.prize(copy, player.getUUID());
                 e.prizes.put(copy, player.getUUID());
                 e.level.addFreshEntity(copy);
+                Hyperspace.LOGGER.debug("[hoopa] little Hoopa for {}: {}", player.getName().getString(), copy.getUUID());
             } catch (RuntimeException ex) {
                 Hyperspace.LOGGER.error("[hoopa] couldn't make the Hoopa of {}", player.getName().getString(), ex);
             }
@@ -909,6 +927,7 @@ public final class HoopaEvent {
 
     private static void fail(Event e, @Nullable String why) {
         if (e.stage == Stage.OPEN) return;
+        Hyperspace.LOGGER.debug("[hoopa] island {}: the event fails ({})", e.island, why);
         open(e);
     }
 
@@ -957,6 +976,7 @@ public final class HoopaEvent {
             item.setGlowingTag(true);
             e.level.addFreshEntity(item);
             e.bottles.put(player.getUUID(), item);
+            Hyperspace.LOGGER.debug("[hoopa] a Prison Bottle for {}", player.getName().getString());
         }
     }
 
@@ -970,6 +990,7 @@ public final class HoopaEvent {
                 ServerPlayer player = e.level.getServer().getPlayerList().getPlayer(entry.getKey());
                 if (player != null && player.getInventory().hasAnyMatching(stack -> stack.is(bottle))) {
                     player.setData(Wormholes.PRISON_BOTTLE_TAKEN, true);
+                    Hyperspace.LOGGER.debug("[hoopa] {} took their Prison Bottle", player.getName().getString());
                 }
                 it.remove();
                 continue;
@@ -1085,6 +1106,7 @@ public final class HoopaEvent {
         @Override
         public boolean defeated(Boss boss) {
             for (ServerPlayer player : boss.players()) player.setData(Wormholes.HOOPA_BEATEN, true);
+            for (ServerPlayer player : boss.players()) dev.hyperspacewormholes.wormholes.modes.HwModes.beatHoopa(player);
             boss.endAllAsWins();
             return true;
         }

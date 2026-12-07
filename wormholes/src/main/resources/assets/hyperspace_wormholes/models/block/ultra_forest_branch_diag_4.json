@@ -1,0 +1,134 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "bark": "minecraft:block/acacia_log",
+    "end": "minecraft:block/acacia_log",
+    "particle": "minecraft:block/acacia_log"
+  },
+  "elements": [
+    {
+      "from": [
+        6.1,
+        6.0,
+        -15
+      ],
+      "to": [
+        9.9,
+        10.0,
+        1
+      ],
+      "rotation": {
+        "origin": [
+          8,
+          8,
+          8
+        ],
+        "axis": "x",
+        "angle": 45,
+        "rescale": false
+      },
+      "faces": {
+        "up": {
+          "texture": "#bark",
+          "uv": [
+            6.1,
+            0,
+            9.9,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#bark",
+          "uv": [
+            6.1,
+            0,
+            9.9,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#bark",
+          "uv": [
+            9.0,
+            0,
+            13.0,
+            16
+          ],
+          "rotation": 90
+        },
+        "west": {
+          "texture": "#bark",
+          "uv": [
+            11.0,
+            0,
+            15.0,
+            16
+          ],
+          "rotation": 90
+        }
+      }
+    },
+    {
+      "from": [
+        6.1,
+        6.0,
+        1
+      ],
+      "to": [
+        9.9,
+        10.0,
+        8
+      ],
+      "rotation": {
+        "origin": [
+          8,
+          8,
+          8
+        ],
+        "axis": "x",
+        "angle": 45,
+        "rescale": false
+      },
+      "faces": {
+        "up": {
+          "texture": "#bark",
+          "uv": [
+            6.1,
+            0,
+            9.9,
+            7
+          ]
+        },
+        "down": {
+          "texture": "#bark",
+          "uv": [
+            6.1,
+            9,
+            9.9,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#bark",
+          "uv": [
+            9.0,
+            0,
+            13.0,
+            7
+          ],
+          "rotation": 90
+        },
+        "west": {
+          "texture": "#bark",
+          "uv": [
+            11.0,
+            9,
+            15.0,
+            16
+          ],
+          "rotation": 90
+        }
+      }
+    }
+  ]
+}

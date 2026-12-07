@@ -230,7 +230,7 @@ public final class RideClient {
         List<RideStartPayload.WaystoneHole> holes = payload.waystones();
         active = true;
         seed = payload.seed();
-        layout = holes.isEmpty() ? TunnelLayout.seeded(seed, payload.gameColours(),
+        layout = holes.isEmpty() ? TunnelLayout.seeded(seed, payload.gameColours(), payload.legendaries(),
                 payload.only() < 0 ? null : WormholeType.byId(payload.only()), payload.onlyRings()) : TunnelLayout.fixed(seed,
                 IntStream.range(0, holes.size()).mapToObj(i -> new WarpTunnel.Wormhole(i, holes.get(i).distance(),
                         holes.get(i).x(), holes.get(i).y(), 0, WormholeType.byId(holes.get(i).type()))).toList(),
@@ -319,6 +319,7 @@ public final class RideClient {
     }
 
     public static void tick(Minecraft mc) {
+        if (mc.isPaused()) return;
         prevFlash = flash;
         boolean loading = mc.screen instanceof ReceivingLevelScreen;
         if (flash > 0 && loading) {

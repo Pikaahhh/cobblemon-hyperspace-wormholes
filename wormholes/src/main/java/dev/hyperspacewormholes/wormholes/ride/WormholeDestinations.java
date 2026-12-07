@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.WormholeConfig;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import dev.hyperspacewormholes.wormholes.world.Zone;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -36,11 +37,15 @@ import java.util.UUID;
  * Where tunnel wormholes take you: a Pokemon wormhole in the game's colours leads to its Ultra Space Wilds world, the
  * older difficulty colours to the Overworld, the End or now and then a Wilds world. It finds and clears a landing and
  * opens a way home (at the zone's exit hole where it has one), and in an Ultra Beast's home the beast stands at the
- * zone's spot and never moves. Everyone on the trip gets their own Pokemon (OwnEncounters). After GameplayConfig.necrozmaPity white wormholes in a row the next white one is Necrozma's.
+ * zone's spot and never moves. Everyone on the trip gets their own Pokemon (OwnEncounters), as the rider's mode allows
+ * (HwModes). In Standard, after GameplayConfig.necrozmaPity white wormholes in a row the next white one is Necrozma's.
  */
 public final class WormholeDestinations {
     private static final int MIN_DISTANCE = 64;
-    private static final float EXIT_RADIUS = 3.82f;
+    private static final float EXIT_RADIUS = 3.1f;
+    private static final float GAME_LARGEST_EXIT = 3.82f;
+    private static final double SAME_SPOT = 1.0;
+    private static final List<WormholeEntity> OPENED = new ArrayList<>();
     private static final double WILDS_CHANCE = 0.25;
     private static final double NEAR_SPAWN = 64;
     private static final int SEARCH_RANGE = 128;
@@ -112,13 +117,13 @@ public final class WormholeDestinations {
         ServerLevel level = player.server.getLevel(order.world());
         if (level == null) return;
         WormholeType type = colourOf(order.world());
-        String pokemon = order.chosenPokemon(player.getRandom(), player);
+        String pokemon = order.chosenPokemon(player.server, player.getRandom(), player);
         Zone zone = UltraZones.of(level);
         Arrival arrival;
         if (zone != null) {
             zone = zone.near(player.getX(), player.getZ());
             level.getChunk(zone.arrival());
-            arrival = arrival(level, zone.arrival(), zonePlan(level, zone, type, order.rings(), VISIT_LIGHT_YEARS, pokemon));
+            arrival = zoneArrival(level, zone, zonePlan(level, zone, type, order.rings(), VISIT_LIGHT_YEARS, pokemon));
         } else {
             keepLoaded(level, 0, 0);
             arrival = LandingClearing.clear(resolve(player.server,
@@ -132,7 +137,7 @@ public final class WormholeDestinations {
     static Plan orderPlan(ServerPlayer player, WormholeOrder order, @Nullable HomePoint start, double lightYears) {
         ServerLevel level = levelOr(player.server, order.world());
         WormholeType type = colourOf(order.world());
-        String pokemon = order.chosenPokemon(player.getRandom(), player);
+        String pokemon = order.chosenPokemon(player.server, player.getRandom(), player);
         Zone zone = UltraZones.of(level);
         if (zone != null) return zonePlan(level, near(zone, start), type, order.rings(), lightYears, pokemon);
         keepLoaded(level, 0, 0);
@@ -192,6 +197,7 @@ public final class WormholeDestinations {
                 pokemon = gameColours ? WormholePokemon.ultraBeastWorld(wormhole.rings(), random)
                         : WormholePokemon.pick(WormholeType.WHITE, wormhole.rings(), random);
             }
+            pokemon = HwModes.whiteDestination(player, pokemon, wormhole.rings(), random);
             boolean necrozma = UltraBeastWorlds.homeOf(pokemon) == Wormholes.ULTRA_MEGALOPOLIS;
             player.setData(Wormholes.WHITE_WITHOUT_NECROZMA, necrozma ? 0 : missed + 1);
         }
@@ -294,6 +300,11 @@ public final class WormholeDestinations {
         return new Arrival(level, Vec3.atBottomCenterOf(feet), plan.yaw(), plan);
     }
 
+    /** A zone's own arrival spot, facing its exact stored yaw (straight away from the exit hole), not the plan's axis. */
+    static Arrival zoneArrival(ServerLevel level, Zone zone, Plan plan) {
+        return new Arrival(level, Vec3.atBottomCenterOf(zone.arrival()), zone.yaw(), plan);
+    }
+
     private static @Nullable BlockPos surface(ServerLevel level, int x, int z, boolean allowFluid) {
         if (UltraWarpRules.isUnderwater(level)) {
             int floor = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
@@ -355,37 +366,42 @@ public final class WormholeDestinations {
         Plan plan = arrival.plan();
         Zone zone = UltraZones.of(level);
         if (zone != null) zone = zone.near(arrival.pos().x, arrival.pos().z);
+        HwModes.arrived(player, passengers);
         if (zone != null && level.dimension() == Wormholes.ULTRA_MEGALOPOLIS) {
             NecrozmaFight.arrive(level, zone, arrival.pos(), plan.pokemon());
             return;
         }
         boolean wilds = zone != null && UltraZones.WILDS.contains(level.dimension());
         String properties = plan.pokemon() != null ? plan.pokemon()
-                : wilds ? WormholePokemon.wilds(level.dimension(), plan.type(), plan.rings(), plan.lightYears(),
+                : wilds ? WormholePokemon.wilds(level.getServer(), level.dimension(), plan.type(), plan.rings(), plan.lightYears(),
                         level.getRandom(), player)
                 : zone != null ? null
-                : WormholePokemon.pick(plan.type(), plan.rings(), level.getRandom());
+                : WormholePokemon.pick(HwModes.wormholeType(player, plan.type()), plan.rings(), level.getRandom());
         if (properties == null) return;
-        if (!WormholeConfig.get().gameWormholeColours && plan.rings() >= WarpTunnel.SHINY_RINGS) {
-            properties = properties.replace("shiny=false", "shiny=true");
-        }
         List<UUID> owners = new ArrayList<>();
         if (UltraDimensions.isUltra(level)) {
             if (player != null) owners.add(player.getUUID());
-            passengers.stream().filter(p -> !p.isSpectator()).forEach(p -> owners.add(p.getUUID()));
+            passengers.stream().filter(p -> !p.isSpectator() && HwModes.getsOwnCopy(player, p, properties))
+                    .forEach(p -> owners.add(p.getUUID()));
         }
         if (owners.isEmpty()) owners.add(null);
         boolean alpha = level.getRandom().nextFloat() < WormholePokemon.alphaChance(plan.rings());
         PokemonEntity first = null;
+        boolean shiny = false;
         for (UUID owner : owners) {
             try {
                 PokemonEntity entity = PokemonProperties.Companion.parse(properties).createEntity(level);
                 if (first == null) {
                     first = entity;
+                    shiny = entity.getPokemon().getShiny();
                 } else {
                     entity.getPokemon().setLevel(first.getPokemon().getLevel());
-                    entity.getPokemon().setShiny(first.getPokemon().getShiny());
+                    entity.getPokemon().setShiny(shiny);
                 }
+                // each copy shiny-locked for whoever it's for (a shared one: the rider's), and marked as a wormhole's
+                ServerPlayer holder = owner == null ? player : level.getServer().getPlayerList().getPlayer(owner);
+                if (!HwModes.shinyAllowed(holder, properties)) entity.getPokemon().setShiny(false);
+                entity.addTag(HwModes.FROM_WORMHOLE);
                 if (owner != null) {
                     OwnEncounters.give(entity, owner);
                     if (!wilds) UltraStays.again(level, owner);
@@ -514,7 +530,7 @@ public final class WormholeDestinations {
                                              ServerPlayer owner) {
         boolean ultraHome = UltraBeastWorlds.isHome(arrival.level());
         WormholeEntity wormhole = openBehind(arrival, type, ultraHome ? 0 : lifetimeTicks, false);
-        wormhole.setReturnTo(home);
+        wormhole.addReturn(owner.getUUID(), home);
         if (ultraHome) {
             WaysHome.trackUntilEmpty(wormhole, owner.getUUID());
         } else {
@@ -534,9 +550,10 @@ public final class WormholeDestinations {
         if (zone != null) zone = zone.near(arrival.pos().x, arrival.pos().z);
         if (zone != null && zone.exit() != null) {
             Zone.Exit exit = zone.exit();
-            float radius = Math.min(exit.radius(), EXIT_RADIUS);
+            float radius = UltraBeastWorlds.isHome(level) ? EXIT_RADIUS : Math.min(exit.radius(), EXIT_RADIUS);
             Vec3 centre = exit.centre();
-            if (radius < exit.radius()) centre = new Vec3(centre.x, groundBelow(level, centre).y + radius, centre.z);
+            double bottom = exit.radius() > GAME_LARGEST_EXIT ? groundBelow(level, centre).y : centre.y - exit.radius();
+            centre = new Vec3(centre.x, bottom + radius, centre.z);
             Vec3 at = centre.subtract(0, WormholeEntity.SIZE / 2, 0);
             return open(level, at, exit.yaw(), exit.pitch(), radius / WormholeEntity.RIM, type, lifetimeTicks, decorative);
         }
@@ -564,11 +581,23 @@ public final class WormholeDestinations {
         Vec3 target = arrival.pos().add(0, EXIT_AIM_HEIGHT, 0);
         double across = Math.sqrt(Mth.square(target.x - rest.x) + Mth.square(target.z - rest.z));
         float yaw = across < 1 ? arrival.yaw() : (float) (Mth.atan2(-(target.x - rest.x), target.z - rest.z) * Mth.RAD_TO_DEG);
+        if (UltraBeastWorlds.isHome(level)) {
+            return open(level, rest.add(0, EXIT_RADIUS - WormholeEntity.SIZE / 2, 0), yaw, RiderArrival.EXIT_PITCH,
+                    EXIT_RADIUS / WormholeEntity.RIM, type, lifetimeTicks, decorative);
+        }
         return open(level, rest, yaw, RiderArrival.EXIT_PITCH, 1f, type, lifetimeTicks, decorative);
     }
 
     static WormholeEntity open(ServerLevel level, Vec3 at, float yaw, float pitch, float scale,
                                        WormholeType type, int lifetimeTicks, boolean decorative) {
+        OPENED.removeIf(Entity::isRemoved);
+        for (WormholeEntity there : OPENED) {
+            if (there.level() != level || there.isClosing() || there.position().distanceToSqr(at) > SAME_SPOT * SAME_SPOT) continue;
+            if (!decorative && there.isDecorative()) there.setDecorative(false);
+            int lifetime = there.getLifetime();
+            if (lifetime > 0) there.setLifetime(lifetimeTicks <= 0 ? 0 : Math.max(lifetime, there.tickCount + lifetimeTicks));
+            return there;
+        }
         WormholeEntity wormhole = Wormholes.WORMHOLE.get().create(level);
         wormhole.setDecorative(decorative);
         wormhole.setWormholeType(type);
@@ -576,6 +605,7 @@ public final class WormholeDestinations {
         wormhole.setScale(scale);
         wormhole.moveTo(at.x, at.y, at.z, yaw, pitch);
         level.addFreshEntity(wormhole);
+        OPENED.add(wormhole);
         WormholeSounds.open(level, at.add(0, WormholeEntity.SIZE / 2, 0), 0.6f, 1.7f);
         return wormhole;
     }

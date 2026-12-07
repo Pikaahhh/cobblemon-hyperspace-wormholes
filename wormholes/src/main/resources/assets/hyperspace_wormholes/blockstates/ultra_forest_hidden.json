@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "shade=false": {"model": "hyperspace_wormholes:block/ultra_forest_hidden"},
+    "shade=true": {"model": "hyperspace_wormholes:block/ultra_forest_hidden"}
+  }
+}

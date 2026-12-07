@@ -1,0 +1,44 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.5,
+  "downfall": 0.0,
+  "effects": {
+    "fog_color": 2374450,
+    "sky_color": 1644574,
+    "grass_color": 5280623,
+    "foliage_color": 3820090,
+    "water_color": 4159204,
+    "water_fog_color": 329011,
+    "particle": {
+      "options": {
+        "type": "minecraft:falling_dust",
+        "block_state": {
+          "Name": "minecraft:slime_block"
+        }
+      },
+      "probability": 0.003
+    },
+    "music": {
+      "max_delay": 200,
+      "min_delay": 20,
+      "replace_current_music": true,
+      "sound": "hyperspace_wormholes:music.ultra_forest"
+    }
+  },
+  "spawners": {},
+  "spawn_costs": {},
+  "carvers": {},
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    []
+  ]
+}

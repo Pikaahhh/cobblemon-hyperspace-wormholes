@@ -10,6 +10,7 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -58,8 +59,8 @@ public record WormholeOrder(String destination, @Nullable ResourceKey<Level> wor
     private static final SimpleCommandExceptionType UNCLOSED = new SimpleCommandExceptionType(
             Component.translatable("hyperspace_wormholes.msg.unclosed_options"));
 
-    public @Nullable String chosenPokemon(RandomSource random, @Nullable ServerPlayer player) {
-        if (pokemon != null || category != null) return WormholePokemon.chosen(world, category, pokemon, rings, random, player);
+    public @Nullable String chosenPokemon(MinecraftServer server, RandomSource random, @Nullable ServerPlayer player) {
+        if (pokemon != null || category != null) return WormholePokemon.chosen(server, world, category, pokemon, rings, random, player);
         String beast = UltraBeastWorlds.beastOf(world);
         return beast == null ? null : WormholePokemon.ultraBeastNamed(beast, random);
     }

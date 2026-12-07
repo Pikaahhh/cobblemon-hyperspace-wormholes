@@ -63,6 +63,14 @@ dependencies {
     compileOnly("maven.modrinth:cobblemon-pokenav:qbUwxhni") { transitive = false }  // CobbleNav 2.4.1
     compileOnly "org.jetbrains.kotlin:kotlin-stdlib:${project.kotlin_stdlib_version}"
     compileOnly sourceSets.jadeApi.output
+    // Radical Cobblemon Trainers API (optional, never bundled) for the Ultra world trainers in wormholes/trainers/rct.
+    // A copy of the jar in libs/ is used when there, otherwise Modrinth's maven.
+    def rctapiJar = file("libs/rctapi-neoforge-${project.rctapi_version}.jar")
+    if (rctapiJar.exists()) {
+        compileOnly files(rctapiJar)
+    } else {
+        compileOnly("maven.modrinth:CBfM2yw7:${project.rctapi_modrinth_version}") { transitive = false }
+    }
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
@@ -74,6 +82,17 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
 }
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
+
+// usum/'s textures/particle/usum/ and the horizons_movefx_usum namespace hold files taken from Ultra Sun, for local
+// testing only. They go into the jar only with -PwithUsum.
+def withUsum = project.hasProperty('withUsum')
+processResources {
+    inputs.property 'withUsum', withUsum
+    if (!withUsum) {
+        exclude 'assets/horizons_movefx/textures/particle/usum/**'
+        exclude 'assets/horizons_movefx_usum/**'
+    }
+}
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

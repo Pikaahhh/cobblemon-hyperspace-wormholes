@@ -1,0 +1,11 @@
+{
+  "spawn_species": "nihilego",
+  "properties": "level=70",
+  "hp_per_trainer": 4,
+  "scaling": [4, 6, 8, 10],
+  "max_trainers": 4,
+  "scale": 1.0,
+  "ai_skill": 5,
+  "boosts": {"highest": 1},
+  "music": "hyperspace_wormholes:music.ultra_beast_battle"
+}

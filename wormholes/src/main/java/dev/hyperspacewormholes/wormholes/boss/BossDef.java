@@ -31,7 +31,16 @@ public final class BossDef {
     public record Form(double hpBelow, @Nullable String name, String properties, @Nullable String species, int level,
                        @Nullable String ability, @Nullable String item, @Nullable ResourceLocation heldItem, List<String> moves,
                        Map<String, Integer> boosts, @Nullable ResourceLocation music, @Nullable Ultimate ultimate,
-                       @Nullable String zItem) {}
+                       @Nullable String zItem, float scale, @Nullable FormEffect effect, int powerUpTicks) {}
+
+    /**
+     * A form change's effect: a Mega Showdown effect (with the aspects it changes) or, failing that, a particle id sent
+     * round the boss, count a tick for ticks ticks. at: ticks after the change starts.
+     */
+    public record FormEffect(String id, int at, List<String> aspects, int count, int ticks) {}
+
+    /** How long a form change's scale eases when the form has no power_up_ticks of its own. */
+    public static final int SCALE_TICKS = 40;
 
     public record Variant(@Nullable String name, String properties, List<String> moves, @Nullable ResourceLocation music) {}
 
@@ -83,7 +92,9 @@ public final class BossDef {
                 forms.add(new Form(number(form, "hp_below", 0.5), string(form, "name"),
                         string(form, "properties", ""), string(form, "species"), integer(form, "level", 0),
                         string(form, "ability"), string(form, "item"), id(form, "held_item"), moves(form), boosts(form),
-                        id(form, "music"), ultimate(form), string(form, "z_item")));
+                        id(form, "music"), ultimate(form), string(form, "z_item"),
+                        form.has("scale") ? Math.max(0f, form.get("scale").getAsFloat()) : 0f, formEffect(form),
+                        integer(form, "power_up_ticks", -1)));
             }
         }
         forms.sort((a, b) -> Double.compare(b.hpBelow(), a.hpBelow()));
@@ -130,6 +141,22 @@ public final class BossDef {
 
     public @Nullable Variant variant(@Nullable String name) {
         return name == null ? null : variants.get(name);
+    }
+
+    /** The power-up scene length for a form: its own power_up_ticks, else the boss's. */
+    public int powerUpTicks(@Nullable Form form) {
+        return form != null && form.powerUpTicks() >= 0 ? form.powerUpTicks() : powerUpTicks;
+    }
+
+    private static @Nullable FormEffect formEffect(JsonObject json) {
+        if (!json.has("effect") || !json.get("effect").isJsonObject()) return null;
+        JsonObject effect = json.getAsJsonObject("effect");
+        String id = string(effect, "id");
+        if (id == null || id.isBlank()) return null;
+        List<String> aspects = new ArrayList<>();
+        if (effect.has("aspects")) for (JsonElement aspect : effect.getAsJsonArray("aspects")) aspects.add(aspect.getAsString());
+        return new FormEffect(id, Math.max(0, integer(effect, "at", 0)), List.copyOf(aspects), Math.max(1, integer(effect, "count", 30)),
+                Math.max(1, integer(effect, "ticks", 1)));
     }
 
     private static @Nullable String string(JsonObject json, String key) {

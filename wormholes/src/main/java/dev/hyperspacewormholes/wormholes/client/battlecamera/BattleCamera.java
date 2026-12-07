@@ -20,6 +20,8 @@ import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,8 +39,10 @@ import java.util.UUID;
 public final class BattleCamera {
     private static final double MAX_PITCH = 89, CULL_FOV = 70, CULL_GROW = 2.5, CULL_RADIUS = 3.5, CULL_KEEP = 4.0;
     private static final double BALL_OUTER = 1.08;
+    private static final Logger LOG = LoggerFactory.getLogger("horizons_movefx camera");
     private static final Map<UUID, Entity> ENTITIES = new HashMap<>();
     private static final Set<Integer> BATTLER_IDS = new HashSet<>();
+    private static final Set<UUID> LINKED = new HashSet<>();
     private static final List<Entity> ARENA = new ArrayList<>();
     private static final List<Vec3> SUBJECTS = new ArrayList<>();
     private static final List<UUID> near = new ArrayList<>(), far = new ArrayList<>();
@@ -50,6 +54,10 @@ public final class BattleCamera {
     private static boolean active;
     private static float lastYaw;
     private static @Nullable Shot lastShot;
+    private static final int FIXED_WAIT = 200;
+    private static @Nullable Pose fixed;
+    private static int fixedWait;
+    private static boolean fixedUsed;
 
     public record Shot(Vec3 position, float yaw, float pitch, float roll, float fov) {}
 
@@ -68,14 +76,27 @@ public final class BattleCamera {
         return clock;
     }
 
+    /**
+     * A Progression Ultra Beast miniboss's fixed camera (MinibossCameraPayload, modes.MinibossStages), held for the
+     * battle that starts next, through to its end; dropped if no battle opens within FIXED_WAIT ticks.
+     */
+    public static void fixedShot(Vec3 position, Vec3 look, float fov) {
+        fixed = new Pose(position, look, new Vec3(0, 1, 0), fov);
+        fixedWait = FIXED_WAIT;
+        fixedUsed = false;
+        LOG.info("[battlecam] miniboss camera at {} looking at {}, fov {}", position, look, fov);
+    }
+
     static void tick(Minecraft mc) {
         ClientBattle battle = CobblemonClient.INSTANCE.getBattle();
         double now = now();
         if (battle == null || mc.player == null || mc.level == null) {
             reset();
             active = false;
+            if (fixed != null && (fixedUsed || --fixedWait <= 0)) fixed = null;
             return;
         }
+        if (fixed != null) fixedUsed = true;
         if (!battle.getBattleId().equals(battleId)) {
             reset();
             battleId = battle.getBattleId();
@@ -85,7 +106,7 @@ public final class BattleCamera {
         List<Entity> nearEntities = new ArrayList<>();
         for (UUID id : near) if (ENTITIES.get(id) != null) nearEntities.add(ENTITIES.get(id));
         ArenaShot.tick(mc, ARENA, nearEntities, !runs.isEmpty(), arenaBall(mc, runs), now);
-        active = BattleCameraClient.enabled() && ArenaShot.on() && !battle.getMinimised() && mc.getCameraEntity() == mc.player
+        active = BattleCameraClient.enabled() && (ArenaShot.on() || fixed != null) && !battle.getMinimised() && mc.getCameraEntity() == mc.player
                 && !mc.player.isPassenger() && !UltraBurstCinematic.isPlaying();
     }
 
@@ -95,6 +116,7 @@ public final class BattleCamera {
         far.clear();
         ENTITIES.clear();
         BATTLER_IDS.clear();
+        LINKED.clear();
         ARENA.clear();
         ArenaShot.clear();
     }
@@ -130,7 +152,11 @@ public final class BattleCamera {
             if (boss == null || boss.isRemoved()) continue;
             ENTITIES.put(id, boss);
             BATTLER_IDS.add(boss.getId());
+            // a Progression Ultra Beast miniboss keeps Cobblemon's own view: no wide shot (modes.Progression.minibossBattle)
+            if (boss instanceof PokemonEntity pokemon && pokemon.getEntityData().get(PokemonEntity.getASPECTS())
+                    .contains(dev.hyperspacewormholes.wormholes.modes.Progression.MINIBOSS_ASPECT)) continue;
             if (!ARENA.contains(boss)) ARENA.add(boss);
+            if (LINKED.add(id)) LOG.info("[battlecam] battler {} drawn by boss entity {} (Horizons' BossClient)", id, boss.getId());
         }
     }
 
@@ -156,7 +182,8 @@ public final class BattleCamera {
         hiddenNow = swap;
         hiddenNow.clear();
         Minecraft mc = Minecraft.getInstance();
-        Pose pose = !active || mc.player == null || mc.level == null || UltraBurstCinematic.isPlaying() ? null : ArenaShot.pose(now());
+        Pose pose = !active || mc.player == null || mc.level == null || UltraBurstCinematic.isPlaying() ? null
+                : fixed != null && !ArenaShot.on() ? fixed : ArenaShot.pose(now());
         lastShot = pose == null ? null : shot(pose);
         return lastShot;
     }

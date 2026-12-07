@@ -45,6 +45,15 @@ public final class WormholeVisual {
             square(star, m, p.x, p.y, p.z, radius * 0.22f, bright[0], bright[1], bright[2], a);
         }
 
+        rings(buffers, m, funnel, rings, alpha);
+    }
+
+    /** Only a wormhole's rarity rings, placed as draw places them (the mode screen draws them over the Pokemon coming out). */
+    public static void rings(MultiBufferSource buffers, Matrix4f pose, Quaternionf facing, float radius, int rings, float alpha) {
+        rings(buffers, new Matrix4f(pose).rotate(facing), new Funnel(radius), rings, alpha);
+    }
+
+    private static void rings(MultiBufferSource buffers, Matrix4f m, Funnel funnel, int rings, float alpha) {
         for (int i = 0; i < rings; i++) {
             ring(buffers, m, funnel.outer * 0.06f * (i + 1), funnel.outer * (1.05f + 0.16f * i), WarpTextures.THIN_RING,
                     WarpTextures.THIN_RING_GLOW, alpha);

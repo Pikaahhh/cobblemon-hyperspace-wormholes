@@ -10,6 +10,8 @@
     "hyperspace_wormholes:basalt_stairs",
     "hyperspace_wormholes:smooth_basalt_stairs",
     "hyperspace_wormholes:luminescent_ice_stairs",
-    "hyperspace_wormholes:calcite_stairs"
+    "hyperspace_wormholes:calcite_stairs",
+    "hyperspace_wormholes:moss_block_stairs",
+    "hyperspace_wormholes:white_sand_stairs"
   ]
 }

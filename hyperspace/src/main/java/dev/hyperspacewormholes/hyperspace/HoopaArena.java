@@ -59,6 +59,7 @@ public final class HoopaArena {
         arena.cover(0.6, 0.08);
         arena.flowers();
         arena.wayHome(zone);
+        Hyperspace.LOGGER.debug("[hoopa] built the arena on island slot {}", slot);
     }
 
     private double distance(int x, int z) {

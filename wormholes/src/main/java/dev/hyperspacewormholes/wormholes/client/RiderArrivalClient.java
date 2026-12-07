@@ -30,7 +30,7 @@ import java.util.Map;
 
 /**
  * Riders coming out of a wormhole start tiny at its mouth and grow as they glide out. If it's you, the camera watches
- * from the side with the HUD hidden.
+ * from the side with the HUD hidden. Paused in singleplayer, it waits with the server.
  */
 public final class RiderArrivalClient {
     private static final double AIM_HEIGHT = 1.5;
@@ -122,6 +122,7 @@ public final class RiderArrivalClient {
     }
 
     public static void tick(Minecraft mc) {
+        if (mc.isPaused()) return;
         if (hudAway > 0) hudAway--;
         if (ACTIVE.isEmpty()) return;
         if (mc.level == null || mc.player == null) {
@@ -196,6 +197,7 @@ public final class RiderArrivalClient {
         }
         return null;
     }
+
     public static boolean anyEmerging() {
         return !ACTIVE.isEmpty();
     }

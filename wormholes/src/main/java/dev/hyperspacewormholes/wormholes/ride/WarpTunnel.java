@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
  * plus its colour, rings and rainbow. With the game's colours the rings are rolled from the light-years flown (a block of
  * tunnel is a light-year): none before 1,000, then one, two or the top tier (GAME_TOP_RINGS) by GAME_RING_ODDS for each
  * 500 light-years up to 4,500. band() is the game's distance step (one per 500, at most 10) that the shiny and legendary
- * odds go by.
+ * odds go by. Golden rings thin out between GOLD_THIN_FROM and GOLD_THIN_TO light-years.
  */
 public final class WarpTunnel {
     public static final int OPENING_TICKS = 141;
@@ -18,7 +18,6 @@ public final class WarpTunnel {
     public static final float CRUISE_SPEED = 1.6f;
     public static final float BOOST_SPEED = 2.9f;
     public static final float MAX_SPEED = 3.3f;
-    public static final int SHINY_RINGS = 4;
     public static final int GAME_TOP_RINGS = 3;
     public static final double MAX_WARP_DISTANCE = 29_000_000;
 
@@ -27,7 +26,6 @@ public final class WarpTunnel {
     private static final double SPACING_JITTER = 70;
     private static final float LATERAL_SPREAD = 11f;
     private static final double RING_CHANCE = 0.5;
-    private static final double SHINY_RING_CHANCE = 0.125;
     private static final double FREE_RING_EVERY = 15_000;
     private static final double WARP_DISTANCE_SCALE = 2;
     private static final double LIGHT_YEAR_BAND = 500;
@@ -36,9 +34,10 @@ public final class WarpTunnel {
     private static final int[][] GAME_RING_ODDS = {
             {78, 20, 2, 0}, {66, 30, 4, 0}, {52, 40, 8, 0}, {33, 50, 16, 1}, {32, 50, 16, 2}, {31, 50, 16, 3},
             {30, 50, 16, 4}, {29, 50, 16, 5}};
-    private static final double GOLD_RINGS_PER_GAP = 0.8;
-    private static final double GOLD_RING_BONUS_UNTIL = 6_000;
-    private static final double GOLD_RING_THINNING_EVERY = 20_000;
+    private static final double GOLD_RINGS_PER_GAP = 1.2;
+    private static final double GOLD_THIN_FROM = 2_000;
+    private static final double GOLD_THIN_TO = 5_000;
+    private static final double GOLD_RINGS_FLOOR = 0.125;
     private static final float GOLD_RING_SPREAD = 16f;
 
     public record GoldRing(int index, double distance, float x, float y) {
@@ -63,7 +62,7 @@ public final class WarpTunnel {
         }
     }
 
-    public static Wormhole wormhole(long seed, int index, boolean gameColours) {
+    public static Wormhole wormhole(long seed, int index, boolean gameColours, boolean legendaries) {
         long h = mix(seed ^ (index * 0x9E3779B97F4A7C15L));
         double jitter = (unit(h) * 2 - 1) * SPACING_JITTER;
         h = mix(h);
@@ -73,10 +72,10 @@ public final class WarpTunnel {
         h = mix(h);
         double distance = FIRST_WORMHOLE + index * SPACING + jitter;
         h = mix(h);
-        WormholeType type = WormholeType.pick(unit(h), warpDistance(distance), gameColours);
+        WormholeType type = WormholeType.pick(unit(h), warpDistance(distance), gameColours, legendaries);
         h = mix(h);
         int rings = gameColours && type != WormholeType.PURPLE ? gameRings(h, lightYears(warpDistance(distance)))
-                : rings(h, type == WormholeType.PURPLE ? SHINY_RINGS - 1 : SHINY_RINGS, warpDistance(distance));
+                : rings(h, GAME_TOP_RINGS, warpDistance(distance));
         return new Wormhole(index, distance,
                 (float) (Math.cos(angle) * r), (float) (Math.sin(angle) * r), rings, type, 1f, type == WormholeType.GOLD);
     }
@@ -85,7 +84,7 @@ public final class WarpTunnel {
         int rings = Math.min(max, (int) (warpDistance / FREE_RING_EVERY));
         GameplayConfig config = GameplayConfig.get();
         double none = Math.max(config.ringWeight(0), 1.0E-6);
-        while (rings < max && unit(h = mix(h)) < (rings + 1 == SHINY_RINGS ? SHINY_RING_CHANCE : RING_CHANCE) * config.ringWeight(rings + 1) / none) rings++;
+        while (rings < max && unit(h = mix(h)) < RING_CHANCE * config.ringWeight(rings + 1) / none) rings++;
         return rings;
     }
 
@@ -115,17 +114,18 @@ public final class WarpTunnel {
     }
 
     private static double goldRingsPerGap(double warpDistance) {
-        if (warpDistance < GOLD_RING_BONUS_UNTIL) return GOLD_RINGS_PER_GAP * 1.5;
-        return GOLD_RINGS_PER_GAP * Math.pow(0.75, Math.floor(warpDistance / GOLD_RING_THINNING_EVERY));
+        double ly = lightYears(warpDistance);
+        double thinned = Math.min(1, Math.max(0, (ly - GOLD_THIN_FROM) / (GOLD_THIN_TO - GOLD_THIN_FROM)));
+        return GOLD_RINGS_PER_GAP * (1 - (1 - GOLD_RINGS_FLOOR) * thinned);
     }
 
     public static @Nullable GoldRing goldRing(long seed, int slot) {
         int gap = slot >> 1;
-        return goldRing(seed, slot, gapStart(seed, gap), wormhole(seed, gap, true).distance());
+        return goldRing(seed, slot, gapStart(seed, gap), wormhole(seed, gap, true, true).distance());
     }
 
     private static double gapStart(long seed, int gap) {
-        return gap == 0 ? 0 : wormhole(seed, gap - 1, true).distance();
+        return gap == 0 ? 0 : wormhole(seed, gap - 1, true, true).distance();
     }
 
     private static @Nullable GoldRing goldRing(long seed, int slot, double from, double to) {
@@ -143,7 +143,7 @@ public final class WarpTunnel {
 
     public static double goldRingPassedAt(long seed, int slot) {
         int gap = slot >> 1;
-        double from = gapStart(seed, gap), to = wormhole(seed, gap, true).distance();
+        double from = gapStart(seed, gap), to = wormhole(seed, gap, true, true).distance();
         GoldRing ring = goldRing(seed, slot, from, to);
         if (ring != null) return ring.distance();
         return (slot & 1) == 0 ? (from + to) / 2 : to;

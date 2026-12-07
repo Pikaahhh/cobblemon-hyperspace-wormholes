@@ -336,6 +336,14 @@ public class Spawns {
         for (ServerPlayer player : level.players()) {
             WorldData.Trip trip = data.trips.get(player.getUUID());
             if (trip == null || trip.island != starterTrip.island || trip.legendaryDone) continue;
+            // Progression: no legendary on this player's trip until they've beaten Hoopa
+            if (!dev.hyperspacewormholes.wormholes.modes.HwModes.hyperspaceLegendaryAvailable(player)) {
+                trip.legendaryDone = true;
+                trip.legendaryPending = false;
+                data.setDirty();
+                dev.hyperspacewormholes.wormholes.modes.HwModes.hyperspaceLegendaryHeld(player);
+                continue;
+            }
             BlockPos pos = Zones.isZone(trip.island) ? middleSpot(level, Zones.middle(trip.island), taken) : null;
             if (pos == null) pos = findSpot(level, player.blockPosition(), random);
             if (pos == null) continue;
@@ -345,6 +353,8 @@ public class Spawns {
             trip.legendaryDone = true;
             trip.legendaryPending = false;
             data.setDirty();
+            // Progression's legendary trip advancement comes when the legendary does (Standard's on arrival, Trips)
+            if (dev.hyperspacewormholes.wormholes.modes.HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
             announce(level, player, species, random);
             OtherPlayersLegendaries.sync(level);
         }

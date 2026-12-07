@@ -65,6 +65,7 @@ void main() {
     float phase = 7.0 * theta / 6.2831853 + 0.25 * sin(12.0 * theta) + 0.15 * sin(30.0 * theta + 1.3);
     float shift = 0.5 * (0.5 - 0.5 * cos(6.2831853 * (MaskInfo.w + phase)));
     float t = d + shift;
+    // more than a block over the outline only what is really past it goes, without the creep, so cliffs at the edge hold still
     if (rel.y - MaskOrigin.y > lineHeight(ivec2(floor(cell))) + 1.0) t = d;
     float a = t >= 0.0 ? 1.0 : 0.95 * clamp(1.0 + t / 0.25, 0.0, 1.0);
     fragColor = vec4(mix(grey, sky(normalize(rel)), a), 1.0);

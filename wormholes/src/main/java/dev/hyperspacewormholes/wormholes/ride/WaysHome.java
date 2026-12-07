@@ -7,7 +7,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 
 import java.util.ArrayList;
@@ -21,7 +20,7 @@ import java.util.UUID;
 
 /**
  * The ways home left where wormholes come out. Walk into one and you go back to where you started. Each one closes
- * after a while or when nobody's around.
+ * after a while or when nobody's around. Several players' ways home on one spot share one wormhole.
  */
 public final class WaysHome {
     private static final int FLASH_TICKS = 15;
@@ -30,7 +29,7 @@ public final class WaysHome {
 
     private record Pending(HomePoint home, int ticksLeft) {}
 
-    private record Open(ServerLevel level, UUID entity, long closesAt, UUID owner, boolean untilEmpty, ChunkPos chunk) {}
+    private record Open(ServerLevel level, WormholeEntity entity, long closesAt, UUID owner, boolean untilEmpty, ChunkPos chunk) {}
 
     private static final TicketType<ChunkPos> KEEP_OPEN = TicketType.create("hyperspace_wormholes_way_home", Comparator.comparingLong(ChunkPos::toLong));
 
@@ -41,14 +40,14 @@ public final class WaysHome {
 
     public static void track(WormholeEntity wormhole, int lifetimeTicks, UUID owner) {
         ServerLevel level = (ServerLevel) wormhole.level();
-        OPEN.add(new Open(level, wormhole.getUUID(), level.getGameTime() + lifetimeTicks, owner, false, wormhole.chunkPosition()));
+        OPEN.add(new Open(level, wormhole, level.getGameTime() + lifetimeTicks, owner, false, wormhole.chunkPosition()));
     }
 
     public static void trackUntilEmpty(WormholeEntity wormhole, UUID owner) {
         ServerLevel level = (ServerLevel) wormhole.level();
         ChunkPos chunk = wormhole.chunkPosition();
         level.getChunkSource().addRegionTicket(KEEP_OPEN, chunk, 2, chunk);
-        OPEN.add(new Open(level, wormhole.getUUID(), Long.MAX_VALUE, owner, true, chunk));
+        OPEN.add(new Open(level, wormhole, Long.MAX_VALUE, owner, true, chunk));
     }
 
     public static boolean hasOpenUntilEmpty(ServerLevel level) {
@@ -56,7 +55,10 @@ public final class WaysHome {
     }
 
     private static void forget(Open open) {
-        if (open.untilEmpty()) open.level().getChunkSource().removeRegionTicket(KEEP_OPEN, open.chunk(), 2, open.chunk());
+        if (!open.untilEmpty()) return;
+        boolean kept = OPEN.stream().anyMatch(other -> other != open && other.untilEmpty() && other.level() == open.level()
+                && other.chunk().equals(open.chunk()));
+        if (!kept) open.level().getChunkSource().removeRegionTicket(KEEP_OPEN, open.chunk(), 2, open.chunk());
     }
 
     public static void closeFor(ServerPlayer player) {
@@ -65,8 +67,7 @@ public final class WaysHome {
             if (!open.owner().equals(player.getUUID())) continue;
             it.remove();
             forget(open);
-            Entity entity = open.level().getEntity(open.entity());
-            if (entity instanceof WormholeEntity wormhole && !wormhole.isRemoved()) wormhole.close();
+            if (!open.entity().isRemoved()) open.entity().close();
         }
     }
 
@@ -74,8 +75,8 @@ public final class WaysHome {
         if (OPEN.isEmpty() || server.getTickCount() % CHECK_INTERVAL != 0) return;
         for (Iterator<Open> it = OPEN.iterator(); it.hasNext(); ) {
             Open open = it.next();
-            Entity entity = open.level().getEntity(open.entity());
-            if (entity == null || entity.isRemoved()) {
+            WormholeEntity entity = open.entity();
+            if (entity.isRemoved()) {
                 it.remove();
                 forget(open);
                 continue;
@@ -84,7 +85,7 @@ public final class WaysHome {
             boolean abandoned = open.untilEmpty() ? open.level().players().isEmpty()
                     : !open.level().hasNearbyAlivePlayer(entity.getX(), entity.getY(), entity.getZ(), CLOSE_RANGE);
             if (expired || abandoned) {
-                ((WormholeEntity) entity).close();
+                entity.close();
                 it.remove();
                 forget(open);
             }

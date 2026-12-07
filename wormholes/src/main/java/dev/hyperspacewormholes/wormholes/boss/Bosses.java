@@ -3,11 +3,13 @@ package dev.hyperspacewormholes.wormholes.boss;
 import com.cobblemon.mod.common.CobblemonEntities;
 import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle;
+import com.cobblemon.mod.common.api.battles.model.actor.BattleActor;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.battles.ActiveBattlePokemon;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
+import com.cobblemon.mod.common.net.messages.client.battle.BattleHealthChangePacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.Wormholes;
@@ -36,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -55,7 +58,7 @@ public final class Bosses {
     private static final Map<UUID, Entity> LINKS = new ConcurrentHashMap<>();
     private static final Map<PokemonBattle, Boss> BATTLES = new IdentityHashMap<>();
     private static final String TURN_LINE = "cobblemon.battle.turn";
-    private static boolean quiet;
+    private static boolean quiet, ownHealth;
     private static volatile int tracked;
 
     private Bosses() {}
@@ -120,6 +123,10 @@ public final class Bosses {
         return POKEMON.get(pokemon);
     }
 
+    public static List<Boss> all() {
+        return new ArrayList<>(BOSSES.values());
+    }
+
     static void track(Pokemon pokemon, Boss boss) {
         POKEMON.put(pokemon, boss);
         tracked = POKEMON.size();
@@ -143,6 +150,27 @@ public final class Bosses {
 
     static void unbind(PokemonBattle battle) {
         BATTLES.remove(battle);
+    }
+
+    /** Boss.sendHealth's own HP packets, which healthChange leaves alone. */
+    static void ownHealth(Runnable send) {
+        boolean was = ownHealth;
+        ownHealth = true;
+        try {
+            send.run();
+        } finally {
+            ownHealth = was;
+        }
+    }
+
+    /**
+     * A battle sent an HP change both sides see (BossHealthTimingMixin): Cobblemon playing out a hit on or a heal of the
+     * boss, once its animation reached it, goes to that trainer's boss HP bar (Boss.bars).
+     */
+    public static void healthChange(PokemonBattle battle, BattleActor source, Object allyPacket, Object opponentPacket) {
+        if (ownHealth || BATTLES.isEmpty() || !(allyPacket instanceof BattleHealthChangePacket)) return;
+        Boss boss = BATTLES.get(battle);
+        if (boss != null) boss.healthShown(battle, source, allyPacket, opponentPacket);
     }
 
     static void quietly(Runnable run) {
@@ -215,6 +243,8 @@ public final class Bosses {
             if (rules != null && rules.startsHidden()) entity.setInvisible(true);
             level.addFreshEntity(entity);
             entity.refreshDimensions();
+            Wormholes.LOGGER.debug("[boss] spawned {} at {} with {}/{} HP (base {}, x{} per trainer)", boss.name().getString(), at,
+                    boss.hp, boss.max, boss.base, perTrainer);
             return entity;
         } catch (RuntimeException e) {
             Wormholes.LOGGER.error("Couldn't spawn boss '{}'", properties, e);
@@ -256,6 +286,7 @@ public final class Bosses {
         }
         boss.setHard(true);
         boss.refreshBase();
+        Wormholes.LOGGER.debug("[boss] {} is in hard mode: level {}, holding {}", boss.name().getString(), pokemon.getLevel(), item);
     }
 
     public static void release(PokemonEntity entity) {
@@ -274,6 +305,7 @@ public final class Bosses {
         if (!(entity instanceof PokemonEntity pokemon) || !entity.getTags().contains(Boss.TAG) || BOSSES.containsKey(entity.getUUID())) return;
         CompoundTag data = pokemon.getPokemon().getPersistentData().getCompound(Boss.DATA);
         if (data.isEmpty() || data.getBoolean("catching")) {
+            Wormholes.LOGGER.debug("[boss] removing {} that was being caught when the server stopped", pokemon.getPokemon().getSpecies().getName());
             entity.discard();
             return;
         }
@@ -288,6 +320,7 @@ public final class Bosses {
                 data.contains("form") ? data.getInt("form") : -1, null);
         boss.restored(data.getBoolean("ultimate"), data.getBoolean("ultimateAgain"), data.getBoolean("hard"));
         BOSSES.put(entity.getUUID(), boss);
+        Wormholes.LOGGER.debug("[boss] took back {} after loading: {}/{} HP", boss.name().getString(), boss.hp, boss.max);
     }
 
     private static double number(CompoundTag data, String key, double fallback) {
@@ -303,6 +336,8 @@ public final class Bosses {
             PokemonProperties.Companion.parse("uncatchable=false").apply(stand);
             prize.heal();
             stand.moveTo(entity.getX(), entity.getY(), entity.getZ(), entity.getYRot(), 0f);
+            Wormholes.LOGGER.debug("[boss] a catch of {}: the trainer gets a copy with {}/{} HP", boss.name().getString(),
+                    prize.getCurrentHealth(), prize.getMaxHealth());
             return stand;
         } catch (RuntimeException e) {
             Wormholes.LOGGER.error("Couldn't make the caught copy of a boss", e);

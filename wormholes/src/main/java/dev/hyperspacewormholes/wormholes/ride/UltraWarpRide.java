@@ -49,7 +49,9 @@ import java.util.UUID;
  * Server side of Ultra Warp Rides: starts and ends rides, holds the rider and mount in the void dimension, checks what
  * the client says, works out which wormholes and rings you went through, and handles cooldowns and passengers. unstick
  * (/wormhole unstuck) ends a ride from anywhere and sends the rider back on foot with the mount in its ball. canEnter
- * refuses anyone riding, coming out of a wormhole (RiderArrival) or taken by one in the last ENTRY_GAP_TICKS.
+ * refuses anyone riding, coming out of a wormhole (RiderArrival) or taken by one in the last ENTRY_GAP_TICKS. The
+ * wormholeCooldown gamerule sets the wait between rides. A command wormhole's ride puts the rider on a random mount,
+ * or a borrowed legend if they have none (Mounts).
  */
 public final class UltraWarpRide {
     private static final double ANCHOR_SPACING = 2048;
@@ -57,7 +59,6 @@ public final class UltraWarpRide {
     private static final int STRAY_GRACE_TICKS = 20;
     private static final double STRAY_RADIUS = 64;
     private static final int REENTRY_COOLDOWN_TICKS = 100;
-    private static final int RUN_COOLDOWN_TICKS = 150 * 20;
     private static final int UNCHARTED_EXIT_TICKS = 60;
     private static final int FLASH_TICKS = 15;
     private static final int CLOSE_TICKS = 34;
@@ -68,6 +69,8 @@ public final class UltraWarpRide {
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static final Map<UUID, Integer> STRAY_TICKS = new HashMap<>();
+    /** Ride-only mounts that just loaded, checked next tick (a new ride's mount loads before its session exists). */
+    private static final List<PokemonEntity> LOADED_TEMPORARY = new ArrayList<>();
     private static final Map<UUID, Long> COOLDOWN_UNTIL = new HashMap<>();
     private static final Map<UUID, UUID> PASSENGER_OF = new HashMap<>();
     private static final BitSet USED_SLOTS = new BitSet();
@@ -76,8 +79,8 @@ public final class UltraWarpRide {
 
     private UltraWarpRide() {}
 
-    private record Entry(Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order, ResourceKey<Level> from,
-                         List<UUID> whitened, int at) {}
+    private record Entry(Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order, boolean commanded,
+                         ResourceKey<Level> from, List<UUID> whitened, int at) {}
 
     private static final class Session {
         final long seed;
@@ -156,7 +159,12 @@ public final class UltraWarpRide {
         Long next = player.getExistingDataOrNull(Wormholes.NEXT_RUN);
         if (next == null) return 0;
         long left = next - player.serverLevel().getGameTime();
-        return left <= 0 ? 0 : Math.min(left, RUN_COOLDOWN_TICKS);
+        return left <= 0 ? 0 : Math.min(left, runCooldownTicks(player.server));
+    }
+
+    /** The wormhole cooldown in ticks, from the wormholeCooldown gamerule (seconds) in the server's overworld rules. */
+    public static long runCooldownTicks(MinecraftServer server) {
+        return server.getGameRules().getInt(Wormholes.WORMHOLE_COOLDOWN) * 20L;
     }
 
     public static void clearRunCooldown(ServerPlayer player) {
@@ -190,7 +198,8 @@ public final class UltraWarpRide {
      * Takes a rider through a wormhole into a ride: their picture fades to white first, and the ride starts under it.
      * The white is let go again if they can't start it any more.
      */
-    public static void enter(ServerPlayer player, Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order) {
+    public static void enter(ServerPlayer player, Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order,
+                             boolean commanded) {
         List<UUID> whitened = new ArrayList<>(List.of(player.getUUID()));
         PacketDistributor.sendToPlayer(player, RideMusicPayload.INSTANCE);
         for (ServerPlayer p : passengersOf(player)) {
@@ -198,7 +207,7 @@ public final class UltraWarpRide {
             PacketDistributor.sendToPlayer(p, RideMusicPayload.INSTANCE);
         }
         flash(player, ENTRY_FLASH_TICKS);
-        ENTRIES.put(player.getUUID(), new Entry(returnPos, returnYaw, order, player.level().dimension(), whitened,
+        ENTRIES.put(player.getUUID(), new Entry(returnPos, returnYaw, order, commanded, player.level().dimension(), whitened,
                 player.level().getServer().getTickCount() + ENTRY_DELAY_TICKS));
     }
 
@@ -210,7 +219,7 @@ public final class UltraWarpRide {
             ServerPlayer player = server.getPlayerList().getPlayer(id);
             if (player != null && player.isAlive() && !isRiding(player) && isDriving(player)
                     && player.level().dimension() == entry.from()) {
-                start(player, entry.returnPos(), entry.returnYaw(), entry.order());
+                start(player, entry.returnPos(), entry.returnYaw(), entry.order(), entry.commanded());
             }
             clearWhite(server, entry, null);
         }
@@ -234,7 +243,8 @@ public final class UltraWarpRide {
                 || ridesAllowedMount(player);
     }
 
-    public static void start(ServerPlayer player, Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order) {
+    public static void start(ServerPlayer player, Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order,
+                             boolean commanded) {
         ServerLevel warp = player.server.getLevel(Wormholes.ULTRA_WARP);
         if (warp == null) {
             Wormholes.LOGGER.error("Ultra Warp dimension is missing; is the mod's datapack loaded?");
@@ -243,10 +253,12 @@ public final class UltraWarpRide {
 
         Entity vehicle = player.getVehicle();
         Pokemon ridden = Mounts.pokemonOf(vehicle);
-        Pokemon carried = Mounts.findMount(player);
+        Pokemon carried = commanded ? Mounts.randomMount(player) : Mounts.findMount(player);
+        if (commanded && carried == null) carried = Mounts.temporaryMount(player);
         WaysHome.closeFor(player);
         RideLegend kind = Mounts.kindOf(carried);
-        List<ServerPlayer> passengers = ridden != null && ridden == carried ? passengersOf(player) : List.of();
+        List<ServerPlayer> passengers = ridden != null && (ridden == carried || commanded && carried != null)
+                ? passengersOf(player) : List.of();
 
         HomePoint start = regularReturnPoint(player, new HomePoint(player.level().dimension(), returnPos, returnYaw));
         PacketDistributor.sendToPlayer(player, RideMusicPayload.INSTANCE);
@@ -279,11 +291,12 @@ public final class UltraWarpRide {
         }
         List<RideStartPayload.WaystoneHole> holes = new ArrayList<>();
         TunnelLayout layout;
+        boolean legendaries = player.server.getGameRules().getBoolean(Wormholes.ENABLE_LEGENDARY_WORMHOLE);
         if (order != null) {
-            layout = TunnelLayout.seeded(seed, WormholeConfig.get().gameWormholeColours,
+            layout = TunnelLayout.seeded(seed, WormholeConfig.get().gameWormholeColours, legendaries,
                     WormholeDestinations.colourOf(order.world()), order.rings());
         } else if (waystones.isEmpty()) {
-            layout = TunnelLayout.seeded(seed, WormholeConfig.get().gameWormholeColours);
+            layout = TunnelLayout.seeded(seed, WormholeConfig.get().gameWormholeColours, legendaries);
         } else {
             waystones = WaystoneWormholes.sortByDistance(waystones, returnPos);
             List<WarpTunnel.Wormhole> wormholes = WaystoneWormholes.layout(seed, waystones, returnPos);
@@ -299,11 +312,11 @@ public final class UltraWarpRide {
         int only = layout.only() == null ? -1 : layout.only().ordinal();
         SESSIONS.put(player.getUUID(), session);
         WormholesAdvancements.ride(player);
-        long nextRun = warp.getGameTime() + RUN_COOLDOWN_TICKS;
+        long nextRun = warp.getGameTime() + runCooldownTicks(player.server);
         player.setData(Wormholes.NEXT_RUN, nextRun);
         STRAY_TICKS.remove(player.getUUID());
         PacketDistributor.sendToPlayer(player, new RideStartPayload(seed, kind.ordinal(), holes, false, layout.gameColours(),
-                only, layout.onlyRings()));
+                layout.legendaries(), only, layout.onlyRings()));
         CosmicJar.maybeCharge(player);
         for (ServerPlayer p : passengers) {
             p.setData(Wormholes.NEXT_RUN, nextRun);
@@ -312,7 +325,7 @@ public final class UltraWarpRide {
             PASSENGER_OF.put(p.getUUID(), player.getUUID());
             STRAY_TICKS.remove(p.getUUID());
             PacketDistributor.sendToPlayer(p, new RideStartPayload(seed, kind.ordinal(), holes, true, layout.gameColours(),
-                    only, layout.onlyRings()));
+                    layout.legendaries(), only, layout.onlyRings()));
         }
     }
 
@@ -403,7 +416,8 @@ public final class UltraWarpRide {
         place(player, dest, pos, point.yRot());
         landPassengers(passengers, dest, spots, point.yRot());
         CosmicJar.maybeCharge(player);
-        PokemonEntity entity = carried != null && remount ? Mounts.mount(player, carried, dest, pos, point.yRot()) : null;
+        PokemonEntity entity = carried != null && remount && !Mounts.isTemporary(carried)
+                ? Mounts.mount(player, carried, dest, pos, point.yRot()) : null;
         if (entity != null) Mounts.seatPassengers(passengers, entity);
 
         COOLDOWN_UNTIL.put(player.getUUID(), dest.getGameTime() + REENTRY_COOLDOWN_TICKS);
@@ -468,6 +482,7 @@ public final class UltraWarpRide {
 
         List<ServerPlayer> riders = passengersOf(player);
         Pokemon carried = leaveRide(player);
+        if (Mounts.isTemporary(carried)) carried = null;
         recallAll(player);
         Vec3 pos = spot.pos();
         boolean flying = carried != null && Mounts.canFly(carried);
@@ -505,9 +520,10 @@ public final class UltraWarpRide {
         List<ServerPlayer> passengers = passengersOf(player);
         leaveRide(player);
         recallAll(player);
-        List<Vec3> spots = landings(player, passengers, arrival.level(), arrival.pos(), exit.getYRot(), exit, false);
-        landed(player, arrival.level(), spots.getFirst(), exit.getYRot());
-        landPassengers(passengers, arrival.level(), spots, exit.getYRot());
+        float yaw = PassengerLandings.atZoneArrival(arrival.level(), arrival.pos()) ? arrival.yaw() : exit.getYRot();
+        List<Vec3> spots = landings(player, passengers, arrival.level(), arrival.pos(), yaw, exit, false);
+        landed(player, arrival.level(), spots.getFirst(), yaw);
+        landPassengers(passengers, arrival.level(), spots, yaw);
         CosmicJar.maybeCharge(player);
         return passengers;
     }
@@ -625,12 +641,34 @@ public final class UltraWarpRide {
     private static Arrival landingFor(ServerPlayer player, WormholeDestinations.Plan plan, @Nullable FlatLandingSearch search) {
         ServerLevel level = player.server.getLevel(plan.dimension());
         Zone zone = UltraZones.of(level);
-        if (zone != null) return WormholeDestinations.arrival(level, zone.near(plan.x(), plan.z()).arrival(), plan);
+        if (zone != null) return WormholeDestinations.zoneArrival(level, zone.near(plan.x(), plan.z()), plan);
         if (search != null && search.result() != null) return WormholeDestinations.arrival(level, search.result(), plan);
         return WormholeDestinations.resolve(player.server, plan);
     }
 
+    /** On load: a ride-only mount is checked next tick and dropped unless it is a live ride's mount. */
+    public static void onEntityLoad(Entity entity) {
+        if (entity instanceof PokemonEntity pokemon && pokemon.getTags().contains(Mounts.TEMPORARY)) LOADED_TEMPORARY.add(pokemon);
+    }
+
+    private static void dropLeftoverMounts() {
+        if (LOADED_TEMPORARY.isEmpty()) return;
+        for (PokemonEntity entity : List.copyOf(LOADED_TEMPORARY)) {
+            if (entity.isRemoved()) continue;
+            UUID id = entity.getPokemon().getUuid();
+            boolean live = SESSIONS.values().stream().anyMatch(s -> s.mount != null && s.mount.getUuid().equals(id));
+            if (live && entity.level().dimension() == Wormholes.ULTRA_WARP) continue;
+            for (Entity rider : List.copyOf(entity.getPassengers())) {
+                if (rider instanceof ServerPlayer p) Mounts.dismount(p);
+                else rider.stopRiding();
+            }
+            entity.discard();
+        }
+        LOADED_TEMPORARY.clear();
+    }
+
     public static void tick(MinecraftServer server) {
+        dropLeftoverMounts();
         startEntries(server);
         List<ServerPlayer> returning = new ArrayList<>();
         Map<ServerPlayer, Session> arriving = new HashMap<>();
@@ -720,6 +758,10 @@ public final class UltraWarpRide {
     public static void onDisconnect(ServerPlayer player) {
         Session s = SESSIONS.remove(player.getUUID());
         if (s != null) free(s);
+        if (s != null && Mounts.isTemporary(s.mount)) {
+            if (player.getVehicle() != null) Mounts.dismount(player);
+            Mounts.putAway(s.mount, player);
+        }
         leaveDriver(player);
         STRAY_TICKS.remove(player.getUUID());
         COOLDOWN_UNTIL.remove(player.getUUID());

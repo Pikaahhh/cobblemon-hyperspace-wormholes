@@ -11,8 +11,9 @@ import java.util.function.Consumer;
 
 /**
  * The points of a frame the wormholes half draws at. start comes before the terrain, beforeEntities once the solid and
- * cutout terrain is down, afterEntities right after the entities, afterTranslucent after water and particles (into the
- * main target, Fabulous too) and last once the whole world is drawn, still in the camera's view and the terrain's fog.
+ * cutout terrain is down, afterEntities right after the entities, beforeDebug after the block entities and before water,
+ * afterTranslucent after water and particles (into the main target, Fabulous too) and last once the whole world is
+ * drawn, still in the camera's view and the terrain's fog.
  */
 public final class RenderStages {
     private static float fogStart;
@@ -30,6 +31,10 @@ public final class RenderStages {
 
     public static void afterEntities(Consumer<RenderLevelStageEvent> draw) {
         at(RenderLevelStageEvent.Stage.AFTER_ENTITIES, draw);
+    }
+
+    public static void beforeDebug(Consumer<RenderLevelStageEvent> draw) {
+        at(RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES, draw);
     }
 
     public static void afterTranslucent(Consumer<RenderLevelStageEvent> draw) {

@@ -37,6 +37,8 @@ public final class UsumSounds {
                             LoggerFactory.getLogger(MoveFx.NAMESPACE).warn("[movefx] unreadable {} sounds.json", NAMESPACE, e);
                         }
                     });
+            LoggerFactory.getLogger(MoveFx.NAMESPACE).info("[movefx] Ultra Sun move sounds: {} events{}", found.size(),
+                    found.isEmpty() ? " (plain build, stand-in sounds)" : "");
             events = found;
         }
         return events;

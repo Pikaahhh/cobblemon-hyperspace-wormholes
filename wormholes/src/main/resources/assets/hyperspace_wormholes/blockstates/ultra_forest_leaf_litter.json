@@ -1,0 +1,71 @@
+{
+  "variants": {
+    "variant=0": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_1"
+    },
+    "variant=1": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_2",
+      "y": 90
+    },
+    "variant=2": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_1",
+      "y": 180
+    },
+    "variant=3": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_2",
+      "y": 270
+    },
+    "variant=4": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_2"
+    },
+    "variant=5": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_1",
+      "y": 90
+    },
+    "variant=6": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_2",
+      "y": 180
+    },
+    "variant=7": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_1",
+      "y": 270
+    },
+    "variant=8": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_2"
+    },
+    "variant=9": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_3",
+      "y": 90
+    },
+    "variant=10": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_4",
+      "y": 180
+    },
+    "variant=11": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_4",
+      "y": 270
+    },
+    "variant=12": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_3"
+    },
+    "variant=13": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_4",
+      "y": 90
+    },
+    "variant=14": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_3",
+      "y": 180
+    },
+    "variant=15": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_4",
+      "y": 270
+    },
+    "variant=16": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_4"
+    },
+    "variant=17": {
+      "model": "hyperspace_wormholes:block/ultra_forest_leaf_litter_3",
+      "y": 90
+    }
+  }
+}

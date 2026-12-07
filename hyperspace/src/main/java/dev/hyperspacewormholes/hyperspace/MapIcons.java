@@ -14,6 +14,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -25,6 +27,7 @@ import java.util.function.Function;
 public final class MapIcons {
     public static final ResourceLocation DISTORTION = Hyperspace.id("textures/map/distortion.png");
     private static volatile List<MapDistortions.Mark> marks = List.of();
+    private static final Set<String> HOOKED = ConcurrentHashMap.newKeySet();
 
     private MapIcons() {}
 
@@ -32,6 +35,10 @@ public final class MapIcons {
         Packets.onClient(MapDistortions.Marks.TYPE, payload -> marks = List.copyOf(payload.marks()));
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> marks = List.of());
         if (ModList.get().isLoaded("journeymap")) NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> JourneyMapIcons.tick(Minecraft.getInstance()));
+    }
+
+    public static void hooked(String hook) {
+        if (HOOKED.add(hook)) Hyperspace.LOGGER.debug("Map icons: {} hook is running", hook);
     }
 
     public static List<MapDistortions.Mark> marks(ResourceKey<Level> shown) {

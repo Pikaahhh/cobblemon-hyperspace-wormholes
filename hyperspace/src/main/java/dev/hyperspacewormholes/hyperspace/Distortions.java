@@ -1,7 +1,7 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
@@ -22,6 +22,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -40,9 +41,10 @@ import java.util.UUID;
 
 /**
  * Spatial distortions, the Legends Z-A way into Hyperspace. One or two hang around every player in the Overworld, 64 to
- * 160 blocks away and always flat against a wall (a cliff, hillside or building face at least 3x3 with a clear 3x3
- * space in front), each with a 1 to 5 star rank and one to three types from its biome, lasting
- * GameplayConfig.distortionMinutes while new ones form.
+ * 160 blocks away, always out on the surface at or above sea level and flat against a wall (a cliff, hillside or building face at least 3x3 with a clear 3x3
+ * space in front), each with a 1 to 5 star rank and one to three types from its biome, lasting the
+ * distortionLifeTime gamerule's minutes while new ones form. Star odds follow the player's mode
+ * (HwModes.distortionStarWeights).
  * A Rift is drawn flat on its wall in pixel art, with its name, stars and types as a label that RiftRenderer draws just
  * above it; stir() makes it throb while Hoopa charges up.
  * Feeding Hoopa a donut there opens a portal to a Hyperspace of that rank and types, the donut's calories buying the
@@ -60,6 +62,8 @@ public class Distortions {
     private static final long LIVED_IN = 60 * 60 * 20;
     private static final int TRIES = 8;
     private static final int WALL_SEARCH = 16;
+    private static final int SURROUND = 24;
+    private static final int SUNK = 8;
     private static final int WALL_HEIGHT = 3;
     private static final double PLACE_REACH = 6;
     private static final double WALL_GAP = 0.3;
@@ -171,6 +175,7 @@ public class Distortions {
             for (ServerPlayer player : players) refill(level, data, player, players);
         }
     }
+
     private static List<ServerPlayer> playing(ServerLevel level) {
         List<ServerPlayer> players = new ArrayList<>();
         for (ServerPlayer player : level.players()) if (!player.isSpectator()) players.add(player);
@@ -184,7 +189,7 @@ public class Distortions {
 
     /** How many distortions this player wants around: one or two, by a checkerboard of the map. */
     private static int wanted(ServerPlayer player) {
-        int most = GameplayConfig.get().maxDistortionsPerPlayer;
+        int most = player.server.getGameRules().getInt(Wormholes.MAX_DISTORTIONS_PER_PLAYER);
         return ((player.getBlockX() >> TAKES_TURNS) + (player.getBlockZ() >> TAKES_TURNS) & 1) == 0 ? (most + 1) / 2 : most;
     }
 
@@ -198,8 +203,8 @@ public class Distortions {
             double distance = MIN_DISTANCE + random.nextDouble() * (MAX_DISTANCE - MIN_DISTANCE);
             Wall wall = findWall(level, Mth.floor(player.getX() + Math.cos(angle) * distance),
                     Mth.floor(player.getZ() + Math.sin(angle) * distance), random);
-            if (wall == null || crowded(data, wall.spot(), players) || nearBase(level, wall.spot())) continue;
-            add(level, wall, rollStars(random), rollTypes(level, wall.spot(), random));
+            if (wall == null || !onSurface(level, wall.spot()) || crowded(data, wall.spot(), players) || nearBase(level, wall.spot())) continue;
+            add(level, wall, rollStars(player, random), rollTypes(level, wall.spot(), random));
             return;
         }
     }
@@ -224,6 +229,26 @@ public class Distortions {
             }
         }
         return null;
+    }
+
+    /**
+     * Natural distortions only form out on the surface at or above sea level, never down a ravine, sinkhole or quarry:
+     * the Hyperspace island is copied from the spot's height, so one far below the land around it would become a pillar
+     * down to the bottom of the world. The spot's ground may sit at most SUNK below the middle of the ground heights
+     * round it (SURROUND blocks out).
+     */
+    private static boolean onSurface(ServerLevel level, BlockPos spot) {
+        if (spot.getY() < level.getSeaLevel()) return false;
+        List<Integer> heights = new ArrayList<>();
+        for (int k = 0; k < 16; k++) {
+            double angle = k * Math.PI / 8;
+            int reach = k % 2 == 0 ? SURROUND : SURROUND / 2;
+            Integer height = surface(level, spot.getX() + Mth.floor(Math.cos(angle) * reach), spot.getZ() + Mth.floor(Math.sin(angle) * reach));
+            if (height == null) return false;
+            heights.add(height);
+        }
+        heights.sort(null);
+        return spot.getY() >= heights.get(heights.size() / 2) - SUNK;
     }
 
     private static Integer surface(ServerLevel level, int x, int z) {
@@ -257,21 +282,22 @@ public class Distortions {
         return false;
     }
 
-    /** Near where an online player respawns, or in a chunk players have spent an hour around (distortionsAvoidBases). */
+    /** Near where an online player respawns, or in a chunk players have spent an hour around (the distortionAvoidBases gamerule). */
     private static boolean nearBase(ServerLevel level, BlockPos spot) {
-        GameplayConfig config = GameplayConfig.get();
-        if (!config.distortionsAvoidBases) return false;
+        GameRules rules = level.getServer().getGameRules();
+        if (!rules.getBoolean(Wormholes.DISTORTION_AVOID_BASES)) return false;
+        int distance = rules.getInt(Wormholes.DISTORTION_BASE_DISTANCE);
         if (level.getChunk(spot).getInhabitedTime() >= LIVED_IN) return true;
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             BlockPos home = player.getRespawnPosition();
             if (home == null || player.getRespawnDimension() != level.dimension()) continue;
-            if (Mth.square(home.getX() - spot.getX()) + Mth.square(home.getZ() - spot.getZ()) < Mth.square(config.distortionBaseDistance)) return true;
+            if (Mth.square(home.getX() - spot.getX()) + Mth.square(home.getZ() - spot.getZ()) < Mth.square(distance)) return true;
         }
         return false;
     }
 
-    private static int rollStars(RandomSource random) {
-        return pick(random, GameplayConfig.get().distortionStarWeights) + 1;
+    private static int rollStars(ServerPlayer player, RandomSource random) {
+        return pick(random, HwModes.distortionStarWeights(player)) + 1;
     }
 
     private static List<String> rollTypes(ServerLevel level, BlockPos spot, RandomSource random) {
@@ -307,7 +333,7 @@ public class Distortions {
         distortion.stars = stars;
         distortion.types = new ArrayList<>(types);
         distortion.born = level.getGameTime();
-        distortion.ends = distortion.born + GameplayConfig.get().distortionMinutes * 1200L;
+        distortion.ends = distortion.born + level.getServer().getGameRules().getInt(Wormholes.DISTORTION_LIFE_TIME) * 1200L;
         WorldData data = WorldData.get(level.getServer());
         data.distortions.add(distortion);
         show(level, distortion);
@@ -334,7 +360,7 @@ public class Distortions {
             return true;
         });
         RandomSource random = level.getRandom();
-        Distortion placed = add(level, wall, stars > 0 ? stars : rollStars(random), types.isEmpty() ? rollTypes(level, wall.spot(), random) : types);
+        Distortion placed = add(level, wall, stars > 0 ? stars : rollStars(player, random), types.isEmpty() ? rollTypes(level, wall.spot(), random) : types);
         placed.legendary = legendary;
         placed.mega = mega;
         placed.hoopa = hoopa;
