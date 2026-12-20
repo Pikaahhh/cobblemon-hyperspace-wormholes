@@ -45,6 +45,7 @@ public class HyperspaceClient {
             event.registerEntityRenderer(FloatingBalls.GOLDEN.get(), FloatingBallRenderer::new);
             event.registerEntityRenderer(Rift.TYPE.get(), RiftRenderer::new);
         });
+        RiftRenderer.register();
         FloatingBall.clientDelegate = BallPose::new;
         FloatingBall.seen = ball -> ball.belongsTo(Minecraft.getInstance().player);
         Packets.onClient(OtherPlayersLegendaries.Payload.TYPE, payload -> {

@@ -122,6 +122,12 @@ public final class UltraWarpRide {
         return SESSIONS.containsKey(player.getUUID()) || PASSENGER_OF.containsKey(player.getUUID());
     }
 
+    /** Whether a ride is holding this player up: going in, in the tunnel (late or stray players too) or coming out. */
+    public static boolean holdsUp(ServerPlayer player) {
+        return ENTRIES.containsKey(player.getUUID()) || UltraWarpRules.isPinned(player) || UltraWarpRules.isPinned(player.getRootVehicle())
+                || isRiding(player);
+    }
+
     private static boolean isDriving(ServerPlayer player) {
         Entity vehicle = player.getVehicle();
         return vehicle == null || vehicle.getControllingPassenger() == player;
@@ -132,7 +138,7 @@ public final class UltraWarpRide {
         return ridden != null && Mounts.isAllowed(ridden);
     }
 
-    private static List<ServerPlayer> passengersOf(ServerPlayer player) {
+    static List<ServerPlayer> passengersOf(ServerPlayer player) {
         List<ServerPlayer> passengers = new ArrayList<>();
         Session s = SESSIONS.get(player.getUUID());
         if (s != null) {
@@ -237,10 +243,10 @@ public final class UltraWarpRide {
         return at != null && player.server.getTickCount() - at < ENTRY_GAP_TICKS;
     }
 
-    public static boolean canUseWayHome(ServerPlayer player) {
+    public static boolean canUseWayHome(ServerPlayer player, WormholeEntity wormhole) {
         if (RiderArrival.isEmerging(player) || !isDriving(player)) return false;
         return !WormholeConfig.get().requireMount || UltraBeastWorlds.isHome(player.level()) || UltraZones.isZone(player.level())
-                || ridesAllowedMount(player);
+                || ridesAllowedMount(player) || WaysHome.leftBehind(wormhole, player);
     }
 
     public static void start(ServerPlayer player, Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order,
@@ -330,7 +336,7 @@ public final class UltraWarpRide {
     }
 
     private static boolean isUltra(ResourceKey<Level> dimension) {
-        return dimension == Wormholes.ULTRA_WARP || UltraBeastWorlds.HOMES.containsValue(dimension);
+        return dimension == Wormholes.ULTRA_WARP || UltraBeastWorlds.WORLDS.contains(dimension);
     }
 
     private static HomePoint regularReturnPoint(ServerPlayer player, HomePoint point) {
@@ -487,7 +493,7 @@ public final class UltraWarpRide {
         Vec3 pos = spot.pos();
         boolean flying = carried != null && Mounts.canFly(carried);
         if (!flying) pos = WormholeDestinations.groundBelow(level, pos);
-        WormholeEntity exit = StructureWormholes.openWayHome(level, spot, home, player);
+        WormholeEntity exit = StructureWormholes.openWayHome(level, spot, home, player, riders);
         List<Vec3> spots = landings(player, riders, level, pos, spot.yaw(), exit, flying);
         pos = spots.getFirst();
         landed(player, level, pos, spot.yaw());

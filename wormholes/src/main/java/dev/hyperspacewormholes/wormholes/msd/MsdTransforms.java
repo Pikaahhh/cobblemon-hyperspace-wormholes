@@ -30,8 +30,9 @@ import org.jetbrains.annotations.Nullable;
  * What H&W changes in Mega Showdown's files, built at runtime so no copies are shipped. The jar holds only
  * msd_patches/: our settings, the core overlay, the rule for the Ultra glow and Guzzlord's eating motion; everything else
  * comes from the player's own Mega Showdown and ATM x MSD, read by {@link MsdDerivedPack}. Each output names its source
- * and that source's SHA-256, so an update of theirs that changes a file skips that piece (the pack logs it) instead of
- * patching something else. No Minecraft classes here, so a plain JVM can run these against the stock jar.
+ * and that source's SHA-256 (also_sha256 has other mods' copies that build the same thing), so an update of theirs that
+ * changes a file skips that piece (the pack logs it) instead of patching something else. No Minecraft classes here, so
+ * a plain JVM can run these against the stock jar.
  */
 public final class MsdTransforms {
     private static final String PATCHES = "/msd_patches/";
@@ -64,13 +65,25 @@ public final class MsdTransforms {
         return pieces;
     }
 
-    public static boolean intact(@Nullable byte[] source, String sha256) {
+    /**
+     * Whether source is the file this output was made from: its sha256, or one in also_sha256. Complete Cobblemon
+     * Collection ships some of the same files with the keys in another order or different spacing.
+     */
+    public static boolean intact(@Nullable byte[] source, Output output) {
         if (source == null) return false;
+        String hash;
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source)).equals(sha256);
+            hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+        if (hash.equals(output.sha256())) return true;
+        if (output.spec().has("also_sha256")) {
+            for (JsonElement also : output.spec().getAsJsonArray("also_sha256")) {
+                if (hash.equals(also.getAsString())) return true;
+            }
+        }
+        return false;
     }
 
     public static byte[] build(Piece piece, Output output, byte[] source) throws IOException {

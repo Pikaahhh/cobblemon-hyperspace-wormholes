@@ -85,6 +85,10 @@ public class Distortions {
         UUID rift, label;
         boolean fading, hoopa;
         String legendary, mega;
+        /** Picks the wild Pokemon behind it (WorldData.Trip.poolSeed). Set when it forms, so the maps can show them. */
+        long poolSeed;
+        private List<String> pokemon;
+        private int pokemonLoad;
 
         Vec3 base() {
             return new Vec3(x + 0.5, y, z + 0.5).add(normal().scale(WALL_GAP - 0.5));
@@ -96,6 +100,17 @@ public class Distortions {
 
         double distance(Entity entity) {
             return Math.sqrt(Mth.square(entity.getX() - x - 0.5) + Mth.square(entity.getZ() - z - 0.5));
+        }
+
+        /** The wild Pokemon behind it for the maps, common to rare. A Legendary, Mega or Hoopa is "", as the maps don't name it. */
+        List<String> pokemon() {
+            if (pokemon != null && pokemonLoad == Spawns.loads()) return pokemon;
+            List<String> found = new ArrayList<>();
+            if (!hoopa) Spawns.roll(stars, types, poolSeed).forEach(bucket -> bucket.forEach(listed -> found.add(listed.shown())));
+            if (hoopa || legendary != null || mega != null) found.add("");
+            pokemon = List.copyOf(found);
+            pokemonLoad = Spawns.loads();
+            return pokemon;
         }
 
         CompoundTag save() {
@@ -114,6 +129,7 @@ public class Distortions {
             if (hoopa) t.putBoolean("hoopa", true);
             if (legendary != null) t.putString("legendary", legendary);
             if (mega != null) t.putString("mega", mega);
+            t.putLong("poolSeed", poolSeed);
             return t;
         }
 
@@ -133,6 +149,9 @@ public class Distortions {
             distortion.hoopa = t.getBoolean("hoopa");
             distortion.legendary = t.contains("legendary") ? t.getString("legendary") : null;
             distortion.mega = t.contains("mega") ? t.getString("mega") : null;
+            // older saves have no seed, so work out one that stays the same
+            distortion.poolSeed = t.contains("poolSeed") ? t.getLong("poolSeed")
+                    : RandomSource.create(new BlockPos(distortion.x, distortion.y, distortion.z).asLong() ^ distortion.born).nextLong();
             return distortion;
         }
     }
@@ -332,6 +351,7 @@ public class Distortions {
         distortion.facing = wall.facing();
         distortion.stars = stars;
         distortion.types = new ArrayList<>(types);
+        distortion.poolSeed = level.getRandom().nextLong();
         distortion.born = level.getGameTime();
         distortion.ends = distortion.born + level.getServer().getGameRules().getInt(Wormholes.DISTORTION_LIFE_TIME) * 1200L;
         WorldData data = WorldData.get(level.getServer());
@@ -475,6 +495,16 @@ public class Distortions {
         used(level, distortion);
         level.playSound(null, base.x, base.y + RIFT_HEIGHT, base.z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 1f, 0.6f);
         return true;
+    }
+
+    /** The pool seed of the distortion a portal opens from, or a new one for a portal opened elsewhere. */
+    static long poolSeed(ServerLevel level, Vec3 base, RandomSource random) {
+        if (level.dimension() == Level.OVERWORLD) {
+            for (Distortion distortion : WorldData.get(level.getServer()).distortions) {
+                if (distortion.facing != null && distortion.base().distanceToSqr(base) < 1.0E-4) return distortion.poolSeed;
+            }
+        }
+        return random.nextLong();
     }
 
     private static void used(ServerLevel level, Distortion distortion) {

@@ -71,6 +71,11 @@ public final class RenderStages {
         });
     }
 
+    /** After everything, including a shader pack's own passes. The view and fog aren't set up (ShaderPacks.onFinished does that). */
+    public static void finished(Consumer<RenderLevelStageEvent> draw) {
+        at(RenderLevelStageEvent.Stage.AFTER_LEVEL, draw);
+    }
+
     private static void at(RenderLevelStageEvent.Stage stage, Consumer<RenderLevelStageEvent> draw) {
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, event -> {
             if (event.getStage() == stage) draw.accept(event);

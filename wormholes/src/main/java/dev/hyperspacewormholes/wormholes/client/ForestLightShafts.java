@@ -69,7 +69,10 @@ public final class ForestLightShafts {
                 throw new UncheckedIOException(e);
             }
         });
-        RenderStages.afterTranslucent(ForestLightShafts::render);
+        RenderStages.afterTranslucent(event -> {
+            if (!ShaderPacks.inUse()) render(event);
+        });
+        ShaderPacks.onFinished(ForestLightShafts::render);
     }
 
     private static void render(RenderLevelStageEvent event) {
@@ -90,7 +93,7 @@ public final class ForestLightShafts {
         }
         float dx = (float) (copyX - cam.x), dy = (float) -cam.y, dz = (float) (copyZ - cam.z);
         ShaderPacks.inCameraView(event, () -> {
-            MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+            MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
             VertexConsumer buffer = buffers.getBuffer(BEAMS);
             for (int i = 0; i < mesh.length; i += STRIDE) {
                 buffer.addVertex(mesh[i] + dx, mesh[i + 1] + dy, mesh[i + 2] + dz)

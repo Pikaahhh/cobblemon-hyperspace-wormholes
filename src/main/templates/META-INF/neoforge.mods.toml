@@ -63,9 +63,24 @@ versionRange = "*"
 ordering = "AFTER"
 side = "BOTH"
 
+# One of these three is needed for the Ultra Beasts. There's no way to ask for that here, so UltraBeastProviders checks it.
 [[dependencies.hyperspace_wormholes]]
 modId = "z_atm_x_msd"
-type = "required"
+type = "optional"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hyperspace_wormholes]]
+modId = "modccc"
+type = "optional"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hyperspace_wormholes]]
+modId = "modcccwlegends"
+type = "optional"
 versionRange = "*"
 ordering = "AFTER"
 side = "BOTH"

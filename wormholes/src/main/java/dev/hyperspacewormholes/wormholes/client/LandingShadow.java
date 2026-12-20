@@ -24,6 +24,10 @@ public final class LandingShadow {
 
     private LandingShadow() {}
 
+    static void renderInWorld(RenderLevelStageEvent event) {
+        if (!ShaderPacks.inUse()) render(event);
+    }
+
     public static void render(RenderLevelStageEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.level.dimension() != Wormholes.WILDS_CLIFF) return;
@@ -46,7 +50,7 @@ public final class LandingShadow {
         Vec3 cam = event.getCamera().getPosition();
         float x = (float) (spot.x - cam.x), y = (float) (spot.y - cam.y + 0.01), z = (float) (spot.z - cam.z);
         PoseStack.Pose pose = new PoseStack().last();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
         VertexConsumer buffer = buffers.getBuffer(SHADOW);
         corner(buffer, pose, x - radius, y, z - radius, 0, 0, alpha);
         corner(buffer, pose, x - radius, y, z + radius, 0, 1, alpha);

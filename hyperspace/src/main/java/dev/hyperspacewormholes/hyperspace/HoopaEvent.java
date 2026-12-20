@@ -22,6 +22,7 @@ import dev.hyperspacewormholes.wormholes.boss.Bosses;
 import dev.hyperspacewormholes.wormholes.boss.LegendWave;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
 import dev.hyperspacewormholes.wormholes.ride.NecrozmaFight;
+import dev.hyperspacewormholes.wormholes.ride.UltraWarpRules;
 import dev.hyperspacewormholes.wormholes.ride.WormholeDestinations;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.ChatFormatting;
@@ -262,6 +263,7 @@ public final class HoopaEvent {
             player.setDeltaMovement(player.horizontalCollision ? speed.add(0, PULL_LIFT, 0) : speed);
             player.hurtMarked = true;
             player.resetFallDistance();
+            UltraWarpRules.notFloating(player);
             e.level.sendParticles(ParticleTypes.REVERSE_PORTAL, player.getX(), player.getY() + 1, player.getZ(), 2 + (int) seconds, 0.4, 0.6, 0.4, 0.05);
         }
         if (e.ticks % 20 == 0) {

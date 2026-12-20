@@ -31,6 +31,7 @@ import java.util.function.Predicate;
 /**
  * Banks of vanilla clouds in stacked layers THICK tall (vanilla's are 4) with no gaps, each layer showing a different part of the cloud texture so its neighbours fill its gaps, closed off by a solid sheet on the far side.
  * Layers are drawn farthest first in vanilla's two passes (depth, then colour), every face sits 0.2 or 0.7 of a block off the block grid so none lies on a block face, and vanilla's own clouds are off in both worlds (WormholesClient).
+ * Under a shader pack they're drawn after its last pass (ShaderPacks.onFinished), as packs with clouds of their own throw away vanilla's.
  * CLIFF is the sea of clouds under the Wilds Cliff World (five still layers below the land); PLANT is the Ultra Plant's storm deck, five layers drifting DRIFT blocks a tick under one solid sheet in the game's storm colour, lit by lightning flashes.
  */
 public final class SkyClouds {
@@ -121,6 +122,10 @@ public final class SkyClouds {
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
         RenderSystem.defaultBlendFunc();
+    }
+
+    static void renderInWorld(RenderLevelStageEvent event) {
+        if (!ShaderPacks.inUse()) render(event);
     }
 
     private static @Nullable Deck deckFor(Level level) {

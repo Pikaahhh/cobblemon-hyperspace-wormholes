@@ -8,6 +8,7 @@ import com.cobblemon.mod.common.client.render.models.blockbench.pose.Bone;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.client.UltraWorldMusic;
 import dev.hyperspacewormholes.wormholes.client.render.RenderStages;
 import net.minecraft.client.CameraType;
@@ -77,7 +78,10 @@ public final class UltraBurstCinematic {
         if (registered) return;
         registered = true;
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> tick());
-        RenderStages.last(UltraBurstEffects::collect);
+        RenderStages.last(event -> {
+            if (!ShaderPacks.inUse()) UltraBurstEffects.collect(event);
+        });
+        ShaderPacks.onFinished(UltraBurstEffects::collect);
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> stop());
     }
 

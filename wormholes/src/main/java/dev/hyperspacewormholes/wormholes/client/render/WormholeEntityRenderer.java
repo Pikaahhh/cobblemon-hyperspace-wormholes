@@ -26,9 +26,9 @@ import java.util.function.Consumer;
  * Draws wormholes in the world: the funnel opening, and closing with its light (WarpCloseLook). They're queued and drawn
  * at the end of the frame in two parts: one against the depth with water in it, and WATER_SHOWS of it against the solid
  * depth saved before water (saveSolidDepth). So water behind a wormhole never covers it and water in front tints it.
- * With a shader pack it's drawn whole after translucent terrain. Never culled, so Entity Culling can't drop a way home
- * whose box is mostly in rock. Skipped in a shader pack's shadow pass, or BSL shows a second wormhole that follows the
- * player around.
+ * With a shader pack the same is drawn after its last pass (ShaderPacks.onFinished). Never culled, so Entity Culling can't
+ * drop a way home whose box is mostly in rock. Skipped in a shader pack's shadow pass, or BSL shows a second wormhole that
+ * follows the player around.
  */
 public class WormholeEntityRenderer extends EntityRenderer<WormholeEntity> {
     private static final float WATER_SHOWS = 1f - 180f / 255f;
@@ -83,7 +83,7 @@ public class WormholeEntityRenderer extends EntityRenderer<WormholeEntity> {
     }
 
     public static void saveSolidDepth(RenderLevelStageEvent event) {
-        if (QUEUED.isEmpty() || ShaderPacks.inUse()) return;
+        if (QUEUED.isEmpty()) return;
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         solidDepth = sized(solidDepth, main);
         solidDepth.copyDepthFrom(main);
@@ -91,15 +91,12 @@ public class WormholeEntityRenderer extends EntityRenderer<WormholeEntity> {
         solidSaved = true;
     }
 
-    public static void drawAfterWater(RenderLevelStageEvent event) {
-        if (ShaderPacks.inUse()) {
-            draw(1f);
-            QUEUED.clear();
-        }
+    public static void drawLast(RenderLevelStageEvent event) {
+        if (!ShaderPacks.inUse()) drawFinished(event);
     }
 
-    public static void drawLast(RenderLevelStageEvent event) {
-        if (ShaderPacks.inUse() || QUEUED.isEmpty()) return;
+    public static void drawFinished(RenderLevelStageEvent event) {
+        if (QUEUED.isEmpty()) return;
         ShaderPacks.inCameraView(event, WormholeEntityRenderer::drawSplit);
         QUEUED.clear();
         solidSaved = false;
@@ -130,7 +127,7 @@ public class WormholeEntityRenderer extends EntityRenderer<WormholeEntity> {
 
     private static void draw(float share) {
         if (QUEUED.isEmpty()) return;
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
         RenderSystem.setShaderColor(share, share, share, 1f);
         try {
             QUEUED.forEach(draw -> draw.accept(buffers));

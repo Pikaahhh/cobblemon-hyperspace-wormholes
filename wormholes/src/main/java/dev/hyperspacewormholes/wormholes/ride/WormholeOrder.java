@@ -61,8 +61,10 @@ public record WormholeOrder(String destination, @Nullable ResourceKey<Level> wor
 
     public @Nullable String chosenPokemon(MinecraftServer server, RandomSource random, @Nullable ServerPlayer player) {
         if (pokemon != null || category != null) return WormholePokemon.chosen(server, world, category, pokemon, rings, random, player);
-        String beast = UltraBeastWorlds.beastOf(world);
-        return beast == null ? null : WormholePokemon.ultraBeastNamed(beast, random);
+        List<String> beasts = world == null ? List.of() : UltraBeastWorlds.beastsOf(world);
+        if (beasts.isEmpty()) return null;
+        String beast = beasts.size() == 1 ? beasts.getFirst() : beasts.get(random.nextInt(beasts.size()));
+        return WormholePokemon.ultraBeastNamed(beast, random);
     }
 
     public static WormholeOrder parse(StringReader reader) throws CommandSyntaxException {

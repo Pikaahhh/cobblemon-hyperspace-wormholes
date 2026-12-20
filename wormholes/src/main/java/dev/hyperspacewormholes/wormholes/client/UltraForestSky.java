@@ -32,7 +32,7 @@ public final class UltraForestSky {
 
     public static void render(ClientLevel level, Matrix4f pose, float partialTick) {
         float[] fog = RenderSystem.getShaderFogColor();
-        RenderSystem.disableDepthTest();
+        ShaderPacks.skyDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);

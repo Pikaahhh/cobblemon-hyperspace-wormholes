@@ -177,12 +177,14 @@ public final class StructureWormholes {
         return true;
     }
 
-    static WormholeEntity openWayHome(ServerLevel level, SkySpot spot, HomePoint home, ServerPlayer owner) {
+    static WormholeEntity openWayHome(ServerLevel level, SkySpot spot, HomePoint home, ServerPlayer owner,
+                                      List<ServerPlayer> passengers) {
         int lifetime = WormholeDestinations.RETURN_WORMHOLE_TICKS + RiderArrival.TICKS;
         WormholeEntity wormhole = WormholeDestinations.open(level, spot.wormholeBase(), spot.yaw(), 0f, 1f,
                 WormholeType.PURPLE, lifetime, false);
         wormhole.addReturn(owner.getUUID(), home);
-        WaysHome.track(wormhole, lifetime, owner.getUUID());
+        for (ServerPlayer p : passengers) wormhole.addReturn(p.getUUID(), home);
+        WaysHome.track(wormhole, lifetime, owner, passengers);
         return wormhole;
     }
 }

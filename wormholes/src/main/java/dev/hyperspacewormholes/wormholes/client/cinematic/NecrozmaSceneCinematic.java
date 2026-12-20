@@ -5,6 +5,7 @@ import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animatio
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.client.NecrozmaWeakened;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.client.render.RenderStages;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import net.minecraft.client.CameraType;
@@ -20,6 +21,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
@@ -64,10 +66,15 @@ public final class NecrozmaSceneCinematic {
         registered = true;
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> tick());
         RenderStages.last(event -> {
-            if (scene == null || kind != NecrozmaScenePayload.POWER_UP) return;
-            PowerUpEffects.collect(event, frame(event.getPartialTick().getGameTimeDeltaPartialTick(false)));
+            if (!ShaderPacks.inUse()) effects(event);
         });
+        ShaderPacks.onFinished(NecrozmaSceneCinematic::effects);
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> stop());
+    }
+
+    private static void effects(RenderLevelStageEvent event) {
+        if (scene == null || kind != NecrozmaScenePayload.POWER_UP) return;
+        PowerUpEffects.collect(event, frame(event.getPartialTick().getGameTimeDeltaPartialTick(false)));
     }
 
     public static boolean play(NecrozmaScenePayload payload) {

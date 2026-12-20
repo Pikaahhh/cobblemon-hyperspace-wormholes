@@ -3,7 +3,10 @@ package dev.hyperspacewormholes.wormholes.ride;
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import com.cobblemon.mod.common.CobblemonSounds;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
+import com.cobblemon.mod.common.api.fossil.Fossils;
+import com.cobblemon.mod.common.api.multiblock.MultiblockEntity;
 import com.cobblemon.mod.common.block.MonitorBlock;
+import com.cobblemon.mod.common.block.multiblock.FossilMultiblockStructure;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.CosmicJar;
 import dev.hyperspacewormholes.wormholes.Wormholes;
@@ -154,6 +157,7 @@ public final class ItemAnalyser {
             return InteractionResult.CONSUME;
         }
         Store store = Store.of(server);
+        if (forFossilMachine(server, pos, stack, store.devices.get(pos.asLong()))) return InteractionResult.PASS;
         Loaded loaded = store.devices.computeIfAbsent(pos.asLong(), p -> new Loaded());
         ItemStack held = core ? loaded.core : loaded.partner;
         ItemStack other = core ? loaded.partner : loaded.core;
@@ -171,6 +175,18 @@ public final class ItemAnalyser {
         showContents(server, pos, loaded);
         refreshScreen(server, pos);
         return InteractionResult.CONSUME;
+    }
+
+    /**
+     * Whether the item should go to Cobblemon's Fossil Machine: the Item Analyser is part of a finished one, and a fossil
+     * recipe takes the item (AllTheMons x Mega Showdown's Mewtwo takes a Psychic Gem). If the Item Analyser already holds
+     * something it gets the item instead, unless the machine does too.
+     */
+    private static boolean forFossilMachine(ServerLevel level, BlockPos pos, ItemStack stack, @Nullable Loaded loaded) {
+        if (!(level.getBlockEntity(pos) instanceof MultiblockEntity part)
+                || !(part.getMultiblockStructure() instanceof FossilMultiblockStructure machine)
+                || !Fossils.isFossilIngredient(stack)) return false;
+        return !machine.getFossilInventory().isEmpty() || loaded == null || (loaded.core.isEmpty() && loaded.partner.isEmpty());
     }
 
     private static long now(ServerLevel level) {

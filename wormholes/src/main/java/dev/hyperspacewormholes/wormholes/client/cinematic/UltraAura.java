@@ -7,6 +7,7 @@ import com.cobblemon.mod.common.client.render.models.blockbench.pose.Bone;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.client.render.RenderStages;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import net.minecraft.client.Minecraft;
@@ -51,7 +52,10 @@ public final class UltraAura {
     public static void register() {
         if (registered) return;
         registered = true;
-        RenderStages.last(UltraAura::collect);
+        RenderStages.last(event -> {
+            if (!ShaderPacks.inUse()) collect(event);
+        });
+        ShaderPacks.onFinished(UltraAura::collect);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
             Minecraft client = Minecraft.getInstance();
             if (client.level == null) {
@@ -145,7 +149,7 @@ public final class UltraAura {
         if (quads.isEmpty()) return;
         float rx = right.x, ry = right.y, rz = right.z, ux = up.x, uy = up.y, uz = up.z;
         RenderType type = RenderType.debugQuads();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
         VertexConsumer buffer = buffers.getBuffer(type);
         for (float[] q : quads) {
             float h = q[3];

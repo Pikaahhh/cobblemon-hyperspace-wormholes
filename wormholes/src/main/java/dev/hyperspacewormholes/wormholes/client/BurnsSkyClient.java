@@ -191,11 +191,7 @@ public final class BurnsSkyClient {
         Packets.onClient(BurnsSkyPayload.TYPE, payload -> start(payload));
         Packets.onClient(BurnsSkyStopPayload.TYPE, payload -> RUNS.remove(payload.userId()));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> tick(Minecraft.getInstance()));
-        // With a shader pack on, what's drawn at LAST is lost under the pack's own passes (under BSL none of the move
-        // showed but Necrozma's glow), so it's drawn after water instead, like the wormholes (WormholeEntityRenderer).
-        RenderStages.afterTranslucent(event -> {
-            if (ShaderPacks.inUse()) renderWorld(event);
-        });
+        ShaderPacks.onFinished(BurnsSkyClient::renderWorld);
         RenderStages.last(event -> {
             if (!ShaderPacks.inUse()) renderWorld(event);
         });

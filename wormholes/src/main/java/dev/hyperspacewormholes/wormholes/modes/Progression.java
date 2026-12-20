@@ -29,7 +29,7 @@ import dev.hyperspacewormholes.wormholes.boss.ShowdownPool;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
 import dev.hyperspacewormholes.wormholes.network.MinibossCameraPayload;
 import dev.hyperspacewormholes.wormholes.ride.OwnEncounters;
-import dev.hyperspacewormholes.wormholes.ride.UltraBeastWorlds;
+import dev.hyperspacewormholes.wormholes.ride.UltraBeasts;
 import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
 import kotlin.Unit;
 import net.minecraft.ChatFormatting;
@@ -38,7 +38,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -46,7 +45,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -67,7 +65,6 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -100,12 +97,8 @@ public final class Progression {
     private static final double[] SEAT_SIDES = {0, 1.5, -1.5, 3, -3};
     private static final Map<UUID, Opening> OPENINGS = new HashMap<>();
     private static @Nullable MinecraftServer server;
-    private static final Map<String, String> SAME_BEAST = Map.of("naganadel", "poipole");
     private static final Set<String> SPECIAL = Set.of("legendary", "mythical", "paradox");
     private static final Set<String> ALWAYS_CATCHABLE = Set.of("necrozma", "hoopa");
-    /** The Ultra Beasts met before Necrozma, as in USUM; the others are post-game. */
-    public static final Set<String> STORY_BEASTS = Set.of("nihilego", "buzzwole", "pheromosa", "xurkitree", "celesteela",
-            "kartana", "guzzlord");
     /** Hyperspace's mark on its legendary and Mega bosses (Spawns.BOSS, in the hyperspace part of the mod). */
     private static final String HYPERSPACE_BOSS = "hyperspace_boss";
 
@@ -200,30 +193,57 @@ public final class Progression {
         return player != null && progress(player).hoopa();
     }
 
-    /** Every Ultra Beast Progression asks for before Necrozma: the story ones a white wormhole can lead to. */
+    /**
+     * Every Ultra Beast Progression asks for before Necrozma: the ones marked required in their files (UltraBeasts) that a
+     * white wormhole can lead to. By default they're the seven met before Necrozma in USUM.
+     */
     public static List<String> required() {
-        return WormholePokemon.ultraBeastWorldSpecies().stream().filter(STORY_BEASTS::contains).filter(Progression::reachable).toList();
+        return WormholePokemon.ultraBeastWorldSpecies().stream().filter(beast -> counts(beast) == UltraBeasts.Counts.REQUIRED)
+                .filter(Progression::reachable).toList();
     }
 
     /** The post-game Ultra Beasts a white wormhole can lead to once Necrozma is beaten. */
     public static List<String> postGame() {
-        return WormholePokemon.ultraBeastWorldSpecies().stream().filter(beast -> !STORY_BEASTS.contains(beast))
+        return WormholePokemon.ultraBeastWorldSpecies().stream().filter(beast -> counts(beast) == UltraBeasts.Counts.POST_GAME)
                 .filter(Progression::reachable).toList();
     }
 
-    /** Whether a white wormhole can lead to this Ultra Beast: its species is implemented and its world is on the server. */
+    /** Whether a white wormhole can lead to this Ultra Beast: its world, if it has one, is on the server. */
     static boolean reachable(String beast) {
-        ResourceKey<Level> home = UltraBeastWorlds.HOMES.getOrDefault(beast, UltraBeastWorlds.WILDS_HOMES.get(beast));
+        UltraBeasts.Beast found = UltraBeasts.named(beast);
+        if (found == null) return false;
         MinecraftServer now = server;
-        return home != null && (now == null || now.getLevel(home) != null);
+        return found.home() == null || now == null || now.getLevel(found.home()) != null;
+    }
+
+    /** How this Ultra Beast counts in Progression, going by its progress_as if it has one. Null if it has no file. */
+    static @Nullable UltraBeasts.Counts counts(String beast) {
+        UltraBeasts.Beast found = UltraBeasts.named(beastId(beast));
+        return found == null ? null : found.counts();
+    }
+
+    /** The species in these wormhole Pokemon properties, as its progress is kept (beastId), or null. */
+    private static @Nullable String beastIn(String properties) {
+        for (String part : properties.trim().split("\\s+")) {
+            if (part.startsWith("species=")) return beastId(part.substring("species=".length()));
+        }
+        return null;
     }
 
     /** Whether these wormhole Pokemon properties are an Ultra Beast of the story (not a post-game one). */
     static boolean storyBeast(String properties) {
-        for (String part : properties.trim().split("\\s+")) {
-            if (part.startsWith("species=")) return STORY_BEASTS.contains(beastId(part.substring("species=".length())));
-        }
-        return false;
+        String beast = beastIn(properties);
+        return beast != null && counts(beast) == UltraBeasts.Counts.REQUIRED;
+    }
+
+    /** Whether these wormhole Pokemon properties are an Ultra Beast whose file leaves it out of Progression. */
+    public static boolean leftOut(String properties) {
+        String beast = beastIn(properties);
+        return beast != null && counts(beast) == UltraBeasts.Counts.NONE;
+    }
+
+    private static boolean leftOut(Pokemon pokemon) {
+        return counts(beastOf(pokemon)) == UltraBeasts.Counts.NONE;
     }
 
     public static List<String> unbeaten(ServerPlayer player) {
@@ -235,10 +255,12 @@ public final class Progression {
         return unbeaten(player).isEmpty();
     }
 
-    /** The name an Ultra Beast's progress is kept under: its species, Naganadel's as Poipole's. */
+    /** The name an Ultra Beast's progress is kept under: its species without the namespace, or its file's progress_as
+     *  (Poipole for Naganadel). */
     public static String beastId(String species) {
-        String name = species.substring(species.indexOf(':') + 1).toLowerCase(Locale.ROOT);
-        return SAME_BEAST.getOrDefault(name, name);
+        String name = UltraBeasts.nameOf(species);
+        UltraBeasts.Beast found = UltraBeasts.named(name);
+        return found != null && found.progressAs() != null ? found.progressAs() : name;
     }
 
     private static String beastOf(Pokemon pokemon) {
@@ -257,8 +279,9 @@ public final class Progression {
         }
     }
 
+    /** Whether the player's latest ride counts for them. Every ride does while forceProgressionMode is on. */
     static boolean tripCounts(ServerPlayer player) {
-        return TRIPS.getOrDefault(player.getUUID(), true);
+        return HwModes.progressionForced(player.server) || TRIPS.getOrDefault(player.getUUID(), true);
     }
 
     // ---- white wormholes ----
@@ -274,8 +297,11 @@ public final class Progression {
                 picked = WormholePokemon.ultraBeastNamed("necrozma", random);
             } else {
                 double beaten = GameplayConfig.get().progressionBeatenUltraBeastWeight;
-                picked = WormholePokemon.ultraBeastWorld(rings, random,
-                        beast -> !STORY_BEASTS.contains(beast) ? 0 : progress.beat(beast) ? beaten : 1);
+                picked = WormholePokemon.ultraBeastWorld(rings, random, beast -> switch (counts(beast)) {
+                    case REQUIRED -> progress.beat(beastId(beast)) ? beaten : 1;
+                    case NONE -> 1;
+                    case null, default -> 0;
+                });
                 if (picked == null) picked = WormholePokemon.ultraBeastWorld(rings, random, beast -> left.contains(beast) ? 1 : 0);
             }
         }
@@ -287,9 +313,10 @@ public final class Progression {
     static boolean mayCatch(ServerPlayer player, PokemonEntity entity) {
         Pokemon pokemon = entity.getPokemon();
         Set<String> labels = pokemon.getSpecies().getLabels();
-        boolean beast = labels.contains("ultra_beast");
+        boolean beast = WormholePokemon.isUltraBeast(pokemon.getSpecies());
         boolean legend = !beast && labels.stream().anyMatch(SPECIAL::contains);
         if ((!beast && !legend) || ALWAYS_CATCHABLE.contains(pokemon.getSpecies().getResourceIdentifier().getPath())) return true;
+        if (beast && leftOut(pokemon)) return true;
         if (legend && pokemon.getPersistentData().getBoolean(HYPERSPACE_BOSS) && !hoopaBeaten(player)) {
             return refuse(player, "cant_catch.hyperspace_legendary", pokemon);
         }
@@ -323,7 +350,7 @@ public final class Progression {
         if (entity.level().isClientSide() || !HwModes.playsProgression(player)) return null;
         Pokemon pokemon = entity.getPokemon();
         if (!pokemon.isWild() || !entity.getTags().contains(FROM_WORMHOLE) || entity.getBattleId() != null
-                || !pokemon.getSpecies().getLabels().contains("ultra_beast")) return null;
+                || !WormholePokemon.isUltraBeast(pokemon.getSpecies()) || leftOut(pokemon)) return null;
         UUID owner = OwnEncounters.owner(entity);
         if (owner != null && !owner.equals(player.getUUID())) return null;
         if (!ShowdownPool.available()) return null;
@@ -390,7 +417,8 @@ public final class Progression {
      */
     public static @Nullable BattleStartResult minibossBattle(ServerPlayer player, PokemonEntity entity, @Nullable UUID lead) {
         if (entity.level().isClientSide() || !HwModes.playsProgression(player) || !entity.getTags().contains(FROM_WORMHOLE)
-                || !entity.getPokemon().isWild() || !entity.getPokemon().getSpecies().getLabels().contains("ultra_beast")) return null;
+                || !entity.getPokemon().isWild() || !WormholePokemon.isUltraBeast(entity.getPokemon().getSpecies())
+                || leftOut(entity.getPokemon())) return null;
         UUID owner = OwnEncounters.owner(entity);
         if (owner != null && !owner.equals(player.getUUID())) return null;
         Boss boss = Bosses.of(entity);

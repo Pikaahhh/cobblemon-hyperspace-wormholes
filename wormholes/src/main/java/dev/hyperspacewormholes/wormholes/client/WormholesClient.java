@@ -106,16 +106,24 @@ public class WormholesClient {
         });
         RenderStages.afterEntities(TunnelRenderer::renderWorld);
         RenderStages.afterTranslucent(TunnelRenderer::renderAfterWater);
-        RenderStages.afterEntities(SkyClouds::render);
+        RenderStages.afterEntities(SkyClouds::renderInWorld);
         RenderStages.start(event -> WormholeEntityRenderer.clearQueued());
         RenderStages.beforeDebug(WormholeEntityRenderer::saveSolidDepth);
-        RenderStages.afterTranslucent(WormholeEntityRenderer::drawAfterWater);
         RenderStages.last(WormholeEntityRenderer::drawLast);
         RenderStages.start(ShadowThroughWater::keepDrawn);
         RenderStages.beforeEntities(ShadowThroughWater::saveTerrainDepth);
-        RenderStages.afterTranslucent(ShadowThroughWater::drawAfterWater);
         RenderStages.last(ShadowThroughWater::drawLast);
-        RenderStages.afterEntities(LandingShadow::render);
+        RenderStages.afterEntities(LandingShadow::renderInWorld);
+        // for shader packs, back to front; the light shafts and battle effects add theirs after these
+        ShaderPacks.onFinishedSky(Wormholes.ULTRA_PLANT, event -> UltraPlantSky.render(Minecraft.getInstance().level, event.getModelViewMatrix()));
+        ShaderPacks.onFinishedSky(Wormholes.ULTRA_FOREST, event -> UltraForestSky.render(Minecraft.getInstance().level, event.getModelViewMatrix(),
+                event.getPartialTick().getGameTimeDeltaPartialTick(false)));
+        ShaderPacks.onFinishedSky(Wormholes.ULTRA_MEGALOPOLIS, UltraMegalopolisSky::renderFinished);
+        ShaderPacks.onFinished(SkyClouds::render);
+        ShaderPacks.onFinished(LandingShadow::render);
+        ShaderPacks.onFinished(TunnelRenderer::renderFinished);
+        ShaderPacks.onFinished(ShadowThroughWater::drawFinished);
+        ShaderPacks.onFinished(WormholeEntityRenderer::drawFinished);
         onHud(RideHud::render);
 
         Packets.onClient(RideStartPayload.TYPE, p -> RideClient.start(p));

@@ -1,10 +1,8 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import dev.hyperspacewormholes.Packets;
-import net.minecraft.client.Minecraft;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -34,7 +32,7 @@ public final class MapIcons {
     public static void register() {
         Packets.onClient(MapDistortions.Marks.TYPE, payload -> marks = List.copyOf(payload.marks()));
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> marks = List.of());
-        if (ModList.get().isLoaded("journeymap")) NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> JourneyMapIcons.tick(Minecraft.getInstance()));
+        if (ModList.get().isLoaded("journeymap")) JourneyMapIcons.register();
     }
 
     public static void hooked(String hook) {
@@ -45,6 +43,7 @@ public final class MapIcons {
         return Level.OVERWORLD.equals(shown) ? marks : List.of();
     }
 
+    /** The stars and types as text, for a map that can't show the card. */
     public static List<Component> tooltip(MapDistortions.Mark mark) {
         return List.of(Component.translatable("distortion.hyperspace_wormholes.label", Distortions.stars(mark.stars()))
                 .withStyle(ChatFormatting.LIGHT_PURPLE), Distortions.typeList(mark.types()));

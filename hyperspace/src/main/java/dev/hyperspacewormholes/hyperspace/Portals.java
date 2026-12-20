@@ -1,7 +1,6 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import com.cobblemon.mod.common.pokemon.Species;
 import dev.hyperspacewormholes.hyperspace.mixin.DisplayAccessor;
 import dev.hyperspacewormholes.hyperspace.mixin.TextDisplayAccessor;
 import dev.hyperspacewormholes.wormholes.Wormholes;
@@ -153,14 +152,14 @@ public class Portals {
         if (portal.legendary == null && player.getRandom().nextFloat() < portal.legendaryChance) portal.legendary = DonutBoosts.RANDOM;
         portal.alphaChance = DonutBoosts.alphaChance(stack);
         portal.powers = DonutPowers.of(DonutBoosts.ids(stack));
-        portal.poolSeed = player.getRandom().nextLong();
+        portal.poolSeed = Distortions.poolSeed(level, base, player.getRandom());
         portal.legendaryShiny = DonutBoosts.legendaryShiny(stack);
         portal.legendaryAlpha = DonutBoosts.legendaryAlpha(stack);
         portal.types = new ArrayList<>(types);
         if (portal.types.isEmpty()) portal.types = List.of(DonutBoosts.TYPES.get(player.getRandom().nextInt(DonutBoosts.TYPES.size())));
         if (DonutBoosts.RANDOM.equals(portal.legendary)) {
-            Species legend = Spawns.pickLegendary(portal.types, player.getRandom());
-            if (legend != null) portal.legendary = legend.getResourceIdentifier().getPath();
+            Spawns.Listed legend = Spawns.pickLegendary(portal.types, player.getRandom());
+            if (legend != null) portal.legendary = legend.name();
         }
         Set<Integer> busy = new HashSet<>();
         for (WorldData.Trip trip : WorldData.get(player.server).trips.values()) busy.add(trip.island);

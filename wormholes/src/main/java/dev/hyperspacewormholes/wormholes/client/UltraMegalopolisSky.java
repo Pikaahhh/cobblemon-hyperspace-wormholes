@@ -11,6 +11,7 @@ import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -52,8 +53,14 @@ public final class UltraMegalopolisSky {
                 .scale(ShaderPacks.skyScale())));
     }
 
+    /** Draws the sky again after a shader pack's last pass (ShaderPacks.onFinishedSky), since many packs repaint every sky pixel. */
+    public static void renderFinished(RenderLevelStageEvent event) {
+        if (space == null) build();
+        draw(new Matrix4f(event.getModelViewMatrix()));
+    }
+
     private static void draw(Matrix4f view) {
-        RenderSystem.disableDepthTest();
+        ShaderPacks.skyDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
         space.bind();

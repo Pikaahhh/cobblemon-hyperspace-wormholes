@@ -1,0 +1,6 @@
+{
+  "species": "cobblemon:stakataka",
+  "white_wormhole_odds": [1, 4, 10, 8],
+  "home": "hyperspace_wormholes:ultra_wilds_crag",
+  "progression": "post_game"
+}

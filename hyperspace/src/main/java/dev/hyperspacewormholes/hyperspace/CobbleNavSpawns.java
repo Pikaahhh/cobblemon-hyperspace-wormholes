@@ -6,7 +6,6 @@ import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail;
 import com.cobblemon.mod.common.api.spawning.detail.SpawnDetail;
 import com.cobblemon.mod.common.api.spawning.position.SpawnablePosition;
 import com.cobblemon.mod.common.api.spawning.position.SpawnablePositionType;
-import com.cobblemon.mod.common.pokemon.Species;
 import com.metacontent.cobblenav.spawndata.BlockConditions;
 import com.metacontent.cobblenav.spawndata.CheckedSpawnData;
 import com.metacontent.cobblenav.spawndata.SpawnData;
@@ -21,7 +20,7 @@ import java.util.HashSet;
 import java.util.List;
 
 /**
- * Builds CobbleNav's spawn list from your trip's pool while you're in Hyperspace: each rarity's species and chance,
+ * Builds CobbleNav's spawn list from your trip's pool while you're in Hyperspace: each rarity's Pokemon and chance,
  * plus everything in the boss bucket at the alpha chance. A boss that can bring a herd shows up as a herd row with its
  * followers either side, like Cobblemon's own herds do.
  */
@@ -37,29 +36,29 @@ public class CobbleNavSpawns {
 
         WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
         int stars = Spawns.stars(trip);
-        List<List<Species>> buckets = Spawns.pool(trip);
+        List<List<Spawns.Listed>> buckets = Spawns.pool(trip);
         IntRange levels = new IntRange(DonutBoosts.minLevel(stars), DonutBoosts.maxLevel(stars));
         SpawnablePositionType<?> grounded = SpawnablePosition.Companion.getByName("grounded");
-        List<Species> pool = alpha ? buckets.stream().flatMap(List::stream).distinct().toList() : buckets.get(index);
+        List<Spawns.Listed> pool = alpha ? buckets.stream().flatMap(List::stream).distinct().toList() : buckets.get(index);
         List<CheckedSpawnData> list = new ArrayList<>();
-        for (Species species : pool) {
+        for (Spawns.Listed entry : pool) {
             SpawnDetail detail;
-            if (alpha && (buckets.get(2).contains(species) || buckets.get(3).contains(species))) {
+            if (alpha && (buckets.get(2).contains(entry) || buckets.get(3).contains(entry))) {
                 PokemonHerdSpawnDetail herd = new PokemonHerdSpawnDetail();
                 List<PokemonHerdSpawnDetail.Herdable> members = new ArrayList<>();
-                members.add(member(species, true));
-                List<Species> kinds = Spawns.herdKinds(species);
+                members.add(member(entry, true));
+                List<Spawns.Listed> kinds = Spawns.herdKinds(entry);
                 for (int i = 0; i < Math.max(2, kinds.size()); i++) members.add(member(kinds.get(i % kinds.size()), false));
                 herd.setHerdablePokemon(members);
                 herd.setLevelRange(levels);
                 detail = herd;
             } else {
                 PokemonSpawnDetail single = new PokemonSpawnDetail();
-                single.setPokemon(PokemonProperties.Companion.parse("species=" + species.getResourceIdentifier()));
+                single.setPokemon(PokemonProperties.Companion.parse(entry.properties()));
                 single.setLevelRange(levels);
                 detail = single;
             }
-            detail.setId("hyperspace-" + species.getResourceIdentifier().getPath());
+            detail.setId("hyperspace-" + entry.name().replace(' ', '-'));
             detail.setBucket(bucketName);
             if (grounded != null) detail.setSpawnablePositionType(grounded);
 
@@ -73,9 +72,9 @@ public class CobbleNavSpawns {
         return new Pair<>(new WeightedBucket(bucketName, chance), list);
     }
 
-    private static PokemonHerdSpawnDetail.Herdable member(Species species, boolean leader) {
+    private static PokemonHerdSpawnDetail.Herdable member(Spawns.Listed entry, boolean leader) {
         PokemonHerdSpawnDetail.Herdable member = new PokemonHerdSpawnDetail.Herdable();
-        member.setPokemon(PokemonProperties.Companion.parse("species=" + species.getResourceIdentifier()));
+        member.setPokemon(PokemonProperties.Companion.parse(entry.properties()));
         member.setLeader(leader);
         member.setFollower(!leader);
         return member;

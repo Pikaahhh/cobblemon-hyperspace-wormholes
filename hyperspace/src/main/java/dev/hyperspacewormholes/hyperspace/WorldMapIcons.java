@@ -11,8 +11,8 @@ import java.util.function.Function;
 
 /**
  * Draws the map icons (MapIcons) on Xaero's World Map: in the Overworld each spatial distortion as its icon (its
- * outline is in the texture), at 1.125x an item's size, a little bigger under the mouse. Hovering one shows its stars
- * and types; a click is left to the map (mixin/XaeroWorldMapMixin passes the map's camera, zoom, screen scale and shown
+ * outline is in the texture), at 1.125x an item's size, a little bigger under the mouse. Hovering one shows its card
+ * (HyperspaceCard); a click is left to the map (mixin/XaeroWorldMapMixin passes the map's camera, zoom, screen scale and shown
  * dimension). The map's own point to screen maths is copied: a block x sits (x - camera x) x scale framebuffer pixels
  * from the middle of the window, divided by the map's screen scale (the GUI scale) for screen coordinates.
  */
@@ -31,7 +31,7 @@ public final class WorldMapIcons {
         for (MapDistortions.Mark mark : MapIcons.marks(shown)) {
             draw(graphics, screen.apply(mark.pos()), mark == hovered);
         }
-        if (hovered != null) graphics.renderComponentTooltip(Minecraft.getInstance().font, MapIcons.tooltip(hovered), mouseX, mouseY);
+        if (hovered != null) HyperspaceCard.show(graphics, hovered, mouseX, mouseY);
     }
 
     private static void draw(GuiGraphics graphics, double[] at, boolean hovered) {
