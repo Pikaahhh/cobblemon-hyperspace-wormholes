@@ -1,0 +1,7 @@
+{
+  "_comment": "Example only: an Ultra Beast added by a datapack. Beheeyem stands in for a fakemon; put your own species here.",
+  "species": "cobblemon:beheeyem",
+  "white_wormhole_odds": [5, 5, 5, 5],
+  "home": "hyperspace_wormholes:ultra_wilds_cave",
+  "progression": "required"
+}

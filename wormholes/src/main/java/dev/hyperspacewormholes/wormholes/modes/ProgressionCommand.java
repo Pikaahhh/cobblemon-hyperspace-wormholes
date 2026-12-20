@@ -14,6 +14,7 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -33,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
  * /progression mode &lt;targets&gt; &lt;standard|progression&gt;  sets it
  * /progression mode &lt;targets&gt; reset                    asks them to pick again on the mode screen
  * </pre>
+ * While the forceProgressionMode gamerule is on, everyone plays Progression and mode only sets their pick for later.
  */
 final class ProgressionCommand {
     private static final String ALL = "all";
@@ -76,13 +78,20 @@ final class ProgressionCommand {
         return mode == HwMode.STANDARD ? "Standard" : "Progression";
     }
 
+    private static String modeText(ServerPlayer player, @Nullable HwMode picked) {
+        if (HwModes.progressionForced(player.server)) {
+            return " plays Progression, forced by the forceProgressionMode gamerule ("
+                    + (picked == null ? "they haven't picked a mode" : "their own pick is " + modeName(picked)) + ").";
+        }
+        if (picked == null) return " hasn't picked an H&W mode yet, so they play Standard.";
+        return " plays " + modeName(picked) + (picked == HwMode.PROGRESSION && !HwModes.PROGRESSION_BUILT
+                ? " (it plays as Standard until Progression is out)." : ".");
+    }
+
     private static int showMode(CommandSourceStack source, Collection<ServerPlayer> targets) throws CommandSyntaxException {
         if (targets == null) targets = List.of(source.getPlayerOrException());
         for (ServerPlayer player : targets) {
-            HwMode mode = HwModes.chosen(player);
-            String text = mode == null ? player.getGameProfile().getName() + " hasn't picked an H&W mode yet, so they play Standard."
-                    : player.getGameProfile().getName() + " plays " + modeName(mode) + (mode == HwMode.PROGRESSION && !HwModes.PROGRESSION_BUILT
-                    ? " (it plays as Standard until Progression is out)." : ".");
+            String text = player.getGameProfile().getName() + modeText(player, HwModes.chosen(player));
             source.sendSuccess(() -> Component.literal(text), false);
         }
         return targets.size();
@@ -91,18 +100,28 @@ final class ProgressionCommand {
     private static int setMode(CommandSourceStack source, Collection<ServerPlayer> targets, HwMode mode) {
         for (ServerPlayer player : targets) {
             HwModes.set(player, mode);
-            player.sendSystemMessage(HwModes.chosenMessage(mode).withStyle(ChatFormatting.GRAY));
+            player.sendSystemMessage(HwModes.withForcedNote(player, HwModes.chosenMessage(mode)).withStyle(ChatFormatting.GRAY));
         }
         String who = targets.size() == 1 ? targets.iterator().next().getGameProfile().getName() : targets.size() + " players";
-        source.sendSuccess(() -> Component.literal(who + " now " + (targets.size() == 1 ? "plays " : "play ") + modeName(mode) + "."), true);
+        String note = HwModes.progressionForced(source.getServer())
+                ? " forceProgressionMode is on, so everyone plays Progression until it's turned off. This pick comes back then." : "";
+        source.sendSuccess(() -> Component.literal(who + " now " + (targets.size() == 1 ? "plays " : "play ") + modeName(mode) + "." + note), true);
         return targets.size();
     }
 
     private static int resetMode(CommandSourceStack source, Collection<ServerPlayer> targets) {
         for (ServerPlayer player : targets) HwModes.reset(player);
         String who = targets.size() == 1 ? targets.iterator().next().getGameProfile().getName() : targets.size() + " players";
-        String text = HwModes.modeScreenShown() ? who + (targets.size() == 1 ? " is" : " are") + " asked to pick an H&W mode again."
-                : who + (targets.size() == 1 ? " has" : " have") + " no H&W mode now. The mode screen is off, so they play Standard.";
+        String cleared = who + (targets.size() == 1 ? " has" : " have") + " no H&W mode now.";
+        String text;
+        if (HwModes.progressionForced(source.getServer())) {
+            text = cleared + " forceProgressionMode is on, so they play Progression"
+                    + (HwModes.modeScreenShown() ? " and are asked to pick once it's off." : ", and Standard once it's off (the mode screen is off).");
+        } else if (HwModes.modeScreenShown()) {
+            text = who + (targets.size() == 1 ? " is" : " are") + " asked to pick an H&W mode again.";
+        } else {
+            text = cleared + " The mode screen is off, so they play Standard.";
+        }
         source.sendSuccess(() -> Component.literal(text), true);
         return targets.size();
     }
@@ -119,8 +138,14 @@ final class ProgressionCommand {
             List<String> required = Progression.required();
             List<String> beaten = required.stream().filter(progress::beat).toList();
             List<String> left = required.stream().filter(beast -> !progress.beat(beast)).toList();
-            String mode = HwModes.playsProgression(player) ? "plays Progression"
-                    : "doesn't play Progression (" + (HwModes.chosen(player) == null ? "hasn't picked" : HwModes.of(player).id()) + "), so none of this applies yet";
+            String mode;
+            if (HwModes.progressionForced(player.server)) {
+                mode = "plays Progression (forced by the forceProgressionMode gamerule)";
+            } else if (HwModes.playsProgression(player)) {
+                mode = "plays Progression";
+            } else {
+                mode = "doesn't play Progression (" + (HwModes.chosen(player) == null ? "hasn't picked" : HwModes.of(player).id()) + "), so none of this applies yet";
+            }
             String white = progress.necrozma() ? "the game's odds, no pity"
                     : left.isEmpty() ? "always the Ultra Megalopolis" : "Ultra Beast worlds only, beaten ones less often";
             String text = player.getGameProfile().getName() + " " + mode + ".\n"

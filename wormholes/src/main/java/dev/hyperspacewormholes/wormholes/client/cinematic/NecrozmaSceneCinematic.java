@@ -5,9 +5,11 @@ import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animatio
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.client.NecrozmaWeakened;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.DeltaTracker;
@@ -63,10 +65,15 @@ public final class NecrozmaSceneCinematic {
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
         WorldRenderEvents.LAST.register(context -> {
-            if (scene == null || kind != NecrozmaScenePayload.POWER_UP) return;
-            PowerUpEffects.collect(context, frame(context.tickCounter().getGameTimeDeltaPartialTick(false)));
+            if (!ShaderPacks.inUse()) effects(context);
         });
+        ShaderPacks.onFinished(NecrozmaSceneCinematic::effects);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> stop());
+    }
+
+    private static void effects(WorldRenderContext context) {
+        if (scene == null || kind != NecrozmaScenePayload.POWER_UP) return;
+        PowerUpEffects.collect(context, frame(context.tickCounter().getGameTimeDeltaPartialTick(false)));
     }
 
     public static boolean play(NecrozmaScenePayload payload) {

@@ -191,11 +191,7 @@ public final class BurnsSkyClient {
         ClientPlayNetworking.registerGlobalReceiver(BurnsSkyPayload.TYPE, (payload, context) -> start(payload));
         ClientPlayNetworking.registerGlobalReceiver(BurnsSkyStopPayload.TYPE, (payload, context) -> RUNS.remove(payload.userId()));
         ClientTickEvents.END_CLIENT_TICK.register(BurnsSkyClient::tick);
-        // With a shader pack on, what's drawn at LAST is lost under the pack's own passes (under BSL none of the move
-        // showed but Necrozma's glow), so it's drawn after water instead, like the wormholes (WormholeEntityRenderer).
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
-            if (ShaderPacks.inUse()) renderWorld(context);
-        });
+        ShaderPacks.onFinished(BurnsSkyClient::renderWorld);
         WorldRenderEvents.LAST.register(context -> {
             if (!ShaderPacks.inUse()) renderWorld(context);
         });

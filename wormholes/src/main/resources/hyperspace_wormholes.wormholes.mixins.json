@@ -15,6 +15,7 @@
     "DeepSeaSwimMixin",
     "DeepSeaWalkMixin",
     "EntityStopRidingMixin",
+    "RideFloatingMixin",
     "EntityTurnMixin",
     "PlayerDismountMixin",
     "PokemonEntityMoveMixin",
@@ -60,6 +61,8 @@
     "LodestoneBlockMixin"
   ],
   "client": [
+    "WarpRideLightMixin",
+    "PackAmbientMixin",
     "CameraZoomMixin",
     "CraterGiantReachMixin",
     "ZonePlayerVisibleMixin",

@@ -37,7 +37,8 @@ import java.util.Map;
  * Hyperspace's legendary bosses; 0, the default, is Cobblemon's own shiny rate (specialShinyRate).
  * distortionStarWeights are relative weights for 1 to 5 stars in Progression, standardDistortionStarWeights in Standard.
  * The wormhole rarity settings (wormholeColourWeights, wormholeLegendaryChanceMultiplier, ultraBeastWorldWeights)
- * multiply the game's odds: 1 is normal and 0 is never. progressionBeatenUltraBeastWeight makes the worlds of Ultra
+ * multiply the game's odds: 1 is normal and 0 is never. ultraBeastWorldWeights can also have the species names of Ultra
+ * Beasts added by a datapack (ride.UltraBeasts). progressionBeatenUltraBeastWeight makes the worlds of Ultra
  * Beasts a Progression player has already beaten rarer until they beat Necrozma. showModeScreen asks players who
  * haven't picked a mode which one they want. A power multiplier of 1 is normal and 0 turns that power off. bossCatches
  * and cosmogSummon turn off catching a beaten boss and the Item Analyser's Cosmog. legendaryMonuments is MONUMENTS
@@ -271,9 +272,9 @@ public final class GameplayConfig {
         for (int i = 0; i < RING_TIERS; i++) wormholeShinyOneIn.set(i, oneIn(wormholeShinyOneIn.get(i), fresh.wormholeShinyOneIn.get(i)));
         wormholeRingWeights = list(wormholeRingWeights, fresh.wormholeRingWeights);
         if (Arrays.stream(wormholeRingWeights).sum() <= 0) wormholeRingWeights = fresh.wormholeRingWeights;
-        wormholeColourWeights = weights(wormholeColourWeights, COLOURS);
+        wormholeColourWeights = weights(wormholeColourWeights, COLOURS, false);
         wormholeLegendaryChanceMultiplier = number(wormholeLegendaryChanceMultiplier);
-        ultraBeastWorldWeights = weights(ultraBeastWorldWeights, ULTRA_BEASTS);
+        ultraBeastWorldWeights = weights(ultraBeastWorldWeights, ULTRA_BEASTS, true);
         progressionBeatenUltraBeastWeight = number(progressionBeatenUltraBeastWeight);
         wormholeLegendaryShinyOneIn = specialOneIn(wormholeLegendaryShinyOneIn);
         wormholeUltraBeastShinyOneIn = specialOneIn(wormholeUltraBeastShinyOneIn);
@@ -337,11 +338,18 @@ public final class GameplayConfig {
         return map;
     }
 
-    private static Map<String, Double> weights(Map<String, Double> read, List<String> keys) {
+    /** The weight of each key, 1 when it's missing. With others, any other keys in read are kept too, as species names. */
+    private static Map<String, Double> weights(Map<String, Double> read, List<String> keys, boolean others) {
         Map<String, Double> map = new LinkedHashMap<>();
         for (String key : keys) {
             Double value = read == null ? null : read.get(key);
             map.put(key, value == null ? 1 : number(value));
+        }
+        if (others && read != null) {
+            read.forEach((key, value) -> {
+                String name = key.substring(key.indexOf(':') + 1).toLowerCase(Locale.ROOT);
+                if (value != null && !map.containsKey(name)) map.put(name, number(value));
+            });
         }
         return map;
     }

@@ -11,8 +11,6 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import org.joml.Matrix4fStack;
-import org.lwjgl.opengl.GL11;
 import dev.hyperspacewormholes.wormholes.client.RideCamera;
 import dev.hyperspacewormholes.wormholes.client.RideClient;
 import dev.hyperspacewormholes.wormholes.client.RideOpening;
@@ -57,6 +55,8 @@ public final class TunnelRenderer {
             {{1f, 1f, 0.85f}, {1f, 0.8f, 0.3f}, {0.5f, 0.7f, 1f}},
     };
 
+    /** Half the width of the backdrop's box, in blocks. */
+    private static final float BACKDROP = 16;
     private static final Vector3f SCRATCH_A = new Vector3f(), SCRATCH_B = new Vector3f();
 
     private static float length() {
@@ -136,30 +136,49 @@ public final class TunnelRenderer {
     /**
      * With a shader pack on, the sky is drawn here, after the pack's deferred pass, instead of as the sky: a pack like BSL
      * adds its own sky colour to every pixel nothing solid covers in that pass, which turned the ride's purple a pale teal
-     * by day. Drawn at the very back (depth range 1) so the ride and everything else stay in front, then the tunnel on
-     * top, as without a pack (renderWorld skips itself then).
+     * by day. Drawn at the very back so the ride and everything else stay in front. The pack only takes its light and glow
+     * from this one; renderFinished draws the one you see over it.
      */
     public static void renderAfterWater(WorldRenderContext context) {
         Minecraft mc = Minecraft.getInstance();
         if (!ShaderPacks.inUse() || mc.player == null || mc.player.level().dimension() != Wormholes.ULTRA_WARP) return;
-        Matrix4fStack modelView = RenderSystem.getModelViewStack();
-        modelView.pushMatrix();
-        modelView.identity();
-        RenderSystem.applyModelViewMatrix();
-        GL11.glDepthRange(1, 1);
-        try {
+        ShaderPacks.behindWorld(() -> drawSky(context));
+    }
+
+    /** The ride after a shader pack's last pass: the backdrop and the sky at the very back, then the tunnel. */
+    public static void renderFinished(WorldRenderContext context) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.level().dimension() != Wormholes.ULTRA_WARP) return;
+        ShaderPacks.behindWorld(() -> {
+            backdrop(context);
             drawSky(context);
-        } finally {
-            GL11.glDepthRange(0, 1);
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
-            modelView.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-        }
+        });
         drawWorld(context);
     }
 
+    /** Fills the view with the fog colour, which is what the sky is drawn over without a pack. */
+    private static void backdrop(WorldRenderContext context) {
+        float[] fog = RenderSystem.getShaderFogColor();
+        Matrix4f pose = context.positionMatrix();
+        ShaderPacks.skyDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
+        RenderSystem.disableBlend();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder box = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        float s = BACKDROP;
+        float[][] corners = {{-s, -s}, {s, -s}, {s, s}, {-s, s}};
+        for (float side : new float[]{-s, s}) {
+            for (float[] c : corners) box.addVertex(pose, side, c[0], c[1]).setColor(fog[0], fog[1], fog[2], 1f);
+            for (float[] c : corners) box.addVertex(pose, c[0], side, c[1]).setColor(fog[0], fog[1], fog[2], 1f);
+            for (float[] c : corners) box.addVertex(pose, c[0], c[1], side).setColor(fog[0], fog[1], fog[2], 1f);
+        }
+        draw(box);
+        RenderSystem.enableCull();
+        RenderSystem.depthMask(true);
+    }
+
     private static void drawSky(WorldRenderContext context) {
-        boolean late = ShaderPacks.inUse();
         WarpTextures.ensureReady();
         UltraTunnelTextures.ensureReady();
 
@@ -167,12 +186,7 @@ public final class TunnelRenderer {
         heldBack = WarpEntryCamera.heldBack(pt);
         float time = RideClient.time(pt);
         RenderSystem.disableCull();
-        if (late) {
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
-        } else {
-            RenderSystem.disableDepthTest();
-        }
+        ShaderPacks.skyDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.enableBlend();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
@@ -225,7 +239,7 @@ public final class TunnelRenderer {
         poseStack.translate(center.x - cam.x, center.y - cam.y, center.z - cam.z);
         Vector3f toCamera = new Vector3f((float) (cam.x - center.x), (float) (cam.y - center.y), (float) (cam.z - center.z));
 
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
         float arrival = RideClient.arrival(pt);
         if (arrival <= 0f) return;
         renderWormholes(buffers, poseStack, cameraRotation, time, progress, offX, offY, length, pt, arrival,

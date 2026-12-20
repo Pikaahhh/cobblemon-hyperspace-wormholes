@@ -8,6 +8,7 @@ import com.cobblemon.mod.common.client.render.models.blockbench.pose.Bone;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.client.UltraWorldMusic;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -76,7 +77,10 @@ public final class UltraBurstCinematic {
         if (registered) return;
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
-        WorldRenderEvents.LAST.register(UltraBurstEffects::collect);
+        WorldRenderEvents.LAST.register(context -> {
+            if (!ShaderPacks.inUse()) UltraBurstEffects.collect(context);
+        });
+        ShaderPacks.onFinished(UltraBurstEffects::collect);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> stop());
     }
 

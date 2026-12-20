@@ -21,6 +21,16 @@ public final class UltraWarpRules {
     private static volatile boolean anyHeld;
     private UltraWarpRules() {}
 
+    /** The server's floating check on a player's connection (RideFloatingMixin). */
+    public interface FloatingCheck {
+        void hyperspace_wormholes$notFloating();
+    }
+
+    /** Restarts the server's floating check on this player, for when the mod moves them through the air. */
+    public static void notFloating(ServerPlayer player) {
+        if (player.connection instanceof FloatingCheck check) check.hyperspace_wormholes$notFloating();
+    }
+
     public static boolean inWarp(Entity entity) {
         return entity.level().dimension() == Wormholes.ULTRA_WARP;
     }

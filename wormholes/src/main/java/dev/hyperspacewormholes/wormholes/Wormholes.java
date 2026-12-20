@@ -42,6 +42,7 @@ import dev.hyperspacewormholes.wormholes.ride.CraterGiants;
 import dev.hyperspacewormholes.wormholes.ride.RuinGuzzlord;
 import dev.hyperspacewormholes.wormholes.ride.ZoneLeaps;
 import dev.hyperspacewormholes.wormholes.ride.UltraBeastWorlds;
+import dev.hyperspacewormholes.wormholes.ride.UltraBeasts;
 import dev.hyperspacewormholes.wormholes.ride.UltraPlantLightning;
 import dev.hyperspacewormholes.wormholes.ride.UltraWarpRide;
 import dev.hyperspacewormholes.wormholes.ride.UltraZones;
@@ -182,9 +183,19 @@ public class Wormholes implements ModInitializer {
     /** Legendaries can wait past wormholes, gold ones included; riders get it in RideStartPayload. */
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_WORMHOLE = GameRuleRegistry.register(
             "enableLegendaryWormhole", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
+    /** Legendaries and mythicals from Hyperspace or a wormhole can be alphas; off, they never are. Ultra Beasts aren't affected. */
+    public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_ALPHA = GameRuleRegistry.register(
+            "enableLegendaryAlpha", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
     /** Pokemon's moves can break Data Monitors; off, none does. */
     public static final GameRules.Key<GameRules.BooleanValue> MOVE_BREAKS_MONITOR = GameRuleRegistry.register(
             "moveBreaksMonitor", GameRules.Category.MOBS, GameRuleFactory.createBooleanRule(true));
+    /** Everyone plays Progression and the mode screen isn't shown; off, players' own picks come back (HwModes). */
+    public static final GameRules.Key<GameRules.BooleanValue> FORCE_PROGRESSION_MODE = GameRuleRegistry.register(
+            "forceProgressionMode", GameRules.Category.PLAYER, GameRuleFactory.createBooleanRule(false,
+                    (server, rule) -> HwModes.forceChanged(server, rule.get())));
+    /** Wild legendaries and mythicals from other mods' spawn files don't spawn; off, they can (NaturalLegendaries). */
+    public static final GameRules.Key<GameRules.BooleanValue> DISABLE_NATURAL_LEGENDARIES = GameRuleRegistry.register(
+            "disableNaturalLegendaries", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
     public static final AttachmentType<Integer> WHITE_WITHOUT_NECROZMA = attachment("white_without_necrozma", Codec.INT);
     /** Whether this player has beaten the bosses: they fight in hard mode from then on and pity is off. */
     public static final AttachmentType<Boolean> NECROZMA_BEATEN = attachment("necrozma_beaten", Codec.BOOL);
@@ -235,6 +246,7 @@ public class Wormholes implements ModInitializer {
         HwModes.register();
         PokemonTags.register();
         WormholePools.register();
+        UltraBeasts.register();
         FabricLoader.getInstance().getModContainer(MOD_ID).ifPresent(mod -> {
             ResourceManagerHelper.registerBuiltinResourcePack(id("full_mipmaps"), mod, Component.literal("Full Mipmaps"),
                     ResourcePackActivationType.ALWAYS_ENABLED);
@@ -271,6 +283,7 @@ public class Wormholes implements ModInitializer {
                 (payload, context) -> RiderArrival.onDone(context.player()));
 
         UltraBeastSpawns.register();
+        NaturalLegendaries.register();
         LuminescentIce.register();
         MegaloLights.register();
         NaturalShapes.register();

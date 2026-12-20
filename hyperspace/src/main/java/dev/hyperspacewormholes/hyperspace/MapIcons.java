@@ -1,6 +1,5 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
@@ -32,7 +31,7 @@ public final class MapIcons {
     public static void register() {
         ClientPlayNetworking.registerGlobalReceiver(MapDistortions.Marks.TYPE, (payload, context) -> marks = List.copyOf(payload.marks()));
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> marks = List.of());
-        if (FabricLoader.getInstance().isModLoaded("journeymap")) ClientTickEvents.END_CLIENT_TICK.register(JourneyMapIcons::tick);
+        if (FabricLoader.getInstance().isModLoaded("journeymap")) JourneyMapIcons.register();
     }
 
     public static void hooked(String hook) {
@@ -43,6 +42,7 @@ public final class MapIcons {
         return Level.OVERWORLD.equals(shown) ? marks : List.of();
     }
 
+    /** The stars and types as text, for a map that can't show the card. */
     public static List<Component> tooltip(MapDistortions.Mark mark) {
         return List.of(Component.translatable("distortion.hyperspace_wormholes.label", Distortions.stars(mark.stars()))
                 .withStyle(ChatFormatting.LIGHT_PURPLE), Distortions.typeList(mark.types()));

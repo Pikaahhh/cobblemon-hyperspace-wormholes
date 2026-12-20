@@ -321,8 +321,8 @@ public class HyperspaceCommand {
             int comma = Math.max(last.lastIndexOf(','), last.indexOf('='));
             offer(here, last.substring(0, comma + 1), last.substring(comma + 1).toLowerCase(Locale.ROOT), DonutBoosts.TYPES);
         } else if (last.startsWith("legendary=")) {
-            List<String> names = new ArrayList<>(List.of(DonutBoosts.RANDOM));
-            for (Species species : Spawns.legendPool()) names.add(species.getResourceIdentifier().getPath());
+            Set<String> names = new LinkedHashSet<>(List.of(DonutBoosts.RANDOM));
+            names.addAll(legendaryNames());
             offer(here, "legendary=", last.substring(10).toLowerCase(Locale.ROOT), names);
         } else if (last.startsWith("megaPokemon=")) {
             Set<String> names = new LinkedHashSet<>(List.of(DonutBoosts.RANDOM));
@@ -446,8 +446,8 @@ public class HyperspaceCommand {
         if (last.startsWith("type=")) {
             offer(here, "type=", last.substring(5), DonutBoosts.TYPES);
         } else if (last.startsWith("legendary=")) {
-            List<String> names = new ArrayList<>(List.of(DonutBoosts.RANDOM, "no"));
-            for (Species species : Spawns.legendPool()) names.add(species.getResourceIdentifier().getPath());
+            Set<String> names = new LinkedHashSet<>(List.of(DonutBoosts.RANDOM, "no"));
+            names.addAll(legendaryNames());
             offer(here, "legendary=", last.substring(10).toLowerCase(Locale.ROOT), names);
         } else if (last.startsWith("mega=")) {
             Set<String> names = new LinkedHashSet<>(List.of(DonutBoosts.RANDOM, "no"));
@@ -459,6 +459,12 @@ public class HyperspaceCommand {
             for (String option : OPTIONS) if (option.startsWith(last) && !input.contains(option)) here.suggest(option);
         }
         return here.buildFuture();
+    }
+
+    private static Set<String> legendaryNames() {
+        Set<String> names = new LinkedHashSet<>();
+        for (Spawns.Listed legend : Spawns.legendPool()) names.add(legend.species().getResourceIdentifier().getPath());
+        return names;
     }
 
     private static Set<String> megaNames() {

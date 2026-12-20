@@ -53,8 +53,14 @@ public final class UltraMegalopolisSky {
                 .scale(ShaderPacks.skyScale())));
     }
 
+    /** Draws the sky again after a shader pack's last pass (ShaderPacks.onFinishedSky), since many packs repaint every sky pixel. */
+    public static void renderFinished(WorldRenderContext context) {
+        if (space == null) build();
+        draw(new Matrix4f(context.positionMatrix()));
+    }
+
     private static void draw(Matrix4f view) {
-        RenderSystem.disableDepthTest();
+        ShaderPacks.skyDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
         space.bind();

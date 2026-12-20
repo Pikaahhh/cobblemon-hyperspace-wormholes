@@ -242,10 +242,10 @@ public class WormholeEntity extends Entity {
         for (ServerPlayer player : level().getEntitiesOfClass(ServerPlayer.class, box.inflate(6))) {
             Entity vehicle = player.getVehicle();
             if (returnTo != null) {
-                if (tickCount >= 60 && UltraWarpRide.canUseWayHome(player)
+                if (tickCount >= 60 && UltraWarpRide.canUseWayHome(player, this)
                         && inMouth(vehicle != null ? vehicle : player)) {
                     WaysHome.send(player, returns.getOrDefault(player.getUUID(), returnTo));
-                    if (closesOnUse()) {
+                    if (closesOnUse() && !WaysHome.othersStay(this, player)) {
                         enteredOn(vehicle);
                         close();
                         return;

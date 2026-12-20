@@ -85,7 +85,7 @@ public final class WormholeDestinations {
     public record Arrival(ServerLevel level, Vec3 pos, float yaw, Plan plan) {}
 
     public static List<String> names() {
-        List<String> names = new ArrayList<>(UltraBeastWorlds.HOMES.values().stream().map(w -> w.location().getPath()).sorted().toList());
+        List<String> names = new ArrayList<>(UltraBeastWorlds.WORLDS.stream().map(w -> w.location().getPath()).sorted().toList());
         names.addAll(wildsNames());
         return names;
     }
@@ -100,7 +100,7 @@ public final class WormholeDestinations {
 
     public static @Nullable ResourceKey<Level> named(@Nullable String name) {
         if (name == null) return null;
-        for (ResourceKey<Level> world : UltraBeastWorlds.HOMES.values()) {
+        for (ResourceKey<Level> world : UltraBeastWorlds.WORLDS) {
             if (world.location().getPath().equals(name)) return world;
         }
         for (ResourceKey<Level> world : UltraZones.WILDS) {
@@ -420,7 +420,7 @@ public final class WormholeDestinations {
         WormholePokemon.atLeastAverageSize(entity.getPokemon());
         boolean atSpot = zone != null && zone.spot() != null;
         boolean giant = atSpot && CraterGiants.fillsCrater(level, entity);
-        if (alpha && !giant) entity.getPokemon().setAlpha(true);
+        if (alpha && !giant && WormholePokemon.mayBeAlpha(level.getServer(), entity.getPokemon().getSpecies())) entity.getPokemon().setAlpha(true);
         if (giant) CraterGiants.fitCrater(entity);
         entity.refreshDimensions();
         entity.addTag(STAYS_PUT);
@@ -531,10 +531,12 @@ public final class WormholeDestinations {
         boolean ultraHome = UltraBeastWorlds.isHome(arrival.level());
         WormholeEntity wormhole = openBehind(arrival, type, ultraHome ? 0 : lifetimeTicks, false);
         wormhole.addReturn(owner.getUUID(), home);
+        List<ServerPlayer> passengers = UltraWarpRide.passengersOf(owner);
+        for (ServerPlayer p : passengers) wormhole.addReturn(p.getUUID(), home);
         if (ultraHome) {
-            WaysHome.trackUntilEmpty(wormhole, owner.getUUID());
+            WaysHome.trackUntilEmpty(wormhole, owner, passengers);
         } else {
-            WaysHome.track(wormhole, lifetimeTicks, owner.getUUID());
+            WaysHome.track(wormhole, lifetimeTicks, owner, passengers);
         }
         return wormhole;
     }

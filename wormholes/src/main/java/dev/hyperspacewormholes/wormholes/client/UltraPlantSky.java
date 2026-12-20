@@ -30,7 +30,7 @@ public final class UltraPlantSky {
         float[] fog = RenderSystem.getShaderFogColor();
         float flash = context.world().getSkyFlashTime() > 0 ? FLASH_MIX : 0;
         Matrix4f pose = context.positionMatrix();
-        RenderSystem.disableDepthTest();
+        ShaderPacks.skyDepthTest();
         RenderSystem.depthMask(false);
         RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);

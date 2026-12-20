@@ -1,0 +1,6 @@
+{
+  "species": "cobblemon:kartana",
+  "white_wormhole_odds": [1, 10, 25, 15],
+  "home": "hyperspace_wormholes:ultra_forest",
+  "progression": "required"
+}

@@ -1,6 +1,7 @@
 package dev.hyperspacewormholes.wormholes.client;
 
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
+import dev.hyperspacewormholes.wormholes.ride.UltraBeasts;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -100,8 +101,8 @@ public final class GameplayConfigScreen extends Screen {
             decimal("rings" + rings, c.wormholeRingWeights[rings], value -> shown.wormholeRingWeights[rings] = value);
         }
         heading("ultraBeasts", tip("ultraBeasts"));
-        for (String beast : GameplayConfig.ULTRA_BEASTS) {
-            Component name = Component.translatable("cobblemon.species." + beast + ".name");
+        for (String beast : ultraBeasts(c)) {
+            Component name = Component.translatableWithFallback("cobblemon.species." + beast + ".name", beast);
             decimal(name, Component.translatable(KEY + "ultraBeast.tip", name), c.ultraBeastWeight(beast),
                     value -> shown.ultraBeastWorldWeights.put(beast, value));
         }
@@ -149,6 +150,18 @@ public final class GameplayConfigScreen extends Screen {
 
     private static Component tip(String name) {
         return Component.translatable(KEY + name + ".tip");
+    }
+
+    /** The game's Ultra Beasts, then any others from the settings or, in singleplayer, from datapacks (UltraBeasts). */
+    private static List<String> ultraBeasts(GameplayConfig c) {
+        List<String> names = new ArrayList<>(GameplayConfig.ULTRA_BEASTS);
+        for (String name : c.ultraBeastWorldWeights.keySet()) {
+            if (!names.contains(name)) names.add(name);
+        }
+        for (UltraBeasts.Beast beast : UltraBeasts.table()) {
+            if (beast.fromWormholes() && !names.contains(beast.name())) names.add(beast.name());
+        }
+        return names;
     }
 
     private void heading(String name, @Nullable Component tip) {

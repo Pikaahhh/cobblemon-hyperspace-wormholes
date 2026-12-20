@@ -87,16 +87,23 @@ public class WormholesClient implements ClientModInitializer {
         DimensionRenderingRegistry.registerWeatherRenderer(Wormholes.ULTRA_WARP, context -> {});
         WorldRenderEvents.AFTER_ENTITIES.register(TunnelRenderer::renderWorld);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(TunnelRenderer::renderAfterWater);
-        WorldRenderEvents.AFTER_ENTITIES.register(SkyClouds::render);
+        WorldRenderEvents.AFTER_ENTITIES.register(SkyClouds::renderInWorld);
         WorldRenderEvents.START.register(context -> WormholeEntityRenderer.clearQueued());
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(WormholeEntityRenderer::saveSolidDepth);
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(WormholeEntityRenderer::drawAfterWater);
         WorldRenderEvents.LAST.register(WormholeEntityRenderer::drawLast);
         WorldRenderEvents.START.register(ShadowThroughWater::keepDrawn);
         WorldRenderEvents.BEFORE_ENTITIES.register(ShadowThroughWater::saveTerrainDepth);
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(ShadowThroughWater::drawAfterWater);
         WorldRenderEvents.LAST.register(ShadowThroughWater::drawLast);
-        WorldRenderEvents.AFTER_ENTITIES.register(LandingShadow::render);
+        WorldRenderEvents.AFTER_ENTITIES.register(LandingShadow::renderInWorld);
+        // for shader packs, back to front; the light shafts and battle effects add theirs after these
+        ShaderPacks.onFinishedSky(Wormholes.ULTRA_PLANT, UltraPlantSky::render);
+        ShaderPacks.onFinishedSky(Wormholes.ULTRA_FOREST, UltraForestSky::render);
+        ShaderPacks.onFinishedSky(Wormholes.ULTRA_MEGALOPOLIS, UltraMegalopolisSky::renderFinished);
+        ShaderPacks.onFinished(SkyClouds::render);
+        ShaderPacks.onFinished(LandingShadow::render);
+        ShaderPacks.onFinished(TunnelRenderer::renderFinished);
+        ShaderPacks.onFinished(ShadowThroughWater::drawFinished);
+        ShaderPacks.onFinished(WormholeEntityRenderer::drawFinished);
         HudRenderCallback.EVENT.register(RideHud::render);
 
         ClientPlayNetworking.registerGlobalReceiver(RideStartPayload.TYPE, (p, c) -> RideClient.start(p));

@@ -1,0 +1,6 @@
+{
+  "species": "cobblemon:guzzlord",
+  "white_wormhole_odds": [1, 1, 15, 50],
+  "home": "hyperspace_wormholes:ultra_ruin",
+  "progression": "required"
+}

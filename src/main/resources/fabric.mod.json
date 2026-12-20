@@ -9,6 +9,7 @@
   "icon": "assets/hyperspace_wormholes/icon.png",
   "environment": "*",
   "entrypoints": {
+    "preLaunch": ["dev.hyperspacewormholes.wormholes.UltraBeastProviders"],
     "main": ["dev.hyperspacewormholes.hyperspace.Hyperspace", "dev.hyperspacewormholes.wormholes.Wormholes",
       "dev.hyperspacewormholes.usum.MoveFx", "dev.hyperspacewormholes.usum.battle.BattleSpacing"],
     "client": ["dev.hyperspacewormholes.hyperspace.HyperspaceClient", "dev.hyperspacewormholes.wormholes.client.WormholesClient",
@@ -27,7 +28,6 @@
     "minecraft": "1.21.1",
     "java": ">=21",
     "cobblemon": ">=1.8.4 <1.8.5",
-    "z_atm_x_msd": "*",
     "mega_showdown": "*"
   },
   "recommends": {
@@ -35,7 +35,8 @@
     "cobbledollars": "*",
     "legendarymonuments": "*",
     "reactivemusic": "*",
-    "mr_complete_cobblemoncollectionmythsandlegendscompat": "*"
+    "z_atm_x_msd": "*",
+    "modccc": "*"
   },
   "suggests": {
     "modmenu": "*",

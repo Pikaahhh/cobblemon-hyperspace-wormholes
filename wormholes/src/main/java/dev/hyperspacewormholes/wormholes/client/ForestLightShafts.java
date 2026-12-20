@@ -61,7 +61,10 @@ public final class ForestLightShafts {
     public static void register() {
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
                 Wormholes.id("forest_light"), DefaultVertexFormat.POSITION_COLOR, instance -> shader = instance));
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(ForestLightShafts::render);
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
+            if (!ShaderPacks.inUse()) render(context);
+        });
+        ShaderPacks.onFinished(ForestLightShafts::render);
     }
 
     private static void render(WorldRenderContext context) {
@@ -82,7 +85,7 @@ public final class ForestLightShafts {
         }
         float dx = (float) (copyX - cam.x), dy = (float) -cam.y, dz = (float) (copyZ - cam.z);
         ShaderPacks.inCameraView(context, () -> {
-            MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+            MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
             VertexConsumer buffer = buffers.getBuffer(BEAMS);
             for (int i = 0; i < mesh.length; i += STRIDE) {
                 buffer.addVertex(mesh[i] + dx, mesh[i + 1] + dy, mesh[i + 2] + dz)

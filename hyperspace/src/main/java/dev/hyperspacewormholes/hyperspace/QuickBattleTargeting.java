@@ -54,8 +54,9 @@ import java.util.UUID;
 /**
  * Client side of quick battles: aiming at a target with your crosshair, the four move tiles in the bottom right, the
  * move keys that fire them (their own controls, 1 to 4 by default), and the marker over whatever you're aiming at.
- * A move key is read off the keyboard as well as by its clicks, because on 1.21.1 a key shared with another control only
- * clicks that one (KeyMappingMixin). While aiming, a hotbar key on the same key as a move key doesn't change the slot.
+ * The target key and the move keys are read off the keyboard and mouse as well as by their clicks, because on 1.21.1 a key
+ * shared with another control only clicks one of them (KeyMappingMixin). While aiming, a hotbar key on the same key as a
+ * move key doesn't change the slot.
  */
 public class QuickBattleTargeting {
     public static final KeyMapping TARGET = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.hyperspace_wormholes.target",
@@ -91,7 +92,7 @@ public class QuickBattleTargeting {
     public static int target = -1;
     public static BlockPos monitor;
     private static Optional<UUID> lastSelected = Optional.empty();
-    private static boolean aiming, holding, busy;
+    private static boolean aiming, holding, busy, targetDown;
     private static Method moneyPosition;
     private static Object moneyConfig;
     private static int aimTicks;
@@ -122,13 +123,16 @@ public class QuickBattleTargeting {
         while (TARGET.consumeClick()) presses++;
         if (shared) while (mc.options.keyPickItem.consumeClick()) presses++;
         boolean held = held(mc);
+        boolean clicked = presses > 0;
+        if (held && !targetDown && mc.screen == null) presses++;
+        targetDown = held;
         // Only worked out when the key is in use, since finding your sent-out Pokemon searches 48 blocks around you.
         boolean ready = (presses > 0 || held && holding) && mc.player != null && mc.level != null && mc.screen == null
                 && CobblemonClient.INSTANCE.getBattle() == null && commander(mc) != null;
         if (presses > 0) {
             boolean onBlock = mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK;
             holding = ready && (!onBlock || pick(mc) >= 0 || aimedMonitor(mc) != null);
-            if (shared && !holding) ((MinecraftAccessor) mc).hyperspace_wormholes$pickBlock();
+            if (shared && clicked && !holding) ((MinecraftAccessor) mc).hyperspace_wormholes$pickBlock();
         }
         if (!held) holding = false;
         aiming = ready && held && holding;

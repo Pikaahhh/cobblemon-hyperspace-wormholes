@@ -42,6 +42,7 @@ public class HyperspaceClient implements ClientModInitializer {
         EntityRendererRegistry.register(FloatingBalls.TYPE, FloatingBallRenderer::new);
         EntityRendererRegistry.register(FloatingBalls.GOLDEN, FloatingBallRenderer::new);
         EntityRendererRegistry.register(Rift.TYPE, RiftRenderer::new);
+        RiftRenderer.register();
         FloatingBall.clientDelegate = BallPose::new;
         FloatingBall.seen = ball -> ball.belongsTo(Minecraft.getInstance().player);
         ClientPlayNetworking.registerGlobalReceiver(OtherPlayersLegendaries.Payload.TYPE, (payload, context) -> {

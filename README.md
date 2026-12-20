@@ -34,7 +34,9 @@ This mod introduces its own method of getting Hoopa and Cosmog.
 - [Kotlin for Forge](https://modrinth.com/mod/kotlin-for-forge) (NeoForge)
 - [Cobblemon](https://modrinth.com/mod/cobblemon) 1.8.4
 - [Cobblemon: Mega Showdown](https://modrinth.com/mod/cobblemon-mega-showdown)
-- [AllTheMons x Mega Showdown](https://modrinth.com/mod/allthemons-x-mega-showdown-legacy)
+- One of these two, for the Ultra Beasts:
+  - [AllTheMons x Mega Showdown](https://modrinth.com/mod/allthemons-x-mega-showdown-legacy)
+  - [Complete Cobblemon Collection](https://modrinth.com/mod/complete-cobblemon-collection-myths-and-legends-compat) (the mod version: the datapack version doesn't count)
 
 This mod is for Fabric and NeoForge 1.21.1, and needs to be installed on both the client and the server.
 

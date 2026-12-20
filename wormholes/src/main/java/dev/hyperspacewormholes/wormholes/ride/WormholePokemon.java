@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -34,14 +35,15 @@ import java.util.function.ToDoubleFunction;
 
 /**
  * Picks the wild Pokemon waiting past each tunnel wormhole from its colour, plus its level and its shiny and alpha odds from its rings.
- * Normal wormholes use the level tags, legendaries and Ultra Beasts have their own pools, and the Ultra Space Wilds use each colour's pool file (WormholePools), some legendaries needing certain legendaries in the party as in the game.
+ * Normal wormholes use the level tags, legendaries and Ultra Beasts have their own pools (Ultra Beasts' from their files, UltraBeasts), and the Ultra Space Wilds use each colour's pool file (WormholePools), some legendaries needing certain legendaries in the party as in the game.
  * Odds follow the wormhole's rings and the light-years flown (WarpTunnel.band); legendaries and Ultra Beasts use the shiny odds from the settings. Necrozma is only ever had by beating it (NecrozmaFight), and species Cobblemon hasn't implemented are skipped.
  * wormholeLegendaryChanceMultiplier and ultraBeastWorldWeights from the settings scale the legendary chance and each
  * Ultra Beast world's share.
  */
 public final class WormholePokemon {
     public static final List<String> CATEGORIES = List.of("regular", "legendary", "mythical", "ultra_beast", "paradox");
-    private static final Set<String> SPECIAL = Set.of("legendary", "mythical", "ultra_beast", "paradox");
+    private static final String ULTRA_BEAST = "ultra_beast";
+    private static final Set<String> SPECIAL = Set.of("legendary", "mythical", ULTRA_BEAST, "paradox");
     private static final int SHINY_BOOST_PER_RING = 3;
     /** The game's shiny percent for each ring count at the top light-year band (b = 10). */
     private static final double[] GAME_TOP_PERCENT = {1, 10, 19, 36};
@@ -51,22 +53,12 @@ public final class WormholePokemon {
     private static final int LEGENDARY_LEVEL = 75;
     private static final int GAME_LEVEL = 60;
     private static final float ANALYSER_SHINY_RATE = 16f;
-    private static final Set<String> EVOLVED_ULTRA_BEASTS = Set.of("naganadel");
     private static final int WILDS_LEGEND_RINGS = 3;
     private static final double OWNED_LEGEND_WEIGHT = 0.25;
     private static final double VISIT_LIGHT_YEARS = 5_000;
     private static final Set<String> CLONED_LEGENDS = Set.of("cosmog", "cosmoem", "solgaleo", "lunala");
-    private static final List<WorldOdds> ULTRA_BEAST_WORLD_ODDS = List.of(
-            new WorldOdds("nihilego", 60, 2, 1, 1), new WorldOdds("buzzwole", 18, 3, 1, 1),
-            new WorldOdds("pheromosa", 17, 3, 1, 1), new WorldOdds("xurkitree", 2, 71, 20, 5),
-            new WorldOdds("kartana", 1, 10, 25, 15), new WorldOdds("celesteela", 1, 10, 25, 15),
-            new WorldOdds("guzzlord", 1, 1, 15, 50), new WorldOdds("necrozma", 1, 1, 1, 1),
-            new WorldOdds("stakataka", 1, 4, 10, 8), new WorldOdds("blacephalon", 1, 4, 10, 8),
-            new WorldOdds("poipole", 1, 3, 6, 4));
 
     private record Candidate(String properties, List<String> types) {}
-
-    private record WorldOdds(String species, int... byRings) {}
 
     private WormholePokemon() {}
 
@@ -106,15 +98,15 @@ public final class WormholePokemon {
     /** "1 in N" for this species past a wormhole: the settings' Ultra Beast odds for an Ultra Beast, their legendary odds for
      *  a legendary, mythical or paradox Pokemon (0 in either is Cobblemon's own rate), and Cobblemon's rate for the rest. */
     private static float shinyRate(@Nullable Species species) {
-        Set<String> labels = species == null ? Set.of() : species.getLabels();
+        Set<String> labels = labels(species);
         GameplayConfig config = GameplayConfig.get();
-        if (labels.contains("ultra_beast")) return GameplayConfig.specialShinyRate(config.wormholeUltraBeastShinyOneIn);
+        if (labels.contains(ULTRA_BEAST)) return GameplayConfig.specialShinyRate(config.wormholeUltraBeastShinyOneIn);
         if (labels.stream().anyMatch(SPECIAL::contains)) return GameplayConfig.specialShinyRate(config.wormholeLegendaryShinyOneIn);
         return GameplayConfig.specialShinyRate(0);
     }
 
     public static boolean analyserShiny(Pokemon pokemon, @Nullable ServerPlayer player, RandomSource random) {
-        if (pokemon.getSpecies().getLabels().stream().anyMatch(SPECIAL::contains)) return random.nextFloat() < 1 / shinyRate(pokemon.getSpecies());
+        if (labels(pokemon.getSpecies()).stream().anyMatch(SPECIAL::contains)) return random.nextFloat() < 1 / shinyRate(pokemon.getSpecies());
         return random.nextDouble() < shinyChance(0, 1);
     }
 
@@ -184,7 +176,7 @@ public final class WormholePokemon {
         for (String part : properties.trim().split("\\s+")) {
             if (!part.startsWith("species=")) continue;
             Species species = find(part.substring("species=".length()));
-            return species != null && species.getLabels().stream().anyMatch(SPECIAL::contains);
+            return species != null && labels(species).stream().anyMatch(SPECIAL::contains);
         }
         return false;
     }
@@ -194,7 +186,7 @@ public final class WormholePokemon {
         for (String part : properties.trim().split("\\s+")) {
             if (!part.startsWith("species=")) continue;
             Species species = find(part.substring("species=".length()));
-            return species != null && species.getLabels().contains("ultra_beast");
+            return species != null && isUltraBeast(species);
         }
         return false;
     }
@@ -203,7 +195,7 @@ public final class WormholePokemon {
         String species = speciesOf(c);
         if (CLONED_LEGENDS.contains(species) || species.equals("necrozma")) return true;
         Species s = find(species);
-        return s != null && s.getLabels().contains("ultra_beast");
+        return s != null && isUltraBeast(s);
     }
 
     /** By the entries' weights; with a player, a legendary they already own counts OWNED_LEGEND_WEIGHT as much (unless they own them all). */
@@ -249,9 +241,10 @@ public final class WormholePokemon {
                 for (Pooled p : pooled(pool.pokemon())) here.add(p.candidate());
                 for (Pooled p : pooled(pool.legendaries())) here.add(p.candidate());
             }
-            String beast = UltraBeastWorlds.beastOf(world);
-            Candidate own = beast == null ? null : candidate(beast);
-            if (own != null) here.add(own);
+            for (String beast : UltraBeastWorlds.beastsOf(world)) {
+                Candidate own = candidate(beast);
+                if (own != null) here.add(own);
+            }
             List<Candidate> fits = here.stream().filter(c -> is(c, category)).toList();
             if (fits.isEmpty()) {
                 fits = new ArrayList<>();
@@ -269,7 +262,7 @@ public final class WormholePokemon {
 
     private static boolean is(Candidate c, String category) {
         Species s = find(speciesOf(c));
-        Set<String> labels = s == null ? Set.of() : s.getLabels();
+        Set<String> labels = labels(s);
         return category.equals("regular") ? labels.stream().noneMatch(SPECIAL::contains) : labels.contains(category);
     }
 
@@ -277,19 +270,15 @@ public final class WormholePokemon {
         return ultraBeastWorld(rings, random, species -> 1);
     }
 
-    /** The Ultra Beasts (Necrozma left out) a white wormhole can lead to with the settings as they are: implemented, and
-     *  not weighted out by ultraBeastWorldWeights. Progression asks for every one of them (modes.Progression). */
+    /** The Ultra Beasts (Necrozma left out) a white wormhole can lead to: implemented, and not weighted out by their odds or
+     *  ultraBeastWorldWeights. */
     public static List<String> ultraBeastWorldSpecies() {
         List<String> out = new ArrayList<>();
         GameplayConfig config = GameplayConfig.get();
-        for (WorldOdds odds : ULTRA_BEAST_WORLD_ODDS) {
-            if (odds.species().equals("necrozma") || candidate(odds.species()) == null || config.ultraBeastWeight(odds.species()) <= 0) continue;
-            for (int weight : odds.byRings()) {
-                if (weight > 0) {
-                    out.add(odds.species());
-                    break;
-                }
-            }
+        for (UltraBeasts.Beast beast : UltraBeasts.table()) {
+            if (beast == UltraBeasts.NECROZMA || !beast.fromWormholes() || candidate(beast.species()) == null
+                    || config.ultraBeastWeight(beast.name()) <= 0) continue;
+            if (Arrays.stream(beast.odds()).anyMatch(weight -> weight > 0)) out.add(beast.name());
         }
         return out;
     }
@@ -301,9 +290,10 @@ public final class WormholePokemon {
         List<Double> weights = new ArrayList<>();
         double total = 0;
         GameplayConfig config = GameplayConfig.get();
-        for (WorldOdds odds : ULTRA_BEAST_WORLD_ODDS) {
-            Candidate c = candidate(odds.species());
-            double weight = odds.byRings()[tier] * config.ultraBeastWeight(odds.species()) * factor.applyAsDouble(odds.species());
+        for (UltraBeasts.Beast beast : UltraBeasts.table()) {
+            if (!beast.fromWormholes()) continue;
+            Candidate c = candidate(beast.species());
+            double weight = beast.odds()[tier] * config.ultraBeastWeight(beast.name()) * factor.applyAsDouble(beast.name());
             if (c == null || weight <= 0) continue;
             found.add(c);
             weights.add(weight);
@@ -383,6 +373,12 @@ public final class WormholePokemon {
         return party.containsAll(species);
     }
 
+    /** Whether this Pokemon may be an alpha: legendaries and mythicals can't be while enableLegendaryAlpha is off. */
+    public static boolean mayBeAlpha(@Nullable MinecraftServer server, Species species) {
+        if (server == null || server.getGameRules().getBoolean(Wormholes.ENABLE_LEGENDARY_ALPHA)) return true;
+        return species.getLabels().stream().noneMatch(label -> label.equals("legendary") || label.equals("mythical"));
+    }
+
     public static float alphaChance(int rings) {
         return ALPHA_BASE * (1 + ALPHA_BOOST_PER_RING * rings);
     }
@@ -412,14 +408,32 @@ public final class WormholePokemon {
         return c.properties().substring(c.properties().indexOf(':') + 1).split(" ")[0];
     }
 
+    /** A white wormhole's pool without the game's colours: every implemented Ultra Beast, unless its file disables it or
+     *  keeps it from wormholes. */
     private static List<Candidate> ultraBeasts() {
         List<Candidate> pool = new ArrayList<>();
         for (Species s : PokemonSpecies.getSpecies()) {
-            if (!s.getImplemented() || EVOLVED_ULTRA_BEASTS.contains(s.getResourceIdentifier().getPath())
-                    || !s.getLabels().contains("ultra_beast")) continue;
+            String name = s.getResourceIdentifier().getPath();
+            UltraBeasts.Beast beast = UltraBeasts.named(name);
+            if (!s.getImplemented() || !isUltraBeast(s) || UltraBeasts.disabled(name) || beast != null && !beast.fromWormholes()) continue;
             pool.add(new Candidate("species=" + s.getResourceIdentifier(), typeNames(s.getTypes())));
         }
         return pool;
+    }
+
+    /** Whether this species has Cobblemon's ultra_beast label or an Ultra Beast file (UltraBeasts). */
+    public static boolean isUltraBeast(Species species) {
+        return species.getLabels().contains(ULTRA_BEAST) || UltraBeasts.listed(species.getResourceIdentifier().getPath());
+    }
+
+    /** The species' labels, with ultra_beast added if it only has an Ultra Beast file. */
+    private static Set<String> labels(@Nullable Species species) {
+        if (species == null) return Set.of();
+        Set<String> labels = species.getLabels();
+        if (labels.contains(ULTRA_BEAST) || !isUltraBeast(species)) return labels;
+        Set<String> more = new HashSet<>(labels);
+        more.add(ULTRA_BEAST);
+        return more;
     }
 
     private static List<Candidate> legendaries() {

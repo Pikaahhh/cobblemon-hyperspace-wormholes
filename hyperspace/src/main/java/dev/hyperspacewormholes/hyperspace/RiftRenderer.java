@@ -1,12 +1,14 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.Util;
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.GameRenderer;
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -129,6 +132,25 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         }
     }
 
+    /** This frame's rifts while a shader pack is on, drawn after its last pass so it can't shade them or change their blending. */
+    private static final List<Consumer<MultiBufferSource>> QUEUED = new ArrayList<>();
+
+    public static void register() {
+        WorldRenderEvents.START.register(context -> QUEUED.clear());
+        ShaderPacks.onFinished(context -> {
+            if (QUEUED.isEmpty()) return;
+            MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
+            // packs jitter the depth by up to a pixel for anti-aliasing, which at an angle is more than the gap to the wall
+            RenderSystem.polygonOffset(-1, -4);
+            RenderSystem.enablePolygonOffset();
+            QUEUED.forEach(draw -> draw.accept(buffers));
+            buffers.endBatch();
+            RenderSystem.polygonOffset(0, 0);
+            RenderSystem.disablePolygonOffset();
+            QUEUED.clear();
+        });
+    }
+
     public RiftRenderer(EntityRendererProvider.Context context) {
         super(context);
         shadowRadius = 0;
@@ -174,6 +196,7 @@ public class RiftRenderer extends EntityRenderer<Rift> {
 
     @Override
     public void render(Rift rift, float entityYaw, float partialTicks, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (ShaderPacks.inShadowPass()) return;
         float tick = rift.level().getGameTime() + partialTicks;
         float time = rift.steady(tick - rift.since());
         float now = rift.level().getGameTime() % 24000 + partialTicks;
@@ -188,7 +211,14 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-rift.getYRot()));
         pose.translate(0, 0, -WALL);
-        drawLook(pose, buffers, rift.portal(), time, now, ended, stirred, unstable, seed, size);
+        if (ShaderPacks.inUse()) {
+            PoseStack later = new PoseStack();
+            later.last().pose().set(pose.last().pose());
+            boolean portal = rift.portal();
+            QUEUED.add(target -> drawLook(later, target, portal, time, now, ended, stirred, unstable, seed, size));
+        } else {
+            drawLook(pose, buffers, rift.portal(), time, now, ended, stirred, unstable, seed, size);
+        }
         pose.popPose();
 
         double exact = rift.level().getGameTime() + (double) partialTicks;

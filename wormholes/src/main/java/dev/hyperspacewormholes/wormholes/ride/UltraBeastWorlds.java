@@ -12,29 +12,17 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 
 /**
- * The Ultra Beast worlds that white wormholes go to, and the way home that stays open while anyone's in one; Necrozma's
- * is the Ultra Megalopolis, where it is fought (NecrozmaFight). Ultra Beasts without a world of their own live in the
- * Ultra Space Wilds (WILDS_HOMES), waiting as the world's shadow (WildsShadows). Trainers (anything of the rctmod
- * namespace) are removed as they load in any Ultra Space world.
+ * The Ultra Beast worlds (WORLDS) and the way home that stays open while anyone's in one; Necrozma's is the Ultra
+ * Megalopolis, where it is fought (NecrozmaFight). Which Ultra Beast lives where is in their files (UltraBeasts): the
+ * ones without a world of their own live in the Ultra Space Wilds, waiting as the world's shadow (WildsShadows).
+ * Trainers (anything of the rctmod namespace) are removed as they load in any Ultra Space world.
  */
 public final class UltraBeastWorlds {
-    public static final Map<String, ResourceKey<Level>> HOMES = Map.ofEntries(
-            Map.entry("nihilego", Wormholes.ULTRA_DEEP_SEA),
-            Map.entry("buzzwole", Wormholes.ULTRA_JUNGLE),
-            Map.entry("xurkitree", Wormholes.ULTRA_PLANT),
-            Map.entry("pheromosa", Wormholes.ULTRA_DESERT),
-            Map.entry("celesteela", Wormholes.ULTRA_CRATER),
-            Map.entry("necrozma", Wormholes.ULTRA_MEGALOPOLIS),
-            Map.entry("guzzlord", Wormholes.ULTRA_RUIN),
-            Map.entry("kartana", Wormholes.ULTRA_FOREST));
-    public static final Map<String, ResourceKey<Level>> WILDS_HOMES = Map.of(
-            "stakataka", Wormholes.WILDS_CRAG,
-            "blacephalon", Wormholes.WILDS_CAVE,
-            "poipole", Wormholes.WILDS_WATER,
-            "naganadel", Wormholes.WILDS_CLIFF);
+    public static final List<ResourceKey<Level>> WORLDS = List.of(Wormholes.ULTRA_DEEP_SEA, Wormholes.ULTRA_JUNGLE,
+            Wormholes.ULTRA_PLANT, Wormholes.ULTRA_DESERT, Wormholes.ULTRA_CRATER, Wormholes.ULTRA_MEGALOPOLIS,
+            Wormholes.ULTRA_RUIN, Wormholes.ULTRA_FOREST);
 
     private UltraBeastWorlds() {}
 
@@ -49,29 +37,25 @@ public final class UltraBeastWorlds {
     }
 
     public static boolean isHome(Level level) {
-        return HOMES.containsValue(level.dimension());
+        return WORLDS.contains(level.dimension());
     }
 
-    public static @Nullable String beastOf(ResourceKey<Level> home) {
-        for (Map.Entry<String, ResourceKey<Level>> entry : HOMES.entrySet()) {
-            if (entry.getValue() == home) return entry.getKey();
-        }
-        return null;
+    /** The species living in one of WORLDS, not the Wilds. */
+    public static List<String> beastsOf(ResourceKey<Level> home) {
+        if (!WORLDS.contains(home)) return List.of();
+        return UltraBeasts.livingIn(home).stream().map(UltraBeasts.Beast::name).filter(WormholePokemon::known).toList();
     }
 
+    /** The home of the Ultra Beast in these wormhole Pokemon properties, or null for none. */
     public static @Nullable ResourceKey<Level> homeOf(@Nullable String properties) {
-        if (properties == null) return null;
-        for (Map<String, ResourceKey<Level>> homes : List.of(HOMES, WILDS_HOMES)) {
-            for (Map.Entry<String, ResourceKey<Level>> home : homes.entrySet()) {
-                if (properties.startsWith("species=cobblemon:" + home.getKey() + " ")) return home.getValue();
-            }
-        }
-        return null;
+        if (properties == null || !properties.startsWith("species=")) return null;
+        String species = properties.substring("species=".length()).split(" ")[0];
+        return UltraBeasts.homeOf(species);
     }
 
     private static void tick(MinecraftServer server) {
         if (server.getTickCount() % 40 != 0) return;
-        for (ResourceKey<Level> key : HOMES.values()) {
+        for (ResourceKey<Level> key : WORLDS) {
             ServerLevel level = server.getLevel(key);
             if (level == null || level.players().isEmpty() || WaysHome.hasOpenUntilEmpty(level)) continue;
             ServerPlayer player = level.players().getFirst();

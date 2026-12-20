@@ -1,0 +1,6 @@
+{
+  "species": "cobblemon:nihilego",
+  "white_wormhole_odds": [60, 2, 1, 1],
+  "home": "hyperspace_wormholes:ultra_deep_sea",
+  "progression": "required"
+}

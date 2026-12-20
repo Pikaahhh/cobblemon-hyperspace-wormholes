@@ -1,10 +1,10 @@
 package dev.hyperspacewormholes.wormholes.client.cinematic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.client.render.WarpRenderTypes;
 import dev.hyperspacewormholes.wormholes.client.render.WarpTextures;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
@@ -112,7 +112,7 @@ final class GlowQuads {
         WarpTextures.ensureReady();
         float[] d = data;
         RenderType type = WarpRenderTypes.additive(WarpTextures.GLOW);
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
         VertexConsumer buffer = buffers.getBuffer(type);
         for (int o = 0; o < size; o += VERTEX) {
             buffer.addVertex(d[o], d[o + 1], d[o + 2]).setUv(d[o + 3], d[o + 4]).setColor(d[o + 5], d[o + 6], d[o + 7], d[o + 8]);

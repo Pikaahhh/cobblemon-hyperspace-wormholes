@@ -7,6 +7,7 @@ import com.cobblemon.mod.common.client.render.models.blockbench.pose.Bone;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -50,7 +51,10 @@ public final class UltraAura {
     public static void register() {
         if (registered) return;
         registered = true;
-        WorldRenderEvents.LAST.register(UltraAura::collect);
+        WorldRenderEvents.LAST.register(context -> {
+            if (!ShaderPacks.inUse()) collect(context);
+        });
+        ShaderPacks.onFinished(UltraAura::collect);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level == null) {
                 BODIES.clear();
@@ -143,7 +147,7 @@ public final class UltraAura {
         if (quads.isEmpty()) return;
         float rx = right.x, ry = right.y, rz = right.z, ux = up.x, uy = up.y, uz = up.z;
         RenderType type = RenderType.debugQuads();
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
         VertexConsumer buffer = buffers.getBuffer(type);
         for (float[] q : quads) {
             float h = q[3];
