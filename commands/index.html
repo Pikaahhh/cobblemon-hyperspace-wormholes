@@ -933,6 +933,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../datapacks/ultra-beasts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ultra Beasts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1639,6 +1667,8 @@
 </table>
 <p>Ultra Beasts are written in lowercase, like <code>nihilego</code>, and tab-complete shows the ones you can use. You can change
 anyone's progress, but it only does something while they play Progression. Switching mode keeps their progress.</p>
+<p>While the <code>forceProgressionMode</code> <a href="#gamerules">gamerule</a> is on, everyone plays Progression. <code>/progression mode</code> still
+saves their pick, and they go back to it when the gamerule is turned off.</p>
 <p><code>/hyperspace bossCleared</code> and <code>/wormhole bossCleared</code> don't change Progression. They're only for pity and hard mode.</p>
 <h3 id="boss"><code>/boss</code><a class="headerlink" href="#boss" title="Permanent link">&para;</a></h3>
 <table>
@@ -1716,9 +1746,24 @@ Rules screen when you make a new world.</p>
 <td>Whether a legendary can wait past a red, green, yellow or blue wormhole in the Ultra Space Wilds. Ultra Beasts aren't affected.</td>
 </tr>
 <tr>
+<td><code>enableLegendaryAlpha</code></td>
+<td>true</td>
+<td>Whether a legendary or mythical from Hyperspace or a wormhole can be an alpha. Ultra Beasts aren't affected.</td>
+</tr>
+<tr>
 <td><code>moveBreaksMonitor</code></td>
 <td>true</td>
 <td>Whether Pokémon moves can break Data Monitors. false keeps every Data Monitor safe, and Electric moves still charge it.</td>
+</tr>
+<tr>
+<td><code>forceProgressionMode</code></td>
+<td>false</td>
+<td>true: everyone plays <a href="../modes/#progression">Progression</a>, whatever they picked, and nobody gets the mode screen. false: each player plays the mode they picked.</td>
+</tr>
+<tr>
+<td><code>disableNaturalLegendaries</code></td>
+<td>true</td>
+<td>true: legendaries and mythicals from other mods' spawn files, like Cobblemon: AllTheMons x Mega Showdown, don't spawn in the wild or from fishing, so you get them through H&amp;W. false: they can. Hoopa, Cosmog and Necrozma never spawn in the wild either way.</td>
 </tr>
 </tbody>
 </table>

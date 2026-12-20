@@ -933,6 +933,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../datapacks/ultra-beasts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ultra Beasts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1569,7 +1597,8 @@
   to 50 on Shiny Odds: No Rings doubles the no-ring chance from 1% to 2%.</li>
 <li>Legendaries only from Legendary Monuments - set the <code>enableLegendaryHyperspace</code> and <code>enableLegendaryWormhole</code>
   gamerules to false, and keep the Legendary Monuments setting on <em>Monuments</em>.</li>
-<li>Distortions, hard mode, Data Monitors breaking and Hyperspace or wormhole legendaries - these are gamerules now, so
+<li>Distortions, hard mode, Data Monitors breaking, Hyperspace or wormhole legendaries and wild legendaries from other
+  mods - these are gamerules now, so
   you change them per world with <code>/gamerule</code>. You can learn more about them <a href="../commands/#gamerules">here</a>.</li>
 <li>Distortion Star Weight - raise a rank's weight to make it more common, for example 5 Star from 5 to 20. Standard
   players use <em>Standard Distortion Star Weight</em>, where 5 Star starts at 8.</li>
@@ -1577,7 +1606,8 @@
   Necrozma sooner, for example from 12 to 6.</li>
 <li>Wormhole Rarity - make a kind of wormhole more or less common, for example White Wormholes from 1 to 2 for twice as
   many white wormholes.</li>
-<li>Show Mode Screen - turn it off if you don't want players asked to pick a <a href="../modes/">mode</a>. They all play Standard.</li>
+<li>Show Mode Screen - turn it off if you don't want players asked to pick a <a href="../modes/">mode</a>. They all play Standard.
+  To put everyone in Progression, use <code>/gamerule forceProgressionMode true</code> instead.</li>
 </ul>
 <p>Which Pokémon come out of each wormhole colour isn't a setting, you change that with a datapack. You can learn more
 about that <a href="../datapacks/wormhole-pools/">here</a>.</p>
@@ -1602,7 +1632,7 @@ worlds.</p>
 <tr>
 <td>Show Mode Screen</td>
 <td>On</td>
-<td>Asks each player which <a href="../modes/">mode</a> they'd like to play the first time they join. Off: no screen, and players who haven't picked play Standard.</td>
+<td>Asks each player which <a href="../modes/">mode</a> they'd like to play the first time they join. Off: no screen, and players who haven't picked play Standard. It doesn't pick Progression for anyone, that's the <code>forceProgressionMode</code> <a href="../commands/#gamerules">gamerule</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -1785,6 +1815,9 @@ on the old defaults gets the new defaults (2 and 3 rings were 1 in 5.26 and 1 in
 <p>If you only want legendaries from Legendary Monuments, set both of those gamerules to false and keep Legendary
 Monuments on <em>Monuments</em>. Leave Catch Beaten Bosses on if you still want to catch Hoopa and Necrozma,
 and leave Cosmog Summon on, since that's how you get a mount for the Ultra Warp Ride.</p>
+<p>Legendaries and mythicals that other mods add to the wild, like Cobblemon: AllTheMons x Mega Showdown's, don't spawn
+while the <code>disableNaturalLegendaries</code> <a href="../commands/#gamerules">gamerule</a> is on, and it's on by default. Set it to false to
+let them spawn. Hoopa, Cosmog and Necrozma never spawn in the wild, whatever mod adds them.</p>
 <h3 id="hyperspace">Hyperspace<a class="headerlink" href="#hyperspace" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

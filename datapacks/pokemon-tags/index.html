@@ -1026,6 +1026,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ultra-beasts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ultra Beasts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1430,13 +1458,18 @@
 <p>Pokémon are written as Cobblemon's names for them, all lowercase with no spaces or dashes, like <code>tapukoko</code>, <code>mrmime</code> or
 <code>farfetchd</code>. You can also write the full id, like <code>cobblemon:snorlax</code>. Pokémon your Cobblemon doesn't have are just
 skipped.</p>
+<p>In <code>hyperspace.json</code> and <code>legendaries.json</code> you can also put a form after the name, the same way as <code>/pokespawn</code>, like
+<code>vulpix alolan</code> or <code>articuno galarian</code>. That Pokémon spawns in that form and uses the form's types, so Alolan Vulpix
+shows up on Ice trips instead of Fire ones. You can list a Pokémon with and without a form, like <code>vulpix</code> and
+<code>vulpix alolan</code>, and they count as two different Pokémon. If a name or form can't be found, the server log says which
+entry it was.</p>
 <p>If more than one datapack changes the same tag, they all add up. A pack with <code>"replace": true</code> throws away everything
 from the mod and the packs loaded before it.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>These aren't quite normal Minecraft tags. You can't put other tags (<code>#...</code>) in the list, and every entry has to be
-a plain name, not <code>{"id": ..., "required": false}</code>. Forms (like <code>vulpix alolan</code>) don't work
-here, so use just the species name.</p>
+a plain name, not <code>{"id": ..., "required": false}</code>. Forms (like <code>vulpix alolan</code>) only work in <code>hyperspace.json</code>
+and <code>legendaries.json</code>, so use just the species name in <code>can_feed_donut.json</code>.</p>
 </div>
 <h2 id="hyperspace-spawns">Hyperspace Spawns<a class="headerlink" href="#hyperspace-spawns" title="Permanent link">&para;</a></h2>
 <p><code>hyperspace.json</code> is every wild Pokémon that can spawn in Hyperspace (866 species by default). Each trip picks 8 of them
@@ -1454,18 +1487,40 @@ want them at every star.</p>
 <span class="w">  </span><span class="p">]</span>
 <span class="p">}</span>
 </code></pre></div>
+<p>This adds Alolan Vulpix and Alolan Ninetales, which show up on Ice and Fairy trips. An Alolan Ninetales herd brings
+Alolan Vulpix with it:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"replace"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"values"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="s2">"vulpix alolan"</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">"ninetales alolan"</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
 <h2 id="hyperspace-legendaries">Hyperspace Legendaries<a class="headerlink" href="#hyperspace-legendaries" title="Permanent link">&para;</a></h2>
 <p><code>legendaries.json</code> is the legendaries that can wait on a 5 star Hyperspace trip. If one of them has the distortion's
 type, it gets picked. You can learn more about them <a href="../../hyperspace/trips/#legendary-and-mega-bosses">here</a>.</p>
 <p>Only legendaries that can walk or fly are used. Cosmog, Cosmoem, Solgaleo and Lunala are never used. With Legendary
 Monuments installed and its setting on <em>Monuments</em>, the legendaries that have a shrine are left out too.</p>
-<p>Anything in this tag also counts as a legendary for <code>/hyperspace createDistortion legendary=...</code>.</p>
+<p>Anything in this tag also counts as a legendary for <code>/hyperspace createDistortion legendary=...</code> (use just the
+species name there).</p>
 <p>This adds Mewtwo and Rayquaza:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"replace"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"values"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">    </span><span class="s2">"mewtwo"</span><span class="p">,</span>
 <span class="w">    </span><span class="s2">"rayquaza"</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>This adds the Galarian birds. They wait on Psychic, Fighting, Dark and Flying trips, and a legendary with a form
+always comes in that form:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"replace"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"values"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="s2">"articuno galarian"</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">"zapdos galarian"</span><span class="p">,</span>
+<span class="w">    </span><span class="s2">"moltres galarian"</span>
 <span class="w">  </span><span class="p">]</span>
 <span class="p">}</span>
 </code></pre></div>
