@@ -17,12 +17,8 @@ import java.nio.ByteBuffer;
 import java.util.Map;
 
 /**
- * A looping music stream that plays its file from the start once and then repeats only the part between the track's
- * loop points, sample-exact, like Ultra Sun and Ultra Moon loop their battle music. BossMusicLoopMixin hands it to any
- * looping sound whose file is in LOOPS (the Necrozma themes and the Ultra Beast miniboss theme), since vanilla's
- * LoopingAudioStream would replay the whole file.
- * At the seam, pass one runs FADE frames on into a copy of the loop start while the next pass fades in, so the two
- * places' slightly different Vorbis coding never meets as a step.
+ * Plays a track once, then repeats the part between its loop points. Vanilla would start the whole file again.
+ * The seam is a short crossfade, as Vorbis codes the two ends slightly differently and a straight cut clicks.
  */
 public final class SeamlessLoopStream implements AudioStream {
     private static final Logger LOGGER = LoggerFactory.getLogger("hyperspace_wormholes");

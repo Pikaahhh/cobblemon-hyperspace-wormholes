@@ -46,12 +46,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Server side of Ultra Warp Rides: starts and ends rides, holds the rider and mount in the void dimension, checks what
- * the client says, works out which wormholes and rings you went through, and handles cooldowns and passengers. unstick
- * (/wormhole unstuck) ends a ride from anywhere and sends the rider back on foot with the mount in its ball. canEnter
- * refuses anyone riding, coming out of a wormhole (RiderArrival) or taken by one in the last ENTRY_GAP_TICKS. The
- * wormholeCooldown gamerule sets the wait between rides. A command wormhole's ride puts the rider on a random mount,
- * or a borrowed legend if they have none (Mounts).
+ * The server side of Ultra Warp Rides: starting and ending them, and checking what the client says about its
+ * wormholes and rings.
  */
 public final class UltraWarpRide {
     private static final double ANCHOR_SPACING = 2048;
@@ -69,7 +65,7 @@ public final class UltraWarpRide {
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static final Map<UUID, Integer> STRAY_TICKS = new HashMap<>();
-    /** Ride-only mounts that just loaded, checked next tick (a new ride's mount loads before its session exists). */
+    /** Checked next tick, as a new ride's mount loads before its session exists. */
     private static final List<PokemonEntity> LOADED_TEMPORARY = new ArrayList<>();
     private static final Map<UUID, Long> COOLDOWN_UNTIL = new HashMap<>();
     private static final Map<UUID, UUID> PASSENGER_OF = new HashMap<>();
@@ -122,7 +118,7 @@ public final class UltraWarpRide {
         return SESSIONS.containsKey(player.getUUID()) || PASSENGER_OF.containsKey(player.getUUID());
     }
 
-    /** Whether a ride is holding this player up: going in, in the tunnel (late or stray players too) or coming out. */
+    /** Going in, in the tunnel or coming out. */
     public static boolean holdsUp(ServerPlayer player) {
         return ENTRIES.containsKey(player.getUUID()) || UltraWarpRules.isPinned(player) || UltraWarpRules.isPinned(player.getRootVehicle())
                 || isRiding(player);
@@ -168,7 +164,7 @@ public final class UltraWarpRide {
         return left <= 0 ? 0 : Math.min(left, runCooldownTicks(player.server));
     }
 
-    /** The wormhole cooldown in ticks, from the wormholeCooldown gamerule (seconds) in the server's overworld rules. */
+    /** In ticks; the gamerule is in seconds. */
     public static long runCooldownTicks(MinecraftServer server) {
         return server.getGameRules().getInt(Wormholes.WORMHOLE_COOLDOWN) * 20L;
     }
@@ -201,8 +197,8 @@ public final class UltraWarpRide {
     }
 
     /**
-     * Takes a rider through a wormhole into a ride: their picture fades to white first, and the ride starts under it.
-     * The white is let go again if they can't start it any more.
+     * The screen fades to white first and the ride starts under it. If it can't start by then, the white clears
+     * again.
      */
     public static void enter(ServerPlayer player, Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order,
                              boolean commanded) {
@@ -652,7 +648,7 @@ public final class UltraWarpRide {
         return WormholeDestinations.resolve(player.server, plan);
     }
 
-    /** On load: a ride-only mount is checked next tick and dropped unless it is a live ride's mount. */
+    /** A lent mount with no ride left is removed. */
     public static void onEntityLoad(Entity entity) {
         if (entity instanceof PokemonEntity pokemon && pokemon.getTags().contains(Mounts.TEMPORARY)) LOADED_TEMPORARY.add(pokemon);
     }
@@ -781,7 +777,7 @@ public final class UltraWarpRide {
         s.passengers.forEach(PASSENGER_OF::remove);
     }
 
-    /** Takes a passenger off their driver's ride; true if they were one. */
+    /** True if they were a passenger. */
     private static boolean leaveDriver(ServerPlayer player) {
         UUID driver = PASSENGER_OF.remove(player.getUUID());
         Session driving = driver != null ? SESSIONS.get(driver) : null;

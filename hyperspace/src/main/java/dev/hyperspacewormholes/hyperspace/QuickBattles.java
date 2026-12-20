@@ -78,12 +78,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Server side of the quick battles in Hyperspace. Your sent-out Pokemon runs over to a floating ball or wild Pokemon
- * and uses the move you picked, then this handles reach, cooldowns, PP and the damage or pop. The packets for it live
- * here too. Big Pokemon only path where they actually fit (hyperspace_wormholes_fit_path tag) so they don't get stuck
- * in gaps.
- */
+/** The server side of quick battles: your sent-out Pokemon runs over and uses the move you picked. */
 public class QuickBattles {
     public static final String FIT_PATH = "hyperspace_wormholes_fit_path";
     private static final double RANGE = 48;

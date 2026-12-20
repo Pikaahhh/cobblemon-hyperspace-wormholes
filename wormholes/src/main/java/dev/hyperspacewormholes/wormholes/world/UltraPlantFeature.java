@@ -9,11 +9,8 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import java.util.stream.IntStream;
 
 /**
- * The Ultra Plant's towers round its zone, cut from the game's area 282 by the same builder as the zone: plant_282_towerN
- * are the game's three core towers alone and plant_282_outerN the plainer towers in a ring round the core, all in the zone's
- * deepslate. Two PieceLayers (core towers on a wide grid, outer ones on a finer one) keep clear of each other, and nothing
- * stands within ZONE_CLEAR of the Plant's zone; occupied counts that ground as taken so the Xurkitrees keep off it too. The
- * pieces are read on first use, after the mod's own slab and stair blocks exist.
+ * The Ultra Plant's towers outside its zone. The pieces are read on first use, as they need our slab and stair
+ * blocks registered.
  */
 public class UltraPlantFeature extends CellFeature {
     private static final String ZONE = "plant_282";

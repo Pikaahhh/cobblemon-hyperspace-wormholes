@@ -24,7 +24,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/** The Ultra Deep Sea: no drowning, walking on the sea floor with lighter gravity, nothing hostile, and dead coral. */
+/** The Ultra Deep Sea: no drowning, light gravity, and walking along the sea floor. */
 public final class UltraDeepSea {
     private static final double GRAVITY = 0.055;
     private static final ResourceLocation LIGHT_GRAVITY = Wormholes.id("deep_sea_gravity");

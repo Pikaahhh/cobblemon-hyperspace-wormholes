@@ -16,12 +16,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
-/**
- * Client side of the map icons: keeps the spatial distortions the server sends (MapDistortions) and works out which one
- * is under the mouse for the map hooks WorldMapIcons (Xaero's World Map), MinimapIcons (Xaero's Minimap) and
- * JourneyMapIcons (JourneyMap). Display only. None of the three map mods is needed: each hook is reached by reflection
- * or an optional @Pseudo mixin and does nothing without its mod.
- */
+/** The spatial distortions the server sent, for the map mods we support. None of them is needed. */
 public final class MapIcons {
     public static final ResourceLocation DISTORTION = Hyperspace.id("textures/map/distortion.png");
     private static volatile List<MapDistortions.Mark> marks = List.of();
@@ -43,7 +38,7 @@ public final class MapIcons {
         return Level.OVERWORLD.equals(shown) ? marks : List.of();
     }
 
-    /** The stars and types as text, for a map that can't show the card. */
+    /** For a map that can't show the card. */
     public static List<Component> tooltip(MapDistortions.Mark mark) {
         return List.of(Component.translatable("distortion.hyperspace_wormholes.label", Distortions.stars(mark.stars()))
                 .withStyle(ChatFormatting.LIGHT_PURPLE), Distortions.typeList(mark.types()));

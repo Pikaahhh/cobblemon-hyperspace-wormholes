@@ -8,7 +8,7 @@ import net.neoforged.neoforge.common.NeoForge;
 
 import java.lang.reflect.Method;
 
-/** Turns Iris shaders off while you're in Hyperspace (shaderpacks and the grey look don't mix). */
+/** Turns Iris shaders off while you're in Hyperspace, as shader packs don't work with the greyscale. */
 public class IrisOff {
     private static Object config;
     private static Method enabled;

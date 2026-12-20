@@ -19,8 +19,8 @@ import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
- * The Hyperspace advancements tab (data/hyperspace_wormholes/advancement/hyperspace/). One trigger, hyperspace_wormholes:hyperspace, whose conditions name an event (legendary, mega, shiny, hoopa, popped, golden, all_popped, tasks) that the rest of the mod fires through the static methods here.
- * It also decides what the tab shows: the root always, the rest only once the one before is done, hidden ones only once they're done themselves. Vanilla would show two steps ahead.
+ * The trigger for the Hyperspace advancements. It also decides what the tab shows, as vanilla would give away
+ * two steps ahead.
  */
 public class HyperspaceAdvancements extends SimpleCriterionTrigger<HyperspaceAdvancements.Event> {
     public static final ResourceLocation ROOT = Hyperspace.id("hyperspace/root");

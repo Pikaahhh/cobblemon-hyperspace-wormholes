@@ -10,10 +10,8 @@ import org.joml.Matrix4fStack;
 import java.util.function.Consumer;
 
 /**
- * The points of a frame the wormholes half draws at. start comes before the terrain, beforeEntities once the solid and
- * cutout terrain is down, afterEntities right after the entities, beforeDebug after the block entities and before water,
- * afterTranslucent after water and particles (into the main target, Fabulous too) and last once the whole world is
- * drawn, still in the camera's view and the terrain's fog.
+ * The points in a frame that the wormholes half draws at. afterTranslucent always draws into the main target,
+ * even on Fabulous graphics.
  */
 public final class RenderStages {
     private static float fogStart;
@@ -71,7 +69,10 @@ public final class RenderStages {
         });
     }
 
-    /** After everything, including a shader pack's own passes. The view and fog aren't set up (ShaderPacks.onFinished does that). */
+    /**
+     * After everything, including a shader pack's own passes. The view and fog aren't set up here;
+     * ShaderPacks.onFinished does that.
+     */
     public static void finished(Consumer<RenderLevelStageEvent> draw) {
         at(RenderLevelStageEvent.Stage.AFTER_LEVEL, draw);
     }

@@ -5,10 +5,7 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import net.minecraft.server.level.ServerPlayer;
 
-/**
- * Puts away your sent-out Pokemon (not the one you're riding) before Hyperspace teleports you to another dimension. If
- * Cobblemon removes them mid-teleport it can crash the server (seen with the Hoopa portal), so they are recalled first.
- */
+/** Recalls your Pokemon before a teleport. Cobblemon can crash the server if it removes them halfway through one. */
 final class Recall {
     static void sentOut(ServerPlayer player) {
         for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) {

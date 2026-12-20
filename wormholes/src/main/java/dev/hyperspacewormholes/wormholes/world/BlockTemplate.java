@@ -7,11 +7,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 
 /**
- * A block grid made from one of the game's Ultra Space models, kept as a vanilla structure template (TemplateTiles),
- * with size, origin and stand point in its &lt;name&gt;.dat, and held as one byte per cell, indexed (x * sy + y) * sz + z. A
- * cell's value is its template palette index plus 1, and what it means is up to the feature using it (the palette shows
- * the block that value mostly places); 0 is always air and left out of the template. The origin is the foot of the
- * model, which goes at the placement's base.
+ * A game model as a grid of blocks, one byte a cell, indexed (x * sy + y) * sz + z. 0 is air and the rest are a
+ * palette index plus 1. It's stored as a vanilla structure template, with the size and origin in
+ * &lt;name&gt;.dat.
  */
 record BlockTemplate(int sx, int sy, int sz, int ox, int oy, int oz, byte[] cells) {
     static final byte AIR = 0;
@@ -53,10 +51,7 @@ record BlockTemplate(int sx, int sy, int sz, int ox, int oy, int oz, byte[] cell
         return Math.max(Math.max(ox, sx - 1 - ox), Math.max(oz, sz - 1 - oz)) + 1;
     }
 
-    /**
-     * The column (x * sz + z) of this template that world column wx, wz falls in for a placement at x, z turned a
-     * quarter turn `turns` times and maybe mirrored, or -1 outside it.
-     */
+    /** The column (x * sz + z) that world column wx, wz falls in, or -1 outside it. turns is in quarter turns. */
     static int local(int wx, int wz, int x, int z, int turns, boolean mirror, int ox, int oz, int sx, int sz) {
         int dx = wx - x, dz = wz - z;
         for (int i = 0; i < turns; i++) {

@@ -21,10 +21,8 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * The look of a spatial distortion and of the portal Hoopa opens there, as one unsaved entity 1.5 blocks up in front of
- * the wall, drawn by RiftRenderer. It only carries timing in game ticks (formed or opened, fading or closing, last
- * stirred by Hoopa) so every player sees the same frame, plus the unstable and locked flags and a distortion's label.
- * The distortion's own record is what's saved, so rifts come back when its chunk loads again.
+ * A spatial distortion or portal on a wall. It isn't saved; the distortion is, and puts its rift back when the
+ * chunk loads.
  */
 public class Rift extends Entity {
     public static final int SPLICE_HEAD_START = 30;
@@ -74,7 +72,7 @@ public class Rift extends Entity {
         return spawn(level, base, normal, true, level.getGameTime() - (unstable ? SPLICE_HEAD_START : 0), unstable, Component.empty());
     }
 
-    /** A portal that's already fully open, for the one you've just stepped out of. */
+    /** Already fully open, for the one you've just stepped out of. */
     public static Rift opened(ServerLevel level, Vec3 base, Vec3 normal, boolean unstable) {
         return spawn(level, base, normal, true, level.getGameTime() - OPENING, unstable, Component.empty());
     }
@@ -103,7 +101,7 @@ public class Rift extends Entity {
         builder.define(LABEL, Component.empty());
     }
 
-    /** The time drawn never runs backwards: a server stall lets the client's clock run ahead, then it gets pulled back. */
+    /** Never goes backwards, as a server stall lets the client's clock run ahead and then pulls it back. */
     float steady(float time) {
         if (since() != shownSince) {
             shownSince = since();

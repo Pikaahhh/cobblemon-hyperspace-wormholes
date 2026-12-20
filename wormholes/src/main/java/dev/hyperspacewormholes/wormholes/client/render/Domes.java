@@ -4,9 +4,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Vector3f;
 
 /**
- * Draws plain coloured spheres, used round a battle to black out everything beyond them (Light That Burns the Sky's
- * darkness). The sines and cosines of its 25 latitudes and 49 longitudes are worked out once, since the darkness draws
- * six spheres a frame (27,648 vertices) and per-vertex trig was a noticeable share of the render thread.
+ * Spheres that black out everything beyond a battle. The sines are worked out once, as doing it per vertex takes
+ * a big share of the render thread.
  */
 public final class Domes {
     private static final int RINGS = 24, SEGMENTS = 48;

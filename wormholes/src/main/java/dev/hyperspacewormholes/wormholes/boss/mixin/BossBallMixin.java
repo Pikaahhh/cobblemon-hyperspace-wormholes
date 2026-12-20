@@ -8,11 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/**
- * A Poke Ball hitting a boss Pokemon belongs to the thrower's own battle against it, not to whichever battle the entity
- * last joined; none while the boss is already in a ball (Cobblemon then says it's busy) or when the thrower isn't
- * fighting it.
- */
+/** Cobblemon gives a ball that hits a boss to the last battle it joined. This uses the thrower's own battle. */
 @Mixin(EmptyPokeBallEntity.class)
 public abstract class BossBallMixin {
     @Redirect(method = "onHitEntity", at = @At(value = "INVOKE",

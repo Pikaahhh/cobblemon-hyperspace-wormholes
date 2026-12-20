@@ -8,9 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Where you come back out when you leave Ultra Space. Saved on the player.
- */
+/** Where you come back out when you leave Ultra Space. */
 public record HomePoint(ResourceKey<Level> dimension, Vec3 pos, float yRot) {
     public static final Codec<HomePoint> CODEC = RecordCodecBuilder.create(i -> i.group(
             Level.RESOURCE_KEY_CODEC.fieldOf("dimension").forGetter(HomePoint::dimension),

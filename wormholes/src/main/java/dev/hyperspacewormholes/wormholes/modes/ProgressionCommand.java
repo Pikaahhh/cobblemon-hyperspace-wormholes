@@ -22,19 +22,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * /progression, for ops: shows and changes players' Progression progress and their H&W mode.
- * <pre>
- * /progression [targets]
- * /progression &lt;targets&gt; beat &lt;ultra beast|all&gt;
- * /progression &lt;targets&gt; unbeat &lt;ultra beast|all&gt;
- * /progression &lt;targets&gt; necrozma &lt;true|false&gt;
- * /progression &lt;targets&gt; hoopa &lt;true|false&gt;
- * /progression &lt;targets&gt; reset
- * /progression mode [targets]                          shows the H&W mode they play
- * /progression mode &lt;targets&gt; &lt;standard|progression&gt;  sets it
- * /progression mode &lt;targets&gt; reset                    asks them to pick again on the mode screen
- * </pre>
- * While the forceProgressionMode gamerule is on, everyone plays Progression and mode only sets their pick for later.
+ * /progression, for operators: shows and changes players' progress and mode. While forceProgressionMode is on,
+ * changing a mode only sets their pick for later.
  */
 final class ProgressionCommand {
     private static final String ALL = "all";

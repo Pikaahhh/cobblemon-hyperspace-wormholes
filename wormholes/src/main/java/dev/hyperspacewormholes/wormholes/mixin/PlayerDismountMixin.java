@@ -7,9 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Stops sneaking from dropping you off your mount mid-ride or while coming out of a wormhole.
- */
+/** Sneaking doesn't drop you off your mount during a ride, or while you're coming out of a wormhole. */
 @Mixin(Player.class)
 public abstract class PlayerDismountMixin {
     @Inject(method = "wantsToStopRiding", at = @At("HEAD"), cancellable = true)

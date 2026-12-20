@@ -18,14 +18,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A lodestone's name, kept the way vanilla's banners and beacons keep theirs: taken from the placed item, saved as
- * CustomName, and given back to the item it drops or is picked as. Sent to clients, as they make the ctrl-picked item.
- * The index hears of every lodestone that loads, is placed or is renamed.
+ * A lodestone's name, which comes from the item and goes back to it, as with vanilla's banners. Clients need it
+ * too, as they make the item for ctrl + pick block.
  */
 public class LodestoneBlockEntity extends BlockEntity implements Nameable {
     private @Nullable Component name;
 
-    /** The client's own, for LodestoneLabelRenderer. */
+    /** For LodestoneLabelRenderer on the client. */
     public float labelFade;
     public double labelAt;
 

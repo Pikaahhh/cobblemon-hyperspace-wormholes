@@ -9,11 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Hands each posed Pokemon model to Necrozma's cutscenes and aura every frame it is drawn (Cinematics.trackModel), so the
- * Ultra Burst's light ball stays centred on the fused Necrozma, the defeat's golden ball on the lying Ultra Necrozma,
- * and the aura on Ultra Necrozma's outline.
- */
+/** Gives each posed model to the cutscenes, so their light follows it. */
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class PosableModelCinematicMixin {
     @Inject(method = "applyAnimations", at = @At("TAIL"))

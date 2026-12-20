@@ -6,9 +6,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Gives Cobblemon's Erratic EXP group sensible numbers past level 100, since the cap goes up to 200.
- */
+/** Gives Cobblemon's Erratic EXP group sensible numbers past level 100. */
 @Mixin(value = Erratic.class, remap = false)
 public class ErraticMixin {
     @Inject(method = "getExperience", at = @At("HEAD"), cancellable = true)

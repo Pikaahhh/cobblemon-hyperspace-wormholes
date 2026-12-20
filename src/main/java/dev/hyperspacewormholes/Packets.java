@@ -14,9 +14,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 /**
- * Every payload the mod sends. The halves declare theirs while the mod is constructed and NeoForge collects them in
- * {@link RegisterPayloadHandlersEvent}. Client handlers are added separately by the client classes, so the dedicated
- * server never loads them.
+ * Collects the mod's payloads and registers them with NeoForge. Client handlers are added by the client classes,
+ * so a dedicated server never loads them.
  */
 public final class Packets {
     private static final List<Channel<?>> CHANNELS = new ArrayList<>();
@@ -25,19 +24,18 @@ public final class Packets {
     private Packets() {
     }
 
-    /** A payload the server sends to players. */
     public static <T extends CustomPacketPayload> void toClient(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
         CHANNELS.add(new Channel<>(type, codec, true, null));
     }
 
-    /** A payload players send to the server, handled on the server thread. */
+    /** Handled on the server thread. */
     public static <T extends CustomPacketPayload> void toServer(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec, BiConsumer<T, ServerPlayer> handler) {
         CHANNELS.add(new Channel<>(type, codec, false, handler));
     }
 
-    /** What the client does with a payload declared by {@link #toClient}; runs on the client thread. */
+    /** Runs on the client thread. */
     public static <T extends CustomPacketPayload> void onClient(CustomPacketPayload.Type<T> type, Consumer<T> handler) {
         CLIENT_HANDLERS.put(type, handler);
     }

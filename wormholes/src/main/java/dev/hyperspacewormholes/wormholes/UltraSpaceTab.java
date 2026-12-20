@@ -11,7 +11,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import java.util.List;
 import java.util.function.Supplier;
 
-/** The Ultra Space creative tab with every wormholes item; it also registers the Cosmic Jar. */
+/** The Ultra Space creative tab. */
 public final class UltraSpaceTab {
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Wormholes.MOD_ID);
 

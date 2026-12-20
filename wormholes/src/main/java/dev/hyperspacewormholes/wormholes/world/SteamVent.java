@@ -21,7 +21,6 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jetbrains.annotations.Nullable;
 
-/** The Ultra Crater's steam vent block. Looks like coarse dirt and puffs out a tall column of smoke. */
 public class SteamVent extends BaseEntityBlock {
     private static final MapCodec<SteamVent> CODEC = simpleCodec(SteamVent::new);
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Wormholes.MOD_ID);

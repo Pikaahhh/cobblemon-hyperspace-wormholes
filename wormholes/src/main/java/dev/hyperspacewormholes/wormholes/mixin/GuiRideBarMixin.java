@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Hides the hotbar, hearts, food, XP and crosshair during the ride, and slides them back in after it. */
+/** Hides the HUD during a ride and slides it back in after. */
 @Mixin(Gui.class)
 public abstract class GuiRideBarMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)

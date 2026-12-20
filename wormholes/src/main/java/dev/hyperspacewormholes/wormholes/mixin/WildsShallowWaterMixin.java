@@ -16,9 +16,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * In the Ultra Space Wilds' Water World, water shallower than half a block (the path's waterlogged slabs, ankle deep as
- * in the game) doesn't count as water for players, so they walk and sprint through it at land speed without swimming.
- * The water is dropped from the entity's fluid heights too, since movement and jumping go by those.
+ * The path through Water World is ankle deep, so players walk it at land speed. The fluid heights have to go
+ * too, as movement and jumping use those.
  */
 @Mixin(Entity.class)
 public abstract class WildsShallowWaterMixin {

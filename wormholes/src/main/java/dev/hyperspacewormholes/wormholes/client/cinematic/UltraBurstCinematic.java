@@ -37,11 +37,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Plays the Ultra Burst cutscene from Ultra Sun and Ultra Moon in the world: the game's camera path frame by frame
- * (CinematicScene ultra_burst_dusk or _dawn, 30 frames a second, so 1.5 a tick) with Necrozma held at the arena centre,
- * animated with the game's motions retargeted onto Mega Showdown's models. Shots are pulled in or lifted when blocks
- * are in the way, the HUD and other Pokemon are hidden, and the core leaves the head through a cutscene-only aspect
- * (CORE_ASPECT).
+ * The Ultra Burst cutscene, with the game's camera path and motions. Shots are pulled in or lifted when blocks
+ * are in the way.
  */
 public final class UltraBurstCinematic {
     private static final float FRAMES_PER_TICK = 1.5f;

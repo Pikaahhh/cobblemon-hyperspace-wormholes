@@ -16,9 +16,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * One data/NAMESPACE/zone_trainers/NAME.json: the people standing in one Ultra world zone, with their positions and
- * facing in game units, NPC class, lines and, for trainers, sight, reward and RCT team. "transform" turns game units
- * into blocks (world = game / scale + offset, repeated every "repeat" blocks like the zones).
+ * The people in one zone, from data/NAMESPACE/zone_trainers/NAME.json. Positions are in game units, and
+ * "transform" turns them into blocks: world = game / scale + offset, repeated every "repeat" blocks like the
+ * zones.
  */
 public record ZoneTrainerFile(ResourceLocation file, ResourceKey<Level> dimension, double scale, Vec3 offset, int repeat,
                               List<Person> people) {
@@ -62,12 +62,11 @@ public record ZoneTrainerFile(ResourceLocation file, ResourceKey<Level> dimensio
         return lines.has(key) ? GsonHelper.getAsString(lines, key) : null;
     }
 
-    /** Where a person stands in the zone's first copy, in blocks. */
+    /** In the zone's first copy, in blocks. */
     public Vec3 world(Person person) {
         return person.game().scale(1 / scale).add(offset);
     }
 
-    /** The person's facing as a Minecraft yaw. */
     public static float yaw(Person person) {
         return -person.facing();
     }
@@ -76,7 +75,7 @@ public record ZoneTrainerFile(ResourceLocation file, ResourceKey<Level> dimensio
         return gameUnits / scale;
     }
 
-    /** How far the copy of the zone nearest x, z is from its first copy (a multiple of repeat on each axis). */
+    /** The offset from the zone's first copy to the one nearest x, z. */
     public Vec3 copyNear(Vec3 home, double x, double z) {
         if (repeat <= 0) return Vec3.ZERO;
         return new Vec3(Math.round((x - home.x) / repeat) * (double) repeat, 0, Math.round((z - home.z) / repeat) * (double) repeat);

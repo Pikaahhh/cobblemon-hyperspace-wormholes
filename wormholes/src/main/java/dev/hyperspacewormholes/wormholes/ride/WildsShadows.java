@@ -32,13 +32,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The Ultra Space Wilds' shadow encounters, as in the game: the Pokemon past the wormhole waits out of reach at its world's
- * hiding place, drawn as a black shape (ShadowSilhouetteMixin, ShadowThroughWater). When a player comes within REVEAL_RANGE
- * of the zone's spot (or NOTICE_RANGE of the Pokemon) it cries, crouches, runs to its hiding place's mouth if it has one,
- * then jumps along an arc down to the spot (Cliff World's swoops down in a spiral, SWOOP_*) and lands as an ordinary wild
- * Pokemon. While hidden it can't be hurt, battled, caught or despawned and has no AI; that state lives on the entity (TAG
- * plus Cobblemon's saved Unbattleable and HideLabel flags), so it survives a reload. Each arrival's Pokemon carries ARRIVAL
- * and removes its player's last one from that world; every SWEEP_TICKS any older trip's Pokemon that isn't battling is removed.
+ * The Pokemon that waits as a black shape in an Ultra Space Wilds world, then cries and jumps down when a player
+ * comes close. The hidden state is saved on the entity, so it survives a reload.
  */
 public final class WildsShadows {
     private static final String TAG = "hyperspace_wormholes.shadow";

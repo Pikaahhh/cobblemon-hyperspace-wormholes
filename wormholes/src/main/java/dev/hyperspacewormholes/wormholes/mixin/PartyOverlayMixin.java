@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Hides Cobblemon's party list during the ride, and slides it back in after it. */
+/** Hides Cobblemon's party during a ride and slides it back in after. */
 @Mixin(PartyOverlay.class)
 public abstract class PartyOverlayMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)

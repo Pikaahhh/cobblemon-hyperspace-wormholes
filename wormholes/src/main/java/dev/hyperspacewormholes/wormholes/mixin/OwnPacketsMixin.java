@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Cobblemon's cries, animations and particles of a player's own Pokemon, which it sends to everyone near, only go to that
- * player (OwnEncounters.withheld).
+ * Cobblemon sends cries, animations and particles to everyone near. Those of a player's own Pokemon only go to
+ * them.
  */
 @Mixin(value = CobblemonNetwork.class, remap = false)
 public abstract class OwnPacketsMixin {

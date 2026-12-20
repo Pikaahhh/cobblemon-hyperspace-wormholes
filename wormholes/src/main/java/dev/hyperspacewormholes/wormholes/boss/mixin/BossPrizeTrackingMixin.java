@@ -8,11 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Sends each player's own weakened Necrozma after the Megalopolis fight, and their own wormhole Pokemon, to that player
- * only (OwnEncounters.hiddenFrom): the server never starts tracking another player's for them, so their client never
- * has it to draw or click.
- */
+/** Never sends a player someone else's own Pokemon (OwnEncounters). */
 @Mixin(Entity.class)
 public abstract class BossPrizeTrackingMixin {
     @Inject(method = "broadcastToPlayer", at = @At("HEAD"), cancellable = true)

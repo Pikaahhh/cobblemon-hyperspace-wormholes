@@ -24,10 +24,8 @@ import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
 /**
- * The config page for GameplayConfig: one row per setting, grouped under headings, with Done saving to the same file
- * server owners edit by hand. A box left empty, not a number or not changed keeps the value it opened with (decimals show
- * two places, so an untouched 1 in 5.26 stays exactly what the file had). Hovering a name shows what it does, with an
- * example. The wormhole rarity rows are multipliers. The settings that are gamerules aren't on it.
+ * The settings page for GameplayConfig. A box that's left alone keeps the exact value from the file, since the
+ * boxes only show two decimals.
  */
 public final class GameplayConfigScreen extends Screen {
     private static final String KEY = "config.hyperspace_wormholes.";
@@ -152,7 +150,7 @@ public final class GameplayConfigScreen extends Screen {
         return Component.translatable(KEY + name + ".tip");
     }
 
-    /** The game's Ultra Beasts, then any others from the settings or, in singleplayer, from datapacks (UltraBeasts). */
+    /** The game's, then any others from the settings. In singleplayer the ones from datapacks are there too. */
     private static List<String> ultraBeasts(GameplayConfig c) {
         List<String> names = new ArrayList<>(GameplayConfig.ULTRA_BEASTS);
         for (String name : c.ultraBeastWorldWeights.keySet()) {

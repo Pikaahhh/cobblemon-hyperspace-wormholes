@@ -17,10 +17,7 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import java.util.Random;
 import java.util.function.Consumer;
 
-/**
- * Levels in Hyperspace. Your Pokemon get bumped up to the trip's level range while you're there and put back after,
- * stuff you catch there keeps sensible levels, and Cobblemon's level cap goes up to 200.
- */
+/** Raises your Pokemon to the trip's level range while you're in Hyperspace and puts them back after. */
 public class LevelScaling {
     public static int maxLevel = 200;
     public static int normalCap = 100;

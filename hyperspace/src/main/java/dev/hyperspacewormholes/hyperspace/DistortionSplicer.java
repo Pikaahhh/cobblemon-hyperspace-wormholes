@@ -23,13 +23,8 @@ import net.minecraft.world.level.Level;
 import java.util.List;
 
 /**
- * The Distortion Splicer, the way into Hyperspace without a Hoopa. Used at a spatial distortion (anywhere else it points
- * you to the nearest one) it's used up and splices the distortion open: a flickering portal to a Hyperspace of the
- * distortion's rank and types, with none of a donut's powers. The trip lasts a hidden MIN_SECONDS to MAX_SECONDS, shown as
- * "???"; being pulled out when it runs out (collapse) costs HEALTH_LOST of your health and ARMOUR_LOST of every worn armour
- * piece's durability, and walking out is safe. A splice has a HOOPA_CHANCE to be the Hoopa Unbound event (HoopaEvent),
- * guaranteed after HwModes.hoopaPity splices in a row without it (none in Progression) unless the player has beaten
- * Hoopa. It breaks after USES splices.
+ * Opens a spatial distortion without a Hoopa. The trip's time is hidden, and being pulled out when it ends costs
+ * health and armour durability. Any splice can turn into the Hoopa Unbound event.
  */
 public class DistortionSplicer extends Item {
     public static final int MIN_SECONDS = 90;

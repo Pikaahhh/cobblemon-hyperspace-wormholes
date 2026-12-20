@@ -10,10 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * No battle weather shows while one of Necrozma's cutscenes shows or a boss screen transition plays: Mega Showdown's
- * weather (a Cobblemon particle storm round the battle, "mega_showdown:weather_*", its particles living up to 25
- * seconds) would otherwise draw a sandstorm through the whole Ultra Burst. Only the drawing of those particles stops,
- * so the weather is back the moment the scene ends.
+ * Mega Showdown's battle weather is made of particles, so a sandstorm would blow through the whole cutscene.
+ * Only the drawing stops.
  */
 @Mixin(SnowstormParticle.class)
 public abstract class CinematicWeatherMixin {

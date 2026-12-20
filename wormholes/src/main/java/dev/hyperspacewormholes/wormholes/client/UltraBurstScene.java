@@ -17,13 +17,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
-/**
- * Plays the Ultra Burst when UltraBurstPayload arrives: the game's own cutscene (UltraBurstCinematic) when its camera
- * file loads, and otherwise this simpler scene for the payload's ticks: light gathers into Necrozma (end rods drawn in
- * from all round, sparks circling faster and faster, rising sounds) and the screen whites out over the last FLASH_IN
- * ticks, holding until the server has put Ultra Necrozma in its place and fading over FLASH_OUT. The camera isn't
- * moved in the simpler scene.
- */
+/** Plays the Ultra Burst cutscene, or a simpler one if its camera file doesn't load. */
 public final class UltraBurstScene {
     private static final int FLASH_IN = 20, FLASH_OUT = 24, HOLD = 4;
     private static int entityId = -1, total, age = -1;

@@ -10,13 +10,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Where the Ultra Warp Ride's camera is, which way it looks and how wide it sees. It sits behind and above the legend,
- * steady against its flying animation, at the angle Ultra Sun and Ultra Moon use: 1250 game units back and 430 up,
- * looking at a point 1000 ahead and 100 up, scaled so it is DISTANCE blocks back (FUSED_DISTANCE for Dusk Mane and Dawn
- * Wings Necrozma). It sees FOV degrees whatever the player's setting. Going into a wormhole WarpEntryCamera moves it.
- * <p>
- * During the opening shot RideOpening places and aims it instead, and as the shot ends it glides into the ride's place
- * (RideOpening.toRide).
+ * The ride's camera: behind and above the legend at the angle Ultra Sun and Ultra Moon use, with a fixed field
+ * of view. RideOpening and WarpEntryCamera take it over at the start and end.
  */
 public final class RideCamera {
     private static final float FOV = 95f;
@@ -27,9 +22,9 @@ public final class RideCamera {
     private static final float GAME_UP = 430f;
     private static final float GAME_AIM_AHEAD = 1000f;
     private static final float GAME_AIM_UP = 100f;
-    /** How many blocks tall the opening's picture is at a legend 1250 game units away. */
+    /** In blocks, for a legend 1250 game units away. */
     private static final float OPENING_HEIGHT = 13.6f;
-    /** The point of a legend the opening's numbers are measured from, in game units above its hitbox's middle. */
+    /** What the opening's numbers are measured from, in game units above the middle of the hitbox. */
     private static final float LUNALA_ANCHOR = -40f;
     private static final float SOLGALEO_ANCHOR = -110f;
 
@@ -37,7 +32,7 @@ public final class RideCamera {
 
     private RideCamera() {}
 
-    /** Blocks to a game unit in the opening shot. */
+    /** Blocks per game unit in the opening. */
     public static float unit(Entity body) {
         float size = fused(body) ? FUSED_DISTANCE / DISTANCE : 1f;
         return OPENING_HEIGHT / (2f * tan(RideOpening.FOV) * GAME_BACK) * size;
@@ -56,13 +51,12 @@ public final class RideCamera {
         return fused(body) ? FUSED_DISTANCE : DISTANCE;
     }
 
-    /** How far behind the legend being ridden the ride's camera is. */
     static float distance() {
         LocalPlayer player = Minecraft.getInstance().player;
         return distance(player == null ? null : player.getVehicle());
     }
 
-    /** How far above looking straight at the middle of the legend it would be, from this many times the distance. */
+    /** further is how many times the usual distance to look from. */
     static float above(float further) {
         LocalPlayer player = Minecraft.getInstance().player;
         float height = player == null || player.getVehicle() == null ? 0f : player.getVehicle().getBbHeight();
@@ -103,7 +97,7 @@ public final class RideCamera {
                 Mth.lerp(toRide, shotPitch, pitch));
     }
 
-    /** Between two sizes, changing by the same share of itself all the way. */
+    /** Eases by ratio, so growing looks even all the way. */
     private static float share(float t, float from, float to) {
         return from * (float) Math.pow(to / from, t);
     }

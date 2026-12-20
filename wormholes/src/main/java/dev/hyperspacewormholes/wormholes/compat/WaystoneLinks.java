@@ -20,14 +20,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/**
- * Optional Waystones support: the waystones a player has activated, for a legend's waystone wormhole (LegendRoar). All
- * done with reflection.
- */
+/** The waystones a player has activated. By reflection, so Waystones stays optional. */
 public final class WaystoneLinks {
     private static final String API = "net.blay09.mods.waystones.api.WaystonesAPI";
 
-    /** Somewhere a ride can lead: a waystone by its id, or a named lodestone (Lodestones), which has none. */
+    /** A waystone, or a named lodestone, which has no id. */
     public record Target(@Nullable UUID id, String name, ResourceKey<Level> dimension, BlockPos pos) {}
 
     public record Landing(ServerLevel level, Vec3 pos, float yaw) {}

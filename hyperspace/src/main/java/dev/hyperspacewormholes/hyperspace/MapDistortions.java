@@ -19,17 +19,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Spatial distortions on the maps. Every second each player is sent the distortions the world keeps (about three around
- * each player, each for an hour), only when that list changed. The client draws each as a distortion icon on Xaero's World
- * Map, Xaero's Minimap and JourneyMap (MapIcons), with its stars, types and wild Pokemon on a card under the mouse
- * (HyperspaceCard). Display only, no fast travel.
- */
+/** Sends players the spatial distortions for their maps, only when the list changes. */
 public final class MapDistortions {
     private static final int SYNC_EVERY = 20;
     private static final Map<UUID, List<Mark>> SENT = new HashMap<>();
 
-    /** pokemon has a species id and any aspects for each wild Pokemon behind it, or "" for one the maps don't name. */
+    /** pokemon has a species id and any aspects for each one, or "" for one the maps don't name. */
     public record Mark(BlockPos pos, int stars, List<String> types, List<String> pokemon) {
         public static final StreamCodec<RegistryFriendlyByteBuf, Mark> CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, Mark::pos, ByteBufCodecs.VAR_INT, Mark::stars,

@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Builds the zones' structures in the Ultra worlds even with Generate Structures off (see UltraZonesStartedMixin). */
+/** The second half of UltraZonesStartedMixin. */
 @Mixin(StructureManager.class)
 public abstract class UltraZonesBuiltMixin {
     @Shadow

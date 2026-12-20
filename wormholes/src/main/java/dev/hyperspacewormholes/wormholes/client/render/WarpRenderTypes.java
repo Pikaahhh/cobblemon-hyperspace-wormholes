@@ -26,13 +26,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
-/**
- * The render types the wormholes half draws with. additive is the pixel glow (texture times vertex colour added onto what's
- * behind, both sides, depth tested but writing none). BurnsSkyClient draws with plain position-colour types (SHADE,
- * SCREEN); BurnsSkyEffects uses the BURNS_SKY family, whose shader (shaders/core/burns_sky) never discards and premultiplies
- * each texel by its alpha: LIGHT, TAKE_AWAY (subtracts the texture), SOLID (writes depth) and the SCREEN_ variants over
- * everything.
- */
+/** The render types for our glows and for Light That Burns the Sky. */
 public final class WarpRenderTypes {
     private static final RenderStateShard.ShaderStateShard POSITION_TEX_COLOR =
             new RenderStateShard.ShaderStateShard(GameRenderer::getPositionTexColorShader);
@@ -120,7 +114,7 @@ public final class WarpRenderTypes {
         return ADDITIVE.apply(texture);
     }
 
-    /** One blend of the BURNS_SKY family; of(texture, repeat) is its render type for a texture and wrap mode. */
+    /** The burns_sky shader never discards, and multiplies each texel by its alpha first. */
     public static final class BurnsSky {
         private final String name;
         private final RenderStateShard.TransparencyStateShard transparency;
@@ -151,7 +145,7 @@ public final class WarpRenderTypes {
         }
     }
 
-    // A texture's wrap mode lives on the texture, not on a sampler, so it's set before each draw.
+    // the wrap mode belongs to the texture, so it has to be set before each draw
     private static RenderStateShard.EmptyTextureStateShard wrapped(ResourceLocation id, boolean repeat) {
         return new RenderStateShard.EmptyTextureStateShard(() -> {
             AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(id);

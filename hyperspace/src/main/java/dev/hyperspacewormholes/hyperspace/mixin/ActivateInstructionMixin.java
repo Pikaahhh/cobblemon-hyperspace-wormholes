@@ -14,10 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Adds Hyperspace Guard's "A powerful force prevents you from knocking out this Pokemon!" line to the battle log when
- * it saves a Pokemon.
- */
+/** Puts Hyperspace Guard's message in the battle log when it saves a Pokemon. */
 @Mixin(value = ActivateInstruction.class, remap = false)
 public abstract class ActivateInstructionMixin {
     @Shadow @Final private BattleMessage message;

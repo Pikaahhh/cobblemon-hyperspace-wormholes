@@ -25,9 +25,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Where each Ultra Beast world's miniboss battle is staged: data/&lt;namespace&gt;/miniboss_stages/&lt;world&gt;.json,
- * read on server start and /reload. Positions (ultra_beast, pokemon, player, camera, look) are blocks from the zone's
- * Ultra Beast spot (Zone.spot), plus the camera's fov. Progression checks them against the world before using them.
+ * Where each miniboss battle is staged, from data/&lt;namespace&gt;/miniboss_stages/&lt;world&gt;.json.
+ * Positions are in blocks from the zone's Ultra Beast spot.
  */
 public final class MinibossStages {
     private static final String FOLDER = "miniboss_stages";
@@ -68,7 +67,7 @@ public final class MinibossStages {
         Wormholes.LOGGER.info("[progression] loaded {} miniboss stages: {}", STAGES.size(), STAGES.keySet());
     }
 
-    /** This world's stage, placed at its zone's copy nearest (x, z), or null when it has none. */
+    /** For the copy of the zone nearest (x, z), or null if this world has no stage. */
     static @Nullable Stage at(ServerLevel level, double x, double z) {
         Stage stage = STAGES.get(level.dimension().location());
         Zone zone = stage == null ? null : UltraZones.of(level);

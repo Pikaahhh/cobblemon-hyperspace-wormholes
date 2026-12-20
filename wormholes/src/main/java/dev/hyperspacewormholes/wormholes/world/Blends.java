@@ -19,10 +19,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Natural colour variation for the blocks of the Ultra Space Wilds' zones, so a cliff built from one block isn't one flat
- * colour. data/hyperspace_wormholes/blends.json gives, under "structures", a ladder of similar natural blocks from dark
- * to light for a block. Each block takes a rung from its height, shifted by slow 3D noise into patches and a little
- * per-block speckle; properties such as a stair's facing carry over, and blocks with no ladder are left alone.
+ * Mixes similar natural blocks into the zones' cliffs so they aren't one flat colour. blends.json lists, dark to
+ * light, the blocks to use for each block. Height, slow noise and a little speckle pick one, and properties like
+ * a stair's facing are kept.
  */
 public final class Blends {
     private static final String PATH = "/data/hyperspace_wormholes/blends.json";

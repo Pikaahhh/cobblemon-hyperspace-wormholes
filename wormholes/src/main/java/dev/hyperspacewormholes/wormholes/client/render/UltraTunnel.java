@@ -9,12 +9,7 @@ import org.joml.Matrix4f;
 
 import java.util.Arrays;
 
-/**
- * Ultra Space's tunnel during the ride, drawn in TunnelRenderer's sky pass: walls of navy smoke, clouds and stars wound
- * round the way ahead, with patches of violet, teal and the legend's own colour, dark towards a black middle so
- * wormholes, rings and the legend stand out; motes hanging in it, and streaks that rush past, longer and brighter in a
- * boost. The walls are drawn far end first, as the sky pass has no depth.
- */
+/** The walls, motes and streaks of Ultra Space. The walls are drawn far end first, as the sky pass has no depth. */
 final class UltraTunnel {
     interface Batch {
         VertexConsumer begin(ResourceLocation texture, boolean additive);
@@ -34,7 +29,7 @@ final class UltraTunnel {
     private static final float[][] PATCH = {{0.42f, 0.10f, 0.40f}, {0.50f, 0.16f, 0.22f}, {0.46f, 0.08f, 0.44f},
             {0.42f, 0.30f, 0.30f}};
     private static final float MOTE_SPACING = 4.5f;
-    /** The colours of its clouds and smoke, for the cloud round the mouth of the opening's corridor. */
+    /** Also used for the cloud round the mouth of the opening's corridor. */
     static final float[][] CLOUDS = {{0.09f, 0.13f, 0.44f}, {0.26f, 0.26f, 0.78f}};
 
     static {

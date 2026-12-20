@@ -15,9 +15,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * A battle with a player's own Pokemon can't be watched by anyone else (OwnEncounters.mayWatch).
- */
 @Mixin(value = SpectateBattleHandler.class, remap = false)
 public abstract class OwnSpectateMixin {
     @Inject(method = "handle",

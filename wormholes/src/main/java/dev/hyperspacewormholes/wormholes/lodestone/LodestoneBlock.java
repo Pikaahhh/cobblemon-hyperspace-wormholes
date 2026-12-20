@@ -9,9 +9,7 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/**
- * Vanilla's lodestone (LodestoneBlockMixin), with a block entity to hold its name.
- */
+/** Vanilla's lodestone, with a block entity to hold its name. */
 public class LodestoneBlock extends Block implements EntityBlock {
     public LodestoneBlock(Properties properties) {
         super(properties);

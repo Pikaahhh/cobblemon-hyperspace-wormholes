@@ -16,9 +16,6 @@ import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
-/**
- * The Hyperspace sky, which is just a slowly spinning textured sphere around the camera.
- */
 public class HyperspaceSky {
     public static final ResourceLocation TEXTURE = Hyperspace.id("textures/environment/hyperspace_sky.png");
     private static final int COLUMNS = 48;
@@ -30,7 +27,7 @@ public class HyperspaceSky {
     }
 
     public static void register(IEventBus modBus) {
-        // dimension_type/hyperspace.json points its effects here: the End's, with this sky
+        // dimension_type/hyperspace.json uses these effects
         modBus.addListener((RegisterDimensionSpecialEffectsEvent event) -> event.register(Hyperspace.HYPERSPACE.location(),
                 new DimensionSpecialEffects.EndEffects() {
                     @Override

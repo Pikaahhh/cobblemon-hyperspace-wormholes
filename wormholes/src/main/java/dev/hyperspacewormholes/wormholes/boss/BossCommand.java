@@ -29,12 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * The op command for boss Pokemon: /boss spawn &lt;bossName&gt; puts a boss from BossDefs 4 blocks in front of you facing
- * you, /boss setHP &lt;selector&gt; &lt;percentage&gt; sets its shared HP and /boss despawn &lt;bossUUID&gt; removes it. A
- * selector takes the entity's UUID or name, or the boss you're looking at. Test games get a few more subcommands
- * (Wormholes.TEST_COMMANDS).
- */
+/** The /boss commands. Some are only there with Wormholes.TEST_COMMANDS. */
 public final class BossCommand {
     private BossCommand() {}
 
@@ -236,7 +231,7 @@ public final class BossCommand {
         return 1;
     }
 
-    /** Test aid: /boss moves &lt;slot&gt; &lt;move,move...&gt; replaces that party Pokemon's moves, learnset or not. */
+    /** For testing: replaces a party Pokemon's moves, learnset or not. */
     private static int moves(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         int slot = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "slot");

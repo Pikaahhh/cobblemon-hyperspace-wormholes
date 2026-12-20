@@ -13,11 +13,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 /**
- * Draws the map icons (MapIcons) on Xaero's Minimap with no waypoints made. mixin/XaeroMinimapMixin calls this right
- * after the minimap draws its own icons (its "over map" element pass); each distortion is placed with the minimap's
- * translatePosition and that pass's rotation, zoom, size and shape, so it turns and zooms like the radar icons. Icons off
- * the edge aren't drawn, and only while the player and the minimap are in the Overworld. Xaero's Minimap is reached by
- * reflection, so it isn't needed to build or run.
+ * Spatial distortions on Xaero's Minimap, drawn with its own icons rather than as waypoints. By reflection, so
+ * it isn't needed to build or run.
  */
 public final class MinimapIcons {
     private static final String OVER_MAP = "xaero.hud.minimap.element.render.over.MinimapElementOverMapRendererHandler";

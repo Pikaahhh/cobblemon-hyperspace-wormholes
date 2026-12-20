@@ -56,13 +56,6 @@ import org.joml.Matrix4f;
 
 import java.util.function.BiConsumer;
 
-/**
- * Client entry point for the wormholes half. Hooks up renderers, dimension effects, keybinds, packet receivers, the HUD and
- * render hooks, the Ultra worlds' own music and skies, and Luminescent Ice's tint and gradient. The Ultra Jungle keeps the
- * overworld's sky with the clouds at y 260, over the tallest swole trees; the warp, Deep Sea, Cliff World, Plant, Desert,
- * Megalopolis, Ruin and Forest have none of vanilla's. Also the Megalopolis fight's scenes (Cinematics), Light That Burns the
- * Sky's animation (BurnsSkyClient) and the mode screen (ModeScreen).
- */
 public class WormholesClient {
     public static void init(IEventBus modBus) {
         Packets.onClient(GameplayConfig.Sync.TYPE, payload -> GameplayConfig.receive(payload));
@@ -114,7 +107,7 @@ public class WormholesClient {
         RenderStages.beforeEntities(ShadowThroughWater::saveTerrainDepth);
         RenderStages.last(ShadowThroughWater::drawLast);
         RenderStages.afterEntities(LandingShadow::renderInWorld);
-        // for shader packs, back to front; the light shafts and battle effects add theirs after these
+        // for shader packs, back to front. The light shafts and battle effects add theirs after these
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_PLANT, event -> UltraPlantSky.render(Minecraft.getInstance().level, event.getModelViewMatrix()));
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_FOREST, event -> UltraForestSky.render(Minecraft.getInstance().level, event.getModelViewMatrix(),
                 event.getPartialTick().getGameTimeDeltaPartialTick(false)));
@@ -168,7 +161,7 @@ public class WormholesClient {
         return LuminescentIce.family().toArray(Block[]::new);
     }
 
-    /** Draws on top of the whole HUD: after the game's own layers, with the depth test off as it is once they're done. */
+    /** Over the whole HUD, with the depth test off. */
     public static void onHud(BiConsumer<GuiGraphics, DeltaTracker> draw) {
         NeoForge.EVENT_BUS.addListener(RenderGuiEvent.Post.class, event -> {
             RenderSystem.disableDepthTest();
@@ -220,7 +213,7 @@ public class WormholesClient {
         }
     }
 
-    /** The Ultra Ruin's and Ultra Forest's haze: the sky is nothing but the biome's fog colour, which no hour dims and no sunset tints. */
+    /** Nothing but the biome's fog colour, whatever the time of day. */
     private static class UltraRuinEffects extends DimensionSpecialEffects {
         UltraRuinEffects() {
             super(Float.NaN, true, SkyType.NONE, false, false);
@@ -242,7 +235,7 @@ public class WormholesClient {
         }
     }
 
-    /** The Ultra Ruin's effects with the Ultra Forest's own sky drawn over the fog colour. */
+    /** The Ultra Ruin's effects, with the Ultra Forest's own sky. */
     private static final class UltraForestEffects extends UltraRuinEffects {
         @Override
         public boolean renderSky(ClientLevel level, int ticks, float partialTick, Matrix4f modelViewMatrix, Camera camera,
@@ -269,7 +262,7 @@ public class WormholesClient {
         }
     }
 
-    /** Overworld effects with no clouds, and the world's own sky in place of vanilla's when it has one. */
+    /** Overworld effects without clouds, and with the world's own sky if it has one. */
     private static final class CloudlessEffects extends DimensionSpecialEffects.OverworldEffects {
         private final @Nullable BiConsumer<ClientLevel, Matrix4f> sky;
 

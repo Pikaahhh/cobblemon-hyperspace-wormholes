@@ -15,16 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * No distance fog in our Ultra Space dimensions, except the zones, and closer fog over Cliff World so the edge of its
- * sea of clouds (SkyClouds) fades away. No water fog in the Ultra Deep Sea either; other water, lava, powder snow,
- * Blindness and Darkness fog still work.
- * The Ultra Plant gets the game's blue haze, from HAZE_START out to HAZE_REACH times the view distance, so the far edge
- * is about 60% hazed into the fog colour (the biome's blue, which UltraPlantSky's horizon meets).
- * The Ultra Ruin is thick with haze: from RUIN_START to RUIN_END whatever the view distance, into the biome's fog colour,
- * which is all its sky is too (WormholesClient's effects for it). The Ultra Forest gets a faint green mist from
- * FOREST_START to FOREST_END.
- */
+/** Each Ultra world's own fog, or none. Lava, powder snow, Blindness and Darkness still fog. */
 @Mixin(FogRenderer.class)
 public abstract class UltraNoFogMixin {
     private static final float HAZE_START = 44, HAZE_REACH = 1.6f, RUIN_START = 4, RUIN_END = 96, FOREST_START = 24,

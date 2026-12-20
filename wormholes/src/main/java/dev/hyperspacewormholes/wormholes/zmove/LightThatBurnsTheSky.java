@@ -50,15 +50,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Ultra Necrozma's Z-Move as a step in Cobblemon's move animation (lightthatburnsthesky.json holds the battle on this
- * keyframe). The server runs Ultra Sun's timeline (BurnsSkyTimeline), plays the game's sounds on its cues and tells players
- * within 192 blocks to draw it (BurnsSkyClient). It is one attack on the whole group, aimed at the middle of every
- * trainer's active Pokemon in the battles.
- * <p>
- * It starts only after Mega Showdown's Z-power activation (Z_ACTIVATION ticks from ZPOWER_USED); a boss's ultimate runs in
- * every battle with the Z-Power line only in the first, so a run that hasn't seen it yet waits the whole activation.
- * Necrozma retreats back and up with gravity off (BurnsSkyTimeline.retreat), shortened until it is clear of blocks and
- * keeps every trainer FLEE_MARGIN inside the flee distance, then glides home.
+ * Ultra Necrozma's Z-Move, as a keyframe in Cobblemon's move animation. It hits the whole group once, after Mega
+ * Showdown's Z-power activation. In a boss fight only the first battle has the Z-Power line, so the others wait
+ * as long as an activation takes.
  */
 public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
     public static final String TYPE = "hyperspace_wormholes:light_that_burns_the_sky";

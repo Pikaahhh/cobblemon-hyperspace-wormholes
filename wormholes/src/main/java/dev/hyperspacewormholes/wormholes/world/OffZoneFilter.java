@@ -9,10 +9,8 @@ import net.minecraft.world.level.levelgen.placement.PlacementFilter;
 import net.minecraft.world.level.levelgen.placement.PlacementModifierType;
 
 /**
- * A placement filter (hyperspace_wormholes:off_zone) that drops any spot standing on or inside the nearest copy of a
- * zone, i.e. where the zone has a block at or under it in that column. The Ultra Jungle's trees, bushes, grass and
- * melons read heightmaps that include the spawn structure and would otherwise grow all over the islet. Spots on the
- * ground under the vine ropes still count.
+ * Keeps trees and grass off the zones. The Ultra Jungle's plants read heightmaps that include the zone, so
+ * they'd grow all over the islet.
  */
 public class OffZoneFilter extends PlacementFilter {
     public static final MapCodec<OffZoneFilter> CODEC = Codec.STRING.fieldOf("zone").xmap(OffZoneFilter::new, f -> f.zone);

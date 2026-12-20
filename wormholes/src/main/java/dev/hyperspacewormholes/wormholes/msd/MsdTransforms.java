@@ -27,12 +27,9 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What H&W changes in Mega Showdown's files, built at runtime so no copies are shipped. The jar holds only
- * msd_patches/: our settings, the core overlay, the rule for the Ultra glow and Guzzlord's eating motion; everything else
- * comes from the player's own Mega Showdown and ATM x MSD, read by {@link MsdDerivedPack}. Each output names its source
- * and that source's SHA-256 (also_sha256 has other mods' copies that build the same thing), so an update of theirs that
- * changes a file skips that piece (the pack logs it) instead of patching something else. No Minecraft classes here, so
- * a plain JVM can run these against the stock jar.
+ * Builds our versions of Mega Showdown's files, following msd_patches/ in the jar. Sources are checked by
+ * SHA-256, so when an update of theirs changes a file that piece is skipped rather than patched wrong. No
+ * Minecraft classes here, so it can run on its own.
  */
 public final class MsdTransforms {
     private static final String PATCHES = "/msd_patches/";
@@ -44,7 +41,7 @@ public final class MsdTransforms {
 
     public record Output(String path, String source, String sha256, JsonObject spec) {}
 
-    /** All-or-nothing: a skipped piece leaves skipFile (a shipped resolver that names the outputs) as skipJson. */
+    /** If it's skipped, skipFile is replaced with skipJson: the resolver that names its files. */
     public record Piece(String name, @Nullable String skipFile, @Nullable JsonElement skipJson, @Nullable JsonObject text, List<Output> outputs) {}
 
     public static synchronized List<Piece> pieces() throws IOException {
@@ -66,8 +63,8 @@ public final class MsdTransforms {
     }
 
     /**
-     * Whether source is the file this output was made from: its sha256, or one in also_sha256. Complete Cobblemon
-     * Collection ships some of the same files with the keys in another order or different spacing.
+     * also_sha256 is there because Complete Cobblemon Collection ships some of the same files with the keys or
+     * spacing changed.
      */
     public static boolean intact(@Nullable byte[] source, Output output) {
         if (source == null) return false;
@@ -184,7 +181,7 @@ public final class MsdTransforms {
         else parent.getAsJsonObject().add(last, value);
     }
 
-    /** Pose order matters to Cobblemon: the first pose whose condition holds wins. */
+    /** Cobblemon uses the first pose whose condition holds, so the order matters. */
     private static void insertBefore(JsonObject object, String before, String key, JsonElement value) {
         Map<String, JsonElement> entries = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : object.entrySet()) entries.put(entry.getKey(), entry.getValue());
@@ -195,7 +192,7 @@ public final class MsdTransforms {
         });
     }
 
-    /** Moves one cube of a bone into a new child bone, placed right after it, so the cube can be hidden alone. */
+    /** Moves one cube into its own child bone so it can be hidden alone. */
     private static void splitBone(JsonArray bones, JsonObject split) {
         String parentName = split.get("parent").getAsString();
         List<JsonElement> list = new ArrayList<>(bones.asList());
@@ -233,7 +230,7 @@ public final class MsdTransforms {
         return at;
     }
 
-    /** The overlay only fills pixels that are clear in Mega Showdown's glow layer: the core's own UV space. */
+    /** Only fills pixels that are clear in Mega Showdown's glow layer. */
     private static byte[] overlay(JsonObject spec, byte[] source) throws IOException {
         BufferedImage image = read(source);
         BufferedImage overlay = read(patch(spec.get("image").getAsString()));
@@ -247,11 +244,7 @@ public final class MsdTransforms {
         return write(image);
     }
 
-    /**
-     * The Ultra texture with the glow draining from its hands, claws, legs and armour: the pixels in glow_rects go a
-     * stage of the way from their colour towards a dark colour worked out from their own brightness, which reaches
-     * Necrozma's black at the last stage. Truncating is what makes this match the textures it replaced.
-     */
+    /** Fades the glow in glow_rects to a dark colour worked out from each pixel's own brightness. */
     private static byte[] dim(JsonObject spec, byte[] source) throws IOException {
         JsonObject rule = manifest.getAsJsonObject("dim");
         double stage = spec.get("stage").getAsDouble(), stages = rule.get("stages").getAsDouble();
@@ -277,7 +270,7 @@ public final class MsdTransforms {
         return write(image);
     }
 
-    /** Our own motion, a bone's turns added to the source animation's first pose. Bones it leaves out hold that pose. */
+    /** Adds our bone turns to the first pose of the source animation. */
     private static byte[] motion(JsonObject spec, byte[] source) throws IOException {
         JsonElement root = JsonParser.parseString(new String(patch(spec.get("motion").getAsString()), StandardCharsets.UTF_8));
         JsonObject bones = walk(root, steps(spec.get("at").getAsString())).getAsJsonObject();

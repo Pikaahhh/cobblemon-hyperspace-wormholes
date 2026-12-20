@@ -6,12 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.world.level.levelgen.DensityFunction;
 
-/**
- * A density function (hyperspace_wormholes:zone_ground) giving a ground height in blocks: its argument, the world's own
- * height, blended into the zone's ground file round every copy of the zone (Zone.ground), so a world's noise rises
- * into the game's own terrain round its zone and runs under the zone's sand (the Ultra Desert: its sand pyramids and
- * the dunes either side of the trough, then the world's dunes further out).
- */
+/** Density function that blends the world's ground height into the zone's own terrain around each copy of it. */
 public record ZoneGround(String zone, DensityFunction argument) implements DensityFunction {
     public static final MapCodec<ZoneGround> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             Codec.STRING.fieldOf("zone").forGetter(ZoneGround::zone),

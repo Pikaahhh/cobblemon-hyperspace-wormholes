@@ -6,16 +6,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 
 /**
- * The white circle of a wormhole closing behind the legend, as pixel art: the light's white point, the ball of its
- * flash (both drawn by WarpCloseLook) and, at the end, the disc the point swells into over the whole picture and the
- * HUD, until every corner is white and the plain white of the trip takes over (WarpEntryClose.white).
- * <p>
- * It's made of square cells round its middle, all one size in the picture: that of the spirals' pixels, in whole pixels
- * of the screen. The circle's size changes smoothly and its edge a cell at a time. Round it are two flat bands in the
- * light's own colours, RIM cells each.
+ * The pixel-art white circle that covers the screen at the end of a ride. Its size changes smoothly, but the
+ * edge moves a whole cell at a time.
  */
 public final class WarpWhite {
-    /** One rectangle of cells, from x0, y0 to x1, y1 (y upwards), of the white (0) or of a band round it (1 or 2). */
+    /** y goes up. part is 0 for the white, 1 or 2 for a band round it. */
     public interface Cells {
         void fill(int x0, int y0, int x1, int y1, int part);
     }
@@ -30,7 +25,7 @@ public final class WarpWhite {
 
     private WarpWhite() {}
 
-    /** Where the circle's middle is from the picture's, a cell's size and the point's radius, in half heights of it. */
+    /** All in half screen heights, measured from the middle. */
     static void at(float x, float y, float pixel, float pointRadius, float[] ball, float[] ring) {
         Window window = Minecraft.getInstance().getWindow();
         int wide = window.getWidth(), high = window.getHeight();
@@ -46,17 +41,15 @@ public final class WarpWhite {
         outer = ring;
     }
 
-    /** A length in half heights of the picture, in cells. */
     static float cells(float halfHeights) {
         return halfHeights * Minecraft.getInstance().getWindow().getHeight() / 2f / cell;
     }
 
-    /** One cell in half heights of the picture. */
     static float cell() {
         return cell * 2f / Minecraft.getInstance().getWindow().getHeight();
     }
 
-    /** The middle, on its whole pixel, from the picture's middle in half heights of it. */
+    /** Snapped to a whole pixel. */
     static float snappedX() {
         Window window = Minecraft.getInstance().getWindow();
         return (middleX * 2f - window.getWidth()) / window.getHeight();
@@ -67,18 +60,16 @@ public final class WarpWhite {
         return (high - middleY * 2f) / high;
     }
 
-    /** How many cells from the middle the picture's furthest corner is, and one more. */
+    /** The furthest corner, plus one. */
     static float toCorner() {
         float x = Math.max(left, right), y = Math.max(up, down);
         return Mth.sqrt(x * x + y * y) + 1;
     }
 
-    /** Whether the disc at the end shows. */
     public static boolean swelling(float partialTick) {
         return point > 0 && WarpEntryClose.whitening() && WarpEntryClose.frame(partialTick) >= SWELLS_FROM;
     }
 
-    /** The disc at the end, in cells round the middle. */
     public static void draw(Cells out, float partialTick) {
         float frame = WarpEntryClose.frame(partialTick);
         float t = Mth.clamp((frame - SWELLS_FROM) / (COVERED - SWELLS_FROM), 0, 1);
@@ -87,7 +78,7 @@ public final class WarpWhite {
         circle(out, radius, Mth.clamp(rim, 0, RIM), Mth.clamp(rim - RIM, 0, RIM));
     }
 
-    /** A circle and the bands round it that many cells wide, cut off at the edges of the picture. */
+    /** Cut off at the edges of the screen. */
     static void circle(Cells out, float radius, int first, int second) {
         float middle = radius + first, edge = middle + second;
         int top = Math.min(up, Mth.ceil(edge)), row = -Math.min(down, Mth.ceil(edge));
@@ -108,10 +99,7 @@ public final class WarpWhite {
         if (x0 < x1) out.fill(x0, y0, x1, y1, part);
     }
 
-    /**
-     * How many cells across from its middle a circle of this radius reaches in this row: those whose own middle is in it,
-     * but for a lone pair at its top, bottom or side.
-     */
+    /** A cell counts when its own middle is inside. */
     private static int reach(float radius, int row) {
         boolean big = radius > 3;
         float high = Math.max(Math.abs(row + 0.5f), big ? 1.5f : 0), wide = radius * radius - high * high;
@@ -119,7 +107,7 @@ public final class WarpWhite {
         return big && cells < 2 ? 0 : cells;
     }
 
-    /** On the screen, in its pixels: how big a cell is and where the middle is. */
+    /** In screen pixels. */
     public static int cellPixels() {
         return cell;
     }

@@ -16,9 +16,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * While one of Necrozma's cutscenes plays (Cinematics), the camera goes where the game's cutscene camera is: position,
- * yaw, pitch and a roll vanilla's camera never has, with its rotation and direction vectors rebuilt to match. The field
- * of view is set in CinematicProjectionMixin. The high priority makes this win over other camera mixins.
+ * Vanilla's camera has no roll, so the rotation and direction vectors are rebuilt here. The high priority makes
+ * this win over other camera mixins.
  */
 @Mixin(value = Camera.class, priority = 1500)
 public abstract class CinematicCameraMixin {

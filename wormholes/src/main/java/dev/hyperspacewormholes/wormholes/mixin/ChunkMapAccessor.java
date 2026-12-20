@@ -5,9 +5,6 @@ import net.minecraft.server.level.ChunkMap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/**
- * Who is sent each entity (OwnEncounters.give).
- */
 @Mixin(ChunkMap.class)
 public interface ChunkMapAccessor {
     @Accessor("entityMap")

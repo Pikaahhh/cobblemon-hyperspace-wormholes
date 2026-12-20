@@ -18,10 +18,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 /**
- * Streams the boss themes that have loop points (SeamlessLoopStream: Ultra Necrozma's, and Dusk Mane and Dawn Wings
- * Necrozma's) through that stream whenever they're played looping, so they play their opening once and then repeat
- * the loop body with no gap instead of restarting from the top. Done where every looping stream is opened, so
- * Cobblemon's battle music instance plays it unchanged, fades and all.
+ * Plays boss themes that have loop points without a gap. It's hooked where every looping stream is opened, so
+ * Cobblemon's battle music works unchanged.
  */
 @Mixin(SoundBufferLibrary.class)
 public abstract class BossMusicLoopMixin {

@@ -10,10 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Jump does nothing during the Ultra Warp Ride. A double jump would switch the legend to Cobblemon's flying ride and
- * fight the ride's camera, and the ride only steers with the movement keys anyway.
- */
+/** A double jump would switch the legend to Cobblemon's flying and fight the ride's camera. */
 @Mixin(KeyboardInput.class)
 public abstract class RideJumpMixin extends Input {
     @Inject(method = "tick", at = @At("TAIL"))

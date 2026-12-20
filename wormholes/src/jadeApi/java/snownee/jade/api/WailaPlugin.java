@@ -5,7 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Compile-time stand-in for the annotation Jade finds plugins by (compat.JadePlugin); never packaged. */
+/** Compile-time stand-in for the annotation Jade finds plugins by. Not packaged. */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 public @interface WailaPlugin {

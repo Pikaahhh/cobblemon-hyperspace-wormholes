@@ -12,7 +12,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
-/** The ride HUD: distance (light-years in the game's colours, km otherwise), stamina bar, hint and vignette. */
 public final class RideHud {
     private static final ResourceLocation BAR_BACKGROUND = ResourceLocation.withDefaultNamespace("hud/experience_bar_background");
     private static final ResourceLocation BAR_PROGRESS = Wormholes.id("hud/stamina_bar_progress");

@@ -7,9 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Keeps the Ultra Plant in a dry thunderstorm: full thunder, dark sky, no rain.
- */
+/** Thunder without rain. */
 @Mixin(Level.class)
 public abstract class UltraPlantWeatherMixin {
     @Inject(method = "getRainLevel", at = @At("HEAD"), cancellable = true)

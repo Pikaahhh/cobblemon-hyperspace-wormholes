@@ -6,17 +6,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
 /**
- * A wormhole closing behind the legend at the end of a ride, as in Ultra Sun and Ultra Moon: the ride's own motion into
- * it and the clock everything else runs on, counted in the game's frames (30 a second) from the touch, so it moves the
- * same at any frame rate.
- * <p>
- * The legend is drawn to the wormhole's middle while it slows down, and shrinks to nothing (LEGEND). The wormhole
- * shrinks (HOLE) and fades into the burst (HOLE_LIGHT). WarpCloseLook draws the light and WarpWhite the white disc it
- * swells into; the plain white after that (WHITE) is RideClient's.
- * <p>
- * The clock eases off towards HOLD_FRAME, before the burst, until the server has answered the touch by whiting the ride
- * out, and then runs on. If the white would be late for the arrival, as it can be for a passenger, it runs a little
- * faster. If the server doesn't answer within RELEASE_TICKS the ride goes on and the close fades away over FADE_TICKS.
+ * The wormhole closing behind the legend at the end of a ride, in the game's 30 frames a second. The clock slows
+ * down before the burst until the server has answered the touch, and the ride goes on if it never does.
  */
 public final class WarpEntryClose {
     private static final float FRAMES_PER_TICK = 30f / 20f;
@@ -49,7 +40,6 @@ public final class WarpEntryClose {
         answered = released = false;
     }
 
-    /** The ride touched this wormhole at this time, there along and across the tunnel, moving and banking that fast a tick. */
     static void touch(int index, float time, float atX, float atY, double progress, float speedThen, float offX, float offY,
                       float offVelX, float offVelY, float roll, float rollVel) {
         if (playing()) return;
@@ -68,7 +58,7 @@ public final class WarpEntryClose {
         velRoll = rollVel;
     }
 
-    /** Once a ride tick. ticksToWhite is how long until the white the server called is full, or less than 0 without one. */
+    /** ticksToWhite is negative until the server calls the white. */
     static void tick(float time, float ticksToWhite) {
         if (hole < 0 || answered || time < touchedAt) return;
         if (released) {
@@ -100,22 +90,18 @@ public final class WarpEntryClose {
         return (float) Math.exp(v);
     }
 
-    /** Whether the ride is being drawn in rather than flown. */
     public static boolean playing() {
         return hole >= 0 && !released;
     }
 
-    /** Whether it was already being drawn in at this time. */
     static boolean flying(float time) {
         return playing() && time >= touchedAt;
     }
 
-    /** Whether the wormhole with this index is the one closing. */
     public static boolean of(int index) {
         return hole >= 0 && hole == index;
     }
 
-    /** Whether this far along the tunnel is on this side of the wormhole that's closing. */
     public static boolean before(double distance) {
         return hole >= 0 && distance < fromProgress;
     }
@@ -146,7 +132,7 @@ public final class WarpEntryClose {
         return Math.max(0, time - touchedAt);
     }
 
-    /** A critically damped pull to a place, from this far off it at this speed. */
+    /** Critically damped. */
     private static float drawn(float to, float off, float vel, float pull, float t) {
         return to + (off + (vel + pull * off) * t) * exp(-pull * t);
     }
@@ -162,7 +148,7 @@ public final class WarpEntryClose {
         return answeredFrame + rate * t + (answeredRate - rate) * RATE_EASE_TICKS * (1 - exp(-t / RATE_EASE_TICKS));
     }
 
-    /** How strongly the close shows: 1, fading to 0 if the server never answered the touch. */
+    /** Fades to 0 if the server never answers the touch. */
     public static float strength(float partialTick) {
         if (hole < 0) return 0;
         if (!released) return 1;
@@ -170,44 +156,41 @@ public final class WarpEntryClose {
         return 1 - t * t * (3 - 2 * t);
     }
 
-    /** Whether the light is Solgaleo's gold and red rather than Lunala's blue and violet. */
+    /** Solgaleo's light is gold and red, Lunala's blue and violet. */
     public static boolean sun() {
         LocalPlayer player = Minecraft.getInstance().player;
         return RideClient.mount() == RideLegend.SOLGALEO || player != null && player.getVehicle() instanceof PokemonEntity legend
                 && legend.getPokemon().getAspects().contains("dusk-fusion");
     }
 
-    /** The size to draw the legend and its riders at, 0 once they're gone. */
+    /** 0 once they're gone. */
     public static float legendScale(float partialTick) {
         return hole < 0 ? 1 : 1 - strength(partialTick) * (1 - LEGEND.at(frame(partialTick)));
     }
 
-    /** How much of the light trail behind the legend, and of a wormhole's name, still shows. */
     public static float trail(float partialTick) {
         return hole < 0 ? 1 : 1 - strength(partialTick) * (1 - TRAIL.at(frame(partialTick)));
     }
 
-    /** The size to draw the wormhole at. */
     public static float holeScale(float partialTick) {
         return HOLE.at(frame(partialTick));
     }
 
-    /** How much of the wormhole still shows. */
     public static float holeLight(float partialTick) {
         return strength(partialTick) * HOLE_LIGHT.at(frame(partialTick));
     }
 
-    /** Whether the server has answered, so the white comes at the end. */
+    /** The server has answered, so the white will come. */
     public static boolean whitening() {
         return hole >= 0 && answered;
     }
 
-    /** How far the sounds have died away towards the end, 0 to 1. */
+    /** From 0 to 1. */
     static float quiet(float partialTick) {
         return answered ? QUIET.at(frame(partialTick)) : 0;
     }
 
-    /** The plain white over everything at the very end, once WarpWhite's disc covers the picture, 0 to 1. */
+    /** From 0 to 1, for once WarpWhite's disc covers the screen. */
     static float white(float partialTick) {
         return answered ? WHITE.at(frame(partialTick)) : 0;
     }

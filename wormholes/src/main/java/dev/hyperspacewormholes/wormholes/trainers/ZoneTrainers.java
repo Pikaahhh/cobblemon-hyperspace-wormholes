@@ -4,8 +4,8 @@ import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.neoforged.fml.ModList;
 
 /**
- * Trainers in the Ultra worlds. They need Radical Cobblemon Trainers API (rctapi), an optional dependency that is never
- * bundled; without it this does nothing. The classes that use it (trainers.rct) are only loaded by name from here.
+ * Trainers in the Ultra worlds. They need Radical Cobblemon Trainers API, which is optional, so the classes that
+ * use it are only loaded by name from here.
  */
 public final class ZoneTrainers {
     private static final String RCT = "dev.hyperspacewormholes.wormholes.trainers.rct.RctZoneTrainers";

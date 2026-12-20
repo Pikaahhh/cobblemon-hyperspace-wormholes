@@ -11,9 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.List;
 
-/**
- * A player's own Pokemon only notices that player (OwnEncounters).
- */
+/** A player's own Pokemon only notices that player. */
 @Mixin(PlayerSensor.class)
 public abstract class OwnPlayerSensorMixin {
     @ModifyExpressionValue(method = "doTick", at = @At(value = "INVOKE",

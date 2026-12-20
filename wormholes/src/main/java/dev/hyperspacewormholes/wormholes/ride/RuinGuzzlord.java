@@ -25,21 +25,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Ultra Ruin's Guzzlord eats: the one met at the zone's spot (WormholeDestinations.spawnWild) is turned away from
- * the arrival and gets the aspect EATING, which the resolver {@code 0799_guzzlord/1_guzzlord_eating.json} maps to the
- * poser {@code cobblemon:guzzlord_eating}: out of battle it loops {@code animation.guzzlord_eating.eat}, the game's own
- * eating motion, and in battle it stands in its model's idle.
- * <p>
- * It notices its player within WAKE of its hitbox and HEIGHT of its feet, or when a battle with it starts or it is hurt,
- * each player only ever waking their own (OwnEncounters). The aspect becomes TURNING (the same poser's stomping on the
- * spot) while it turns to them, eased over TURN_TICKS, then ROARING (that poser's idle), in which it plays
- * {@code animation.guzzlord_roar.roar} from ROAR_TICK, once the blend out of the stomping is over, and cries at the top
- * of it (CRY_TICK). Pose changes blend in the poser; the last one, off it at DONE_TICK, is between two equal idles. From
- * then on it is an ordinary wild one with AI. While it has any of the STAGES a thrown ball is cancelled on hitting it, as
- * a sleeping Xurkitree's is. The stage is saved with it: one still EATING when it loads eats on, one that was turning or
- * roaring is over it. While it turns its body follows it on both sides (GuzzlordTurnMixin).
- * When caught the aspects go, so a caught Guzzlord poses as any other. The poser and animations are built from the
- * player's own ATM x MSD (MsdTransforms); without them it just stands and turns.
+ * The Ultra Ruin's Guzzlord. It eats until you come close or a battle starts, then turns, roars and becomes an
+ * ordinary wild Pokemon. It can't be caught before that. If it's saved halfway through the turn or roar, it
+ * skips the rest.
  */
 public final class RuinGuzzlord {
     private static final String EATING = "hyperspace_eating", TURNING = "hyperspace_turning", ROARING = "hyperspace_roaring";
@@ -150,7 +138,7 @@ public final class RuinGuzzlord {
                 && entity.getBoundingBox().distanceToSqr(player.position()) < WAKE * WAKE;
     }
 
-    /** The turn is carried on from tick to tick, so a player crossing behind it never flips which way it goes round. */
+    /** Keeps turning the same way, even if the player crosses behind it. */
     private static void turn(PokemonEntity entity, Meal meal, @Nullable Player player) {
         if (player != null) {
             meal.turn += Mth.wrapDegrees(WildsShadows.facing(entity.position(), player.position()) - meal.from - meal.turn);

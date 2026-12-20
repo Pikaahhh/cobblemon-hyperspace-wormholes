@@ -14,13 +14,7 @@ import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * Never culls a rider coming out of a wormhole (drawn at the mouth, away from its hitbox), the Ultra Burst Necrozma
- * (its core rises far out of its hitbox), a Wilds shadow in a zone, another player in the mod's worlds
- * (UltraDimensions.isUltra) or one of the mod's still Pokemon (StaticPokemon), by having their renderers treat them as
- * noCulling.
- * That skips the game's frustum test and the culling mods' hooks; the distance check still applies.
- */
+/** Some of our entities are drawn far outside their hitbox, so the frustum test and culling mods would drop them. */
 @Mixin(EntityRenderer.class)
 public abstract class EntityCullingMixin {
     @ModifyExpressionValue(method = "shouldRender", at = @At(value = "FIELD",

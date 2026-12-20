@@ -22,12 +22,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Pokemon that come out of a wormhole into Ultra Space stay until the area is left: keep marks them persistent so
- * Cobblemon's despawner never takes them, and tags them with TAG, VISIT and the world's visit number (a player's own,
- * OwnEncounters, with that player's number too). A visit ends when no player (spectators count) is left in the world,
- * checked every SWEEP_EVERY ticks, and for a player's own when that player leaves; the number goes up and every tagged
- * wild Pokemon of it that isn't in a battle is removed, as is any in an unloaded chunk when it loads. A disconnect can
- * come in on the network thread, where C2ME refuses to unload entities, so it's looked at on the server thread.
+ * Keeps Pokemon from a wormhole around until everyone has left the area, then removes them. A disconnect can
+ * come in on the network thread, where C2ME refuses to unload entities, so that's handled on the server thread.
  */
 public final class UltraStays {
     private static final String TAG = "hyperspace_wormholes.ultra_space";

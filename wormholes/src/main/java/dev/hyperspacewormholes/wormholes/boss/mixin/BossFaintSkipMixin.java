@@ -10,9 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Skips Cobblemon's faint for a boss Pokemon's battle copy. The shared HP never reaches 0, but a move that faints
- * outright (Destiny Bond, Perish Song) can still knock it out inside one battle; that battle then ends as that
- * trainer's win, while the real boss (the copy's entity) keeps standing for everyone else.
+ * Moves like Destiny Bond can still knock a boss out inside one battle. That trainer wins, but the real boss has
+ * to keep standing for everyone else.
  */
 @Mixin(FaintInstruction.class)
 public abstract class BossFaintSkipMixin {

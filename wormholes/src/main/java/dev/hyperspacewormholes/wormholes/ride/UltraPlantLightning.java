@@ -14,10 +14,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/**
- * Harmless lightning that strikes the open ground around players in the Ultra Plant, just for show. STATUE_SHARE of
- * the strikes go to the star of a statue Xurkitree within STRIKE_RANGE instead, when one stands there.
- */
+/** Harmless lightning around players in the Ultra Plant. Some of it hits the statue Xurkitrees. */
 public final class UltraPlantLightning {
     private static final int STRIKE_EVERY_TICKS = 70;
     private static final int STRIKE_RANGE = 72;

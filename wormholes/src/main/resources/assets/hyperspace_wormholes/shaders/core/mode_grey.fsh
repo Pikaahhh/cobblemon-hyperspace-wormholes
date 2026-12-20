@@ -1,6 +1,6 @@
 #version 150
 
-// The mode screen's greyscale: a copy of the screen, drawn back mixed towards its luminance by the vertex alpha.
+// Draws a copy of the screen back in grey. The vertex alpha is how grey.
 uniform sampler2D Sampler0;
 
 in vec2 texCoord0;

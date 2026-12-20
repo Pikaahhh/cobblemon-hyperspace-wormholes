@@ -10,7 +10,10 @@ import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Accepts a challenge to the Ultra Crater's giant catchable Celesteela from the end of the walk: Cobblemon's server only starts a wild battle when the player's look reaches the Pokemon within battleWildMaxDistance (12) with no block first, and the giant's body is further off than that from there, so a player looking at its body within CraterGiants.inReach counts too (the client side: mixin/CraterGiantReachMixin). */
+/**
+ * Cobblemon only starts a battle within battleWildMaxDistance, and the giant Celesteela's body is further than
+ * that from the end of the walk. CraterGiantReachMixin is the client's half.
+ */
 @Mixin(value = ChallengeHandler.class, remap = false)
 public abstract class CraterGiantChallengeMixin {
     @WrapOperation(method = "handle",

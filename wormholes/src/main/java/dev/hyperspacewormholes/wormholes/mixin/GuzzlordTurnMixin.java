@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Turns the Ultra Ruin's Guzzlord whole while it wakes (RuinGuzzlord.turns): a mob standing still turns its head, and each
- * client works out its body after that on its own, so without this the body would still be coming round as it roars.
+ * A mob standing still turns its head first and its body later, so Guzzlord would still be coming round as it
+ * roars.
  */
 @Mixin(BodyRotationControl.class)
 public abstract class GuzzlordTurnMixin {

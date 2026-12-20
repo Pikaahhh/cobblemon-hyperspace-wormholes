@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Tilts Cliff World's swooping Pokemon nose-down as it dives: while it is still a flying shadow (WildsShadows.isFlyingShadow) its model is turned about its middle by the entity's pitch, which WildsShadows sets along the swoop (0 while circling and once landed). Cobblemon's PokemonRenderer keeps vanilla's setupRotations, so this runs after its turn to face the way it flies. */
+/** Tilts Cliff World's swooping Pokemon nose-down as it dives. */
 @Mixin(LivingEntityRenderer.class)
 public abstract class WildsSwoopTiltMixin {
     @Inject(method = "setupRotations", at = @At("TAIL"))

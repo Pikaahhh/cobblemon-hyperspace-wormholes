@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Coming out of the wormhole at the end of a ride: holds you on your landing spot while clients show you gliding out. */
+/** Holds you on your landing spot while clients show you gliding out. */
 public final class RiderArrival {
     private static final int EMERGE_TICKS = 80;
     private static final int SETTLE_TICKS = 15;

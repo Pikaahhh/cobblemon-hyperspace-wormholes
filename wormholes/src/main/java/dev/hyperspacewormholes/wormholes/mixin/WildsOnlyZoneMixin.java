@@ -12,12 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * No feature but Crag World's rocks (ZoneRocksFeature) generates in the Ultra Space Wilds, the Ultra Deep Sea and the
- * Ultra Megalopolis (UltraZones.ZONE_ONLY), beside the zone's own structure (ZoneStructure): any feature that ends up
- * in their biomes, such as Cobblemon's medicinal leeks in Water World or whatever another mod adds to many biomes,
- * is skipped there.
- */
+/** Skips every feature from Cobblemon or other mods in worlds that are only their zone. */
 @Mixin(PlacedFeature.class)
 public class WildsOnlyZoneMixin {
     @Inject(method = "placeWithBiomeCheck", at = @At("HEAD"), cancellable = true)

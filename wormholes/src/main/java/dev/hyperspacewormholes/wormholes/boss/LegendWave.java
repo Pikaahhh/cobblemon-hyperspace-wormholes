@@ -28,16 +28,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A wave of legendaries taking the boss's place in every trainer's battle against it, without ending the battle. Boss
- * fights with Rules.lopsided are doubles with one slot each, so callIn only grows the wild side: it puts a copy of each
- * legendary (drawn as the real one, Bosses.link) into the BossActor's slots with no Showdown switch, which would recall
- * the real entities, and ShowdownPool.callIn swaps them in. The legendaries are real wild Pokemon in the arena (no AI,
- * unhurtable, uncatchable) whose HP is one pool shared by every trainer's battle (stacked boss HP bars, BossHudPayload).
- * finish hands the battles back to the boss once every pool is empty. Like the boss's, each bar drops when that
- * trainer's battle plays the hit.
+ * Legendaries taking the boss's place without ending the battles. A normal Showdown switch would recall the real
+ * entities, so ShowdownPool swaps them in behind its back.
  */
 public final class LegendWave {
-    /** Ticks after the last legendary faints to let the faints play; and the most to wait for them. */
+    /** In ticks: how long the last faints get to play, and the most to wait for them. */
     private static final int END_AFTER = 60, END_LIMIT = 900, AI_SKILL = 5;
 
     private final Boss boss;
@@ -48,10 +43,7 @@ public final class LegendWave {
     private boolean closed;
     private int clearedTicks;
 
-    /**
-     * A trainer fighting the wave: their copies of the legendaries (copy uuid to the legendary's index, legendOf), and the
-     * HP fraction each legendary's bar shows them (-1 until set) with how long it has waited on an idle battle.
-     */
+    /** shown is the HP fraction each bar is at, or -1 until set. */
     private static final class Fighter {
         final Boss.Trainer trainer;
         final List<Pokemon> copies;
@@ -139,7 +131,6 @@ public final class LegendWave {
                 new BattleSwitchPokemonPacket(pnx, pokemon, false, null), false);
     }
 
-    /** Brings the wave into every battle that hasn't got it, drops finished ones and keeps the HP bars current. */
     public void tick() {
         fighters.values().removeIf(f -> {
             if (f.trainer.live()) return false;
@@ -161,7 +152,6 @@ public final class LegendWave {
         }
     }
 
-    /** Each legendary's bar for this trainer: held while their battle plays, caught up once it has been idle a moment. */
     private void bars(Fighter f) {
         boolean playing = f.trainer.live() && Boss.busy(f.trainer);
         for (int i = 0; i < legends.size(); i++) {
@@ -177,7 +167,6 @@ public final class LegendWave {
         }
     }
 
-    /** Cobblemon played out an HP change in this trainer's battle for one of the wave (Boss.healthShown): its bar shows it. */
     void healthShown(Boss.Trainer t, Object allyPacket, Object opponentPacket) {
         Fighter f = fighters.get(t.player);
         if (f == null || !(allyPacket instanceof BattleHealthChangePacket ally)) return;
@@ -206,7 +195,7 @@ public final class LegendWave {
         return state == null ? 0f : state.hp() / (float) Math.max(1, state.max());
     }
 
-    /** Sets every legendary still standing to this much of its HP (/boss hp, a test aid; 0 beats them). */
+    /** For /boss setHP. 0 beats them. */
     void setHpFraction(double fraction) {
         for (String id : pools) {
             ShowdownPool.State state = ShowdownPool.read(id);
@@ -222,24 +211,23 @@ public final class LegendWave {
         return true;
     }
 
-    /** It is cleared and every battle has shown it. */
+    /** Every battle has to have shown it too. */
     public boolean settled() {
         if (!cleared() || clearedTicks < END_AFTER) return false;
-        // a replacement still to choose would be lost in the hand back, and nobody can take the next turn without one
+        // a replacement still to be chosen would be lost, and nobody can take the next turn without one
         for (Fighter f : fighters.values()) if (f.trainer.live() && ShowdownPool.switching(f.trainer.battle.getBattleId().toString())) return false;
         if (clearedTicks >= END_LIMIT) return true;
         for (Fighter f : fighters.values()) if (f.trainer.live() && Boss.busy(f.trainer)) return false;
         return true;
     }
 
-    /** Hands every battle back to the boss, still between turns, and closes the wave. */
     public void finish() {
         for (Fighter f : fighters.values()) {
             Boss.Trainer t = f.trainer;
             if (!t.live()) continue;
             BossActor actor = t.actor;
             actor.wave = false;
-            // an answer for the wave's slots that never went out, or the next dispatch reads it against one slot and throws
+            // an answer that never went out would be read against one slot next turn, and throw
             actor.getResponses().clear();
             BattlePokemon own = actor.getPokemon();
             actor.getPokemonList().clear();

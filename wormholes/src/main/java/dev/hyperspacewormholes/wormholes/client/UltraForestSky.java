@@ -14,16 +14,13 @@ import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/**
- * The Ultra Forest's sky: misty green at the horizon fading to a soft blue overhead, with a sun where the light shafts
- * come from and slow drifting clouds. Mostly seen through the holes in the leaf roof.
- */
+/** The Ultra Forest's sky, mostly seen through holes in the leaf roof. */
 public final class UltraForestSky {
     private static final float RADIUS = 100;
     private static final int SEGMENTS = 48;
     private static final float[] ELEVATIONS = {-90, 0, 8, 28, 55, 78, 90};
     private static final float[][] COLOURS = {null, null, rgb(0x3E6B5E), rgb(0x4F93A8), rgb(0x6FB6D8), rgb(0x9ACFEA), rgb(0xB4DDF0)};
-    /** The sun: west of overhead by as much as the light shafts lean. */
+    /** Leans west as much as the light shafts do. */
     private static final float SUN_ELEVATION = 84 * Mth.DEG_TO_RAD, SUN_BEARING = Mth.PI;
     private static final float[] SUN = rgb(0xFFF9E8), GLOW = rgb(0xFFE9B8), CLOUD = rgb(0xFFFFFF);
     private static final int CLOUDS = 14;
@@ -49,7 +46,7 @@ public final class UltraForestSky {
             }
         }
         draw(dome);
-        // the sun, its glow and the clouds are light added onto the sky
+        // added onto the sky as light
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
         Vector3f sun = direction(SUN_ELEVATION, SUN_BEARING);
@@ -57,7 +54,7 @@ public final class UltraForestSky {
         disc(light, pose, sun, 30 * Mth.DEG_TO_RAD, GLOW, 0.07f, 0f);
         disc(light, pose, sun, 9 * Mth.DEG_TO_RAD, GLOW, 0.16f, 0f);
         disc(light, pose, sun, 3.2f * Mth.DEG_TO_RAD, SUN, 1f, 0.85f);
-        // cloud wisps drifting slowly east
+        // drift slowly east
         float t = (float) ((level.getGameTime() % 240000L) + partialTick) / 24000f;
         for (int i = 0; i < CLOUDS; i++) {
             float seed = i * 0.6180339f;
@@ -79,7 +76,7 @@ public final class UltraForestSky {
         if (mesh != null) BufferUploader.drawWithShader(mesh);
     }
 
-    /** A round soft light at dir, radius in radians: alpha centre in the middle fading to edge at the rim. */
+    /** radius is in radians. */
     private static void disc(BufferBuilder b, Matrix4f pose, Vector3f dir, float radius, float[] c, float centre, float edge) {
         Vector3f[] frame = frame(dir);
         int n = 32;
@@ -91,7 +88,6 @@ public final class UltraForestSky {
         }
     }
 
-    /** A cloud wisp: an oval three times as long (east-west) as it is wide, white, soft at its rim. */
     private static void wisp(BufferBuilder b, Matrix4f pose, Vector3f dir, float radius, float alpha) {
         Vector3f[] frame = frame(dir);
         int n = 24;

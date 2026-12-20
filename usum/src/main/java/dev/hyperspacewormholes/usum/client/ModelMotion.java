@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The model motions the server sends (ModelMotionPayload): per entity the latest curve, played on the level's game time from its start and applied to the pose of the entity's model while Cobblemon draws it (mixin.ModelMotionMixin).
- * The curve is a shift along the body's facing, up and to its right, a turn about the middle of its hitbox and a scale along its side, up and facing axes about its feet (0 hides it). Only the drawing moves, not the entity, hitbox or position; a curve is dropped after its last key.
+ * Plays the model motions the server sends (ModelMotionKeyframe). Only the drawing moves, not the entity or its
+ * hitbox.
  */
 public final class ModelMotion {
     private static final Map<Integer, Motion> MOTIONS = new HashMap<>();
@@ -68,11 +68,7 @@ public final class ModelMotion {
         return true;
     }
 
-    /**
-     * The model motion's own transform for an entity right now, relative to its feet in world axes (what push puts on
-     * the drawing pose), into {@code out}; false (out untouched) when no motion plays. client.BodyLocators puts the
-     * body locators through it so effects on them move with the drawn model.
-     */
+    /** The motion's transform right now, relative to the entity's feet. False when none is playing. */
     public static boolean matrix(LivingEntity entity, float partialTicks, Matrix4f out) {
         float[] v = values(entity, partialTicks);
         if (v == null) return false;
@@ -82,7 +78,7 @@ public final class ModelMotion {
         return true;
     }
 
-    /** The key values (forward, up, side, pitch, yaw, roll, scale side, up, forward at 1..9) at this moment. */
+    /** In key order, without the seconds. */
     private static float @Nullable [] values(LivingEntity entity, float partialTicks) {
         if (MOTIONS.isEmpty()) return null;
         Motion motion = MOTIONS.get(entity.getId());
@@ -106,10 +102,7 @@ public final class ModelMotion {
         return v;
     }
 
-    /**
-     * Puts key values v (as values() gives them) on a pose whose origin is the entity's feet: shift along the body's
-     * facing, up and to its right, turn about the middle of its hitbox, scale about its feet.
-     */
+    /** The pose's origin has to be the entity's feet. */
     public static void apply(PoseStack pose, float[] v, float bodyYaw, float middle) {
         pose.translate(0, middle, 0);
         pose.mulPose(Axis.YP.rotationDegrees(-bodyYaw));

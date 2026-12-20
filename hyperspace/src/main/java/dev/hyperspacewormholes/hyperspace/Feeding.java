@@ -32,13 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Feed a donut to Hoopa (or anything in the can_feed_donut tag) at a spatial distortion and, like in Legends Z-A, its
- * power turns the distortion into a portal to Hyperspace. Right-click Hoopa with the donut, or right-click the
- * distortion while a Hoopa is in your party; Hoopa plays the DLC's scene (HoopaFeed) and the portal opens at its throw,
- * but a fainted Hoopa or one in a battle opens it straight away. Space at the distortion is checked before Hoopa eats,
- * so a refused donut is kept; away from a distortion Hoopa won't eat it and you're pointed to the nearest one.
- */
+/** Feeding Hoopa a donut at a spatial distortion opens a portal there. Anything in the can_feed_donut tag works too. */
 public class Feeding {
     private static Set<ResourceLocation> feeders = Set.of();
     private static final Map<UUID, Integer> lastClick = new HashMap<>();

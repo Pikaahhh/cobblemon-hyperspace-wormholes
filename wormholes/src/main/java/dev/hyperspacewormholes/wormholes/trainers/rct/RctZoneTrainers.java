@@ -36,11 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * The Radical Cobblemon Trainers side of the Ultra world trainers, loaded only when rctapi is installed (ZoneTrainers).
- * Registers players while they're online and each trainer in data/NAMESPACE/zone_trainers/*.json as an RCT NPC
- * trainer, and runs their battles (singles, no healing, an uncatchable copy of the team each time).
- */
+/** Runs the Ultra world trainers' battles through Radical Cobblemon Trainers API. Only loaded when that's installed. */
 public final class RctZoneTrainers {
     private static final RCTApi API = RCTApi.initInstance(Wormholes.MOD_ID);
     private static List<ZoneTrainerFile> files = List.of();
@@ -127,7 +123,7 @@ public final class RctZoneTrainers {
         return player.getUUID().toString();
     }
 
-    /** Starts the battle between player and the person's RCT trainer, standing as entity; the battle's id, or null. */
+    /** entity is what stands in for the trainer. Returns the battle's id, or null. */
     static @Nullable UUID start(ServerPlayer player, ZoneTrainerFile file, ZoneTrainerFile.Person person, LivingEntity entity) {
         TrainerRegistry registry = API.getTrainerRegistry();
         TrainerNPC npc = registry.getById(trainerId(file, person), TrainerNPC.class);

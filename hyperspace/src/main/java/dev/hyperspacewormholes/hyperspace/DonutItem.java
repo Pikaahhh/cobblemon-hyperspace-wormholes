@@ -17,9 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The donut item. Keeps its berries, icing, sprinkles and glint on the stack. Like Legends Z-A, the icing and name come
- * from the donut's strongest flavour (Meringue, Curry, Jam, Chocolate, Cream, or Rainbow on a tie) and the berry it has
- * the most of, and the name and tooltip show its stars.
+ * The berries, icing, sprinkles and glint are kept on the stack. The strongest flavour picks the icing, as in
+ * Legends Z-A.
  */
 public class DonutItem extends Item {
     public static final List<String> ICINGS = List.of(

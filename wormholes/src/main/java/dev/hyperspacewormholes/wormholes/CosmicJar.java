@@ -19,9 +19,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.List;
 
-/**
- * Fills with cosmic energy from wormhole trips and the Item Analyser; once full, it calls a Cosmog with a golden apple.
- */
+/** Fills up from wormhole trips and the Item Analyser. A full one calls a Cosmog with a golden apple. */
 public final class CosmicJar extends Item {
     public static final int CAPACITY = 4;
 

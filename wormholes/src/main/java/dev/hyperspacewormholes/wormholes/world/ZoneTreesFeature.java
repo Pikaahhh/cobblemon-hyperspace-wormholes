@@ -13,9 +13,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * A zone's own swole trees (Zone files NAME_treeN, cut from the zone by tools/zones/ub/build.py) standing on their own across its world: maybe one in each CELL-block square (CHANCE), at a hashed spot, tree and quarter turn, none within CLEAR of a copy of the zone and none within CELL of another of the same tree (of the two, only the one with the lower rank grows, so every chunk agrees).
- * Each stands with its anchor (the game's canopy height at its trunk) CANOPY above the ground there as the noise lays it (the generator's base height, the same from every chunk, never below the sea), so it towers over the jungle's own canopy.
- * Every chunk it reaches builds its own part; the trunks run on down past the ground and the jungle trees grow up around them afterwards.
+ * The Ultra Jungle's giant trees out in the rest of its world, at most one per cell. Two of the same kind are
+ * never close together: the one with the lower rank grows, so every chunk agrees.
  */
 public class ZoneTreesFeature extends CellFeature {
     private static final int CELL = 256, EDGE = 32, CLEAR = 400, CANOPY = 30, REACH = 110;

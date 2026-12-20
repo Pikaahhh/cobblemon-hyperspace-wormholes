@@ -9,7 +9,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Skips Cobblemon's faint for the Megalopolis Necrozma: no fainted line, no zero health and no BATTLE_FAINTED, so nothing that rewards a fainted wild Pokemon fires (Mega Stones). Showdown still ends the battle as a win; the boss stays standing (BossHealthMixin) and NecrozmaFight moves on to the next phase. */
+/**
+ * Skips the faint for Ultra Megalopolis's Necrozma, so nothing that rewards one fires, like Mega Stones.
+ * NecrozmaFight moves on to its next phase instead.
+ */
 @Mixin(FaintInstruction.class)
 public abstract class BossFaintMixin {
     @Inject(method = "invoke", at = @At("HEAD"), cancellable = true, remap = false)

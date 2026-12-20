@@ -9,7 +9,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 import java.util.Map;
 
-/** Access to the sound engine's playing channels, how loud it plays a sound and whether it's loaded. */
 @Mixin(SoundEngine.class)
 public interface SoundEngineAccessor {
     @Accessor("instanceToChannel")

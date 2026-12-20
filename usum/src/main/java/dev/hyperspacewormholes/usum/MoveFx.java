@@ -18,8 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The move-animation steps the signature-move animations' data can't do on its own, added to Cobblemon's action effect keyframe types: a camera shake, a wait for a projectile to cross the real user-to-target gap, a render-only model motion of the user or target, the real Ultra Sun move sounds and the stand-in sounds of a plain build.
- * Shake and model motion run with the battle on the server and hand the effect to players within {@value #RANGE} blocks of the battling Pokemon; the clients draw it (client.MoveFxClient, client.ModelMotion), the shake behind its own toggle in config/horizons_movefx.json. The assets use the {@value #NAMESPACE} namespace.
+ * Extra steps for Cobblemon's move animations: camera shakes, waiting for a projectile to land, moving the
+ * user's or target's model, and extra sounds. They're sent to players within {@value #RANGE} blocks.
  */
 public final class MoveFx {
     public static final String MOD_ID = "hyperspace_wormholes";

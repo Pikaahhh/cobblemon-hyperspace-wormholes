@@ -17,9 +17,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Objects;
 
-/**
- * Puts the third-person camera where RideCamera says during the ride.
- */
 @Mixin(Camera.class)
 public abstract class CameraZoomMixin {
     @Shadow

@@ -8,7 +8,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Lets AdvancementLayout put our pages' advancements on their spots once vanilla has laid a tab out. */
 @Mixin(TreeNodePosition.class)
 public class AdvancementLayoutMixin {
     @Inject(method = "run", at = @At("TAIL"))

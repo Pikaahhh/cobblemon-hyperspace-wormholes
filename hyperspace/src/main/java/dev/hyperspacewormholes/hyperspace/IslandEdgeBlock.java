@@ -5,9 +5,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Stops players (and whatever they're riding) walking off the edge of an island into the void.
- */
+/** Stops players and their mounts walking off an island into the void. */
 public class IslandEdgeBlock {
     private static final double DEPTH = 64;
     private static final double MARGIN = 0.5;
@@ -46,7 +44,7 @@ public class IslandEdgeBlock {
         return next < 4 && next < now;
     }
 
-    /** How many of the box's corners, pushed out by MARGIN, have ground somewhere below them. */
+    /** How many corners of the box, pushed out by MARGIN, have ground below them. */
     private static int support(Entity mover, AABB box) {
         double x0 = box.minX - MARGIN, x1 = box.maxX + MARGIN, z0 = box.minZ - MARGIN, z1 = box.maxZ + MARGIN;
         return below(mover, box, x0, z0) + below(mover, box, x0, z1) + below(mover, box, x1, z0) + below(mover, box, x1, z1);

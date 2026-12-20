@@ -17,9 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.function.Predicate;
 
 /**
- * Works out what the Hyperspace advancements tab shows with HyperspaceAdvancements.visibility instead of vanilla's
- * two-steps-ahead rule, and has the tab checked whenever a player's advancements load, so its root shows before
- * anything in it is done. Every other tab is left to vanilla.
+ * Uses HyperspaceAdvancements.visibility for our tab. It's checked when a player's advancements load too, so the
+ * root shows before anything is done.
  */
 @Mixin(PlayerAdvancements.class)
 public class PlayerAdvancementsMixin {

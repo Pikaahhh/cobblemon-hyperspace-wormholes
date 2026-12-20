@@ -38,11 +38,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Stands the people from the zone trainer files in their Ultra world as Cobblemon NPCs when a player comes within
- * SPAWN_RANGE, and removes them once nobody is within DESPAWN_RANGE. A trainer who sees a player who can battle shows
- * a "!", walks up, says their line and starts a battle (RctZoneTrainers.start). Each trainer battles each player once
- * per visit; a loss or run lets them try again after RETRY_TICKS. Right-clicking a trainer starts the battle or gives
- * their line.
+ * Puts the zone trainers in their worlds as Cobblemon NPCs while players are near. One who sees a player walks
+ * up, says their line and starts a battle, once per visit unless the player loses or runs.
  */
 public final class TrainerPosts {
     static final String TAG = "hyperspace_wormholes.zone_trainer";
@@ -427,7 +424,7 @@ public final class TrainerPosts {
         return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
     }
 
-    /** The top of the highest ground at x, z that a person fits on, searched down from just above guess. */
+    /** The highest ground a person fits on, searching down from just above guess. */
     static double standY(Level level, double x, double z, double guess) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int top = Mth.floor(guess) + 3;

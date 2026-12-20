@@ -57,9 +57,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Client side of quick battles: aiming at a target with your crosshair, the four move tiles in the bottom right, the
- * move keys that fire them (their own controls, 1 to 4 by default), and the marker over whatever you're aiming at.
- * A move key is read off the keyboard as well as by its clicks. While aiming, a hotbar key on the same key as a move key doesn't change the slot.
+ * Aiming, move tiles and keys for quick battles. Keys are also read straight off the keyboard and mouse, so a
+ * move key still works when another control shares it.
  */
 public class QuickBattleTargeting {
     public static final KeyMapping TARGET = new KeyMapping("key.hyperspace_wormholes.target",
@@ -117,7 +116,7 @@ public class QuickBattleTargeting {
             busy = false;
         });
         NeoForge.EVENT_BUS.addListener((RenderGuiEvent.Post event) -> {
-            // the tiles are blitted straight, and the HUD still has depth testing on here
+            // the HUD still has depth testing on here
             RenderSystem.disableDepthTest();
             render(event.getGuiGraphics(), event.getPartialTick());
             RenderSystem.enableDepthTest();
@@ -133,7 +132,7 @@ public class QuickBattleTargeting {
         while (TARGET.consumeClick()) presses++;
         if (shared) while (mc.options.keyPickItem.consumeClick()) presses++;
         boolean held = held(mc);
-        // Only worked out when the key is in use, since finding your sent-out Pokemon searches 48 blocks around you.
+        // only worked out when the key is in use, since finding your Pokemon searches 48 blocks around you
         boolean ready = (presses > 0 || held && holding) && mc.player != null && mc.level != null && mc.screen == null
                 && CobblemonClient.INSTANCE.getBattle() == null && commander(mc) != null;
         if (presses > 0) {
@@ -179,8 +178,8 @@ public class QuickBattleTargeting {
     }
 
     /**
-     * Whether this move key went down since the last tick: a click, or the key found down now and not before. On a key
-     * another control shares, clicks don't count, so holding a hotbar key doesn't keep using the move.
+     * True on the tick the key goes down. Clicks don't count on a key another control shares, or holding a
+     * hotbar key would keep using the move.
      */
     private static boolean pressed(Minecraft mc, int slot) {
         KeyMapping key = MOVE_KEYS[slot];

@@ -9,11 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Draws the beaten Necrozma a little into the Megalo Tower's floor at the end of the boss fight (NecrozmaSceneCinematic.sink),
- * as a move of the drawn model only, made where Cobblemon's renderer starts posing it so nothing that places the entity
- * can undo it. The pose itself is left as its animation has it. It runs on every client that draws it.
- */
+/** Lowers only the drawn model into the floor, so nothing that places the entity can undo it. */
 @Mixin(LivingEntityRenderer.class)
 public abstract class NecrozmaSinkMixin {
     @Inject(method = "setupRotations(Lnet/minecraft/world/entity/LivingEntity;Lcom/mojang/blaze3d/vertex/PoseStack;FFFF)V",

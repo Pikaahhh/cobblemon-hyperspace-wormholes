@@ -6,10 +6,8 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Map;
 
 /**
- * Where everything sits on the Hyperspace and Wormholes advancement pages, in vanilla's units (a tile is 28 by 27
- * pixels), used by AdvancementLayoutMixin in place of vanilla's tidy columns.
- * Hyperspace fans out from Enter Hyperspace and Wormholes zigzags along its one long chain; an advancement with no spot
- * here keeps vanilla's.
+ * Hand-placed spots for our advancement pages, as vanilla's layout makes one long line of the wormhole chain. In
+ * vanilla's units: a tile is 28 by 27 pixels.
  */
 public final class AdvancementLayout {
     private static final Map<String, float[]> SPOTS = Map.ofEntries(

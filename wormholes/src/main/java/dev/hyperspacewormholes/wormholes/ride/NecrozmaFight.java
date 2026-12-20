@@ -63,9 +63,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The boss fight against fused Necrozma on the Megalo Tower's summit in the Ultra Megalopolis. Right-clicking it starts
- * one boss.Boss for the party after a screen transition, with an Ultra Burst cutscene at half HP and a defeat scene at
- * 1 HP, then a weakened catchable copy per party trainer.
+ * The Necrozma fight at the top of the Megalo Tower: an Ultra Burst at half HP, a defeat scene at 1 HP, then a
+ * weakened copy for each trainer to catch.
  */
 public final class NecrozmaFight {
     public static final String TAG = "hyperspace_wormholes.necrozma_boss";
@@ -189,7 +188,7 @@ public final class NecrozmaFight {
                 && entity.getTags().contains(TAG);
     }
 
-    /** Whether this player is in a fight party while one of its scenes has them (MegaloKeepOut leaves them be then). */
+    /** MegaloKeepOut leaves them alone during a scene. */
     public static boolean inScene(ServerPlayer player) {
         for (Fight f : FIGHTS) {
             if ((f.stage == Stage.OPENING || f.stage == Stage.BURST || f.stage == Stage.DEFEAT)
@@ -202,7 +201,7 @@ public final class NecrozmaFight {
         return PRIZES.containsKey(entity);
     }
 
-    /** Makes a boss's catchable copy this player's alone: only they see it and only their balls reach it. */
+    /** Only they see this copy, and only their balls reach it. */
     public static void prize(PokemonEntity copy, UUID owner) {
         PRIZES.put(copy, owner);
     }
@@ -211,7 +210,6 @@ public final class NecrozmaFight {
         PRIZES.remove(copy);
     }
 
-    /** Whose catchable copy it is, or null (OwnEncounters.hiddenFrom). */
     static @Nullable UUID prizeOwner(Entity entity) {
         return PRIZES.isEmpty() || !(entity instanceof PokemonEntity) ? null : PRIZES.get(entity);
     }
@@ -639,7 +637,7 @@ public final class NecrozmaFight {
         }
         f.challenger = players.getFirst().getUUID();
         Boss boss = Bosses.adopt(f.boss, def(), f.variant(), new Rules(f));
-        // hard mode when the challenger has beaten Necrozma before; whoever triggered it decides
+        // hard mode if whoever started the fight has beaten Necrozma before
         if (!boss.hard() && (players.getFirst().server.getGameRules().getBoolean(Wormholes.ENABLE_HARD_BOSS_MODE) || players.getFirst().getExistingData(Wormholes.NECROZMA_BEATEN).orElse(false))) Bosses.harden(boss);
         f.boss.setNoGravity(false);
         int joined = 0;

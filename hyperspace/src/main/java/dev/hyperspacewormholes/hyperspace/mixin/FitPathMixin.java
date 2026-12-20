@@ -12,10 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Cobblemon's pathfinder thinks every Pokemon is one block wide, so big ones walk into gaps they can't fit and get
- * stuck. For Pokemon we walk somewhere ourselves (quick-battle chases and herd followers, tagged
- * hyperspace_wormholes_fit_path), a step only counts if the whole hitbox fits, so they go around instead. Anything a
- * block wide or smaller is left alone.
+ * Cobblemon's pathfinder treats every Pokemon as one block wide, so big ones get stuck in gaps. For Pokemon
+ * tagged hyperspace_wormholes_fit_path a step only counts if the whole hitbox fits.
  */
 @Mixin(value = OmniPathNodeMaker.class, remap = false)
 public abstract class FitPathMixin extends NodeEvaluator {

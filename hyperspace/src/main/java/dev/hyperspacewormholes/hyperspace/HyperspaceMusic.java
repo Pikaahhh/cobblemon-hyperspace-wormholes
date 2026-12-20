@@ -19,17 +19,11 @@ import net.neoforged.neoforge.common.NeoForge;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Plays the Hyperspace music while you're there, keeps it going through battles and turns Reactive Music down
- * meanwhile. Songs blend into the next over BLEND_TICKS and are levelled to the quietest (MIXES, -17.9 LUFS); ones with
- * loop points (SeamlessLoopStream) play their intro and loop, then the loop once more. When the Hoopa event's glitch
- * starts (HoopaEvent.Glitch, through HoopaGlitch) the music tears up, dropping out and sagging in pitch until silent,
- * and stays that way until Glitch(0) or you leave.
- */
+/** Hyperspace's music. It keeps going through battles and turns Reactive Music down while it plays. */
 public class HyperspaceMusic {
     private static final int PASSES = 2, BLEND_TICKS = 120, TEAR_TICKS = 3;
     private static final Mix UNKNOWN = new Mix(0.75f, 0);
-    /** Each song's volume, and how long it is in seconds if it has no loop points. */
+    /** Evens out the volume between songs (-17.9 LUFS). Songs without loop points have their length in seconds too. */
     private static final Map<String, Mix> MIXES = Map.of(
             "hyperspace_wormholes:sounds/music/hyperspace.ogg", new Mix(0.75f, 203),
             "hyperspace_wormholes:sounds/music/dream_az.ogg", new Mix(0.6f, 212),
@@ -82,7 +76,7 @@ public class HyperspaceMusic {
             if (fadeAt >= 0 && age >= fadeAt + BLEND_TICKS) stop();
         }
 
-        /** A new tear every TEAR_TICKS: more of them silent and the pitch further off, sagging as it dies. */
+        /** More of the tears are silent as the song dies. */
         private void tear() {
             float t = 1f - glitchLeft / (float) glitchLength;
             if (glitchLeft % TEAR_TICKS == 0) {
@@ -112,9 +106,7 @@ public class HyperspaceMusic {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> tick(Minecraft.getInstance()));
     }
 
-    /**
-     * From HoopaEvent.Glitch: tears the music down over this many ticks and holds the silence; 0 lets it play again.
-     */
+    /** Breaks the music up over this many ticks, then keeps it silent; 0 lets it play again. */
     static void glitch(int ticks) {
         silent = ticks > 0;
         if (playing != null) playing.glitch(ticks);

@@ -37,49 +37,44 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * The Ultra Beasts white wormholes lead to, one file each in data/&lt;namespace&gt;/hyperspace_wormholes/ultra_beasts/,
- * read on server start and /reload. The mod's own are under its namespace (nihilego.json and so on); a datapack file at
- * the same id replaces one, and a file anywhere naming the same species is used instead of the mod's.
+ * The Ultra Beasts white wormholes lead to. Each has a file in
+ * data/&lt;namespace&gt;/hyperspace_wormholes/ultra_beasts/. A datapack file at the same id replaces ours, and
+ * so does one anywhere for the same species.
  * <pre>
  * {
- *   "species": "cobblemon:nihilego",        the Cobblemon species (default: the file's name)
- *   "white_wormhole_odds": [60, 2, 1, 1],   its weight with no rings, one, two and three, against the others'
- *   "home": "hyperspace_wormholes:ultra_deep_sea",  the dimension its wormhole leads to (default: none, the End)
- *   "progression": "required",              required, post_game or none (default post_game)
- *   "progress_as": "cobblemon:poipole",     counts as that Ultra Beast in Progression instead (Naganadel)
- *   "from_wormholes": false,                never waits past a wormhole (default true)
- *   "disabled": true                        takes it out: no wormhole leads to it and Progression doesn't ask for it
+ *   "species": "cobblemon:nihilego",  // default: the file's name
+ *   "white_wormhole_odds": [60, 2, 1, 1],  // weight with no rings, one, two and three
+ *   "home": "hyperspace_wormholes:ultra_deep_sea",  // dimension, default the End
+ *   "progression": "required",  // beaten before Necrozma; or post_game (default) or none
+ *   "progress_as": "cobblemon:poipole",  // counts as that one in Progression
+ *   "from_wormholes": false,  // default true; the odds can be left out when false
+ *   "disabled": true
  * }
  * </pre>
- * white_wormhole_odds can be left out when from_wormholes is false. They're used with the game's wormhole colours
- * (WormholeConfig.gameWormholeColours); without those a white wormhole picks among all Ultra Beasts evenly. Either way
- * ultraBeastWorldWeights in the gameplay settings scales each one.
- * In Progression, required ones are beaten before Necrozma and post_game ones come after it. With none, white wormholes can
- * lead to it at any point and it's battled and caught as in Standard.
- * The species doesn't need Cobblemon's ultra_beast label, but it's skipped if Cobblemon hasn't implemented it. Necrozma has
- * no file; it's always NECROZMA.
+ * The odds are only used with the game's wormhole colours. Without those they're all equally likely. A species
+ * Cobblemon hasn't implemented is skipped.
  */
 public final class UltraBeasts implements ResourceManagerReloadListener {
     private static final String DIRECTORY = Wormholes.MOD_ID + "/ultra_beasts";
     private static final int RINGS = 4;
-    /** The order they're weighed in. Any others follow, by id. */
+    /** Any others come after these, by id. */
     private static final List<String> ORDER = List.of("nihilego", "buzzwole", "pheromosa", "xurkitree", "kartana",
             "celesteela", "guzzlord", "necrozma", "stakataka", "blacephalon", "poipole");
-    /** AllTheMons x Mega Showdown only has a spawn file for these, not a model, so Cobblemon leaves them out. */
+    /** AllTheMons x Mega Showdown has a spawn file for this one but no model. */
     private static final Set<String> ATM_LACKS = Set.of("celesteela");
     public static final Beast NECROZMA = new Beast(Wormholes.id("necrozma"), "cobblemon:necrozma", "necrozma",
             new double[]{1, 1, 1, 1}, Wormholes.ULTRA_MEGALOPOLIS, Counts.NONE, null, true, false);
     private static volatile Loaded loaded = Loaded.of(Map.of());
-    /** The Ultra Beasts skipped at the last check, apart from the expected ones. */
+    /** From the last check, leaving out the expected ones. */
     private static volatile List<String> missing = List.of();
 
     public enum Counts { REQUIRED, POST_GAME, NONE }
 
-    /** One file's Ultra Beast. name is the species without its namespace, as progress and the settings keep it. */
+    /** name is the species without its namespace, as in the settings and saved progress. */
     public record Beast(ResourceLocation id, String species, String name, double[] odds, @Nullable ResourceKey<Level> home,
                         Counts counts, @Nullable String progressAs, boolean fromWormholes, boolean disabled) {}
 
-    /** The table with Necrozma in it, the Ultra Beasts by name, and the names of the disabled ones. */
+    /** table has Necrozma in it too. */
     private record Loaded(List<Beast> table, Map<String, Beast> byName, Set<String> disabled) {
         static Loaded of(Map<ResourceLocation, Beast> files) {
             Map<String, Beast> byName = new LinkedHashMap<>();
@@ -125,12 +120,12 @@ public final class UltraBeasts implements ResourceManagerReloadListener {
         });
     }
 
-    /** Every Ultra Beast that isn't disabled, and Necrozma, in weighing order. */
+    /** In weighing order, with Necrozma. */
     public static List<Beast> table() {
         return loaded.table();
     }
 
-    /** The Ultra Beast with this species name (namespace optional), or null if it has no file or is disabled. */
+    /** The namespace is optional. Null if it has no file or is disabled. */
     public static @Nullable Beast named(String species) {
         return loaded.byName().get(nameOf(species));
     }
@@ -139,19 +134,16 @@ public final class UltraBeasts implements ResourceManagerReloadListener {
         return loaded.disabled().contains(nameOf(species));
     }
 
-    /** Whether this species has a file that isn't disabled. */
     public static boolean listed(String species) {
         return loaded.byName().containsKey(nameOf(species));
     }
 
-    /** The world a white wormhole to this species (or Necrozma) leads to, or null if it has none. */
     public static @Nullable ResourceKey<Level> homeOf(String species) {
         String name = nameOf(species);
         Beast beast = name.equals(NECROZMA.name()) ? NECROZMA : loaded.byName().get(name);
         return beast == null ? null : beast.home();
     }
 
-    /** The ones whose home is this world, in table order. */
     public static List<Beast> livingIn(ResourceKey<Level> world) {
         return loaded.table().stream().filter(beast -> beast.home() == world).toList();
     }
@@ -180,7 +172,7 @@ public final class UltraBeasts implements ResourceManagerReloadListener {
                 now.disabled().isEmpty() ? "" : " (disabled: " + String.join(", ", now.disabled()) + ")");
     }
 
-    /** Reads one file. Throws IllegalArgumentException if something in it is wrong. */
+    /** Throws IllegalArgumentException if something in it is wrong. */
     private static Beast parse(ResourceLocation id, JsonObject json) {
         String species = json.has("species") ? json.get("species").getAsString().trim().toLowerCase(Locale.ROOT) : id.getPath();
         if (!species.contains(":")) species = "cobblemon:" + species;
@@ -225,8 +217,8 @@ public final class UltraBeasts implements ResourceManagerReloadListener {
     }
 
     /**
-     * Logs which Ultra Beasts are skipped because Cobblemon doesn't have or hasn't implemented their species, and keeps them
-     * for tellOp. The ones in ATM_LACKS are expected without Complete Cobblemon Collection, so they only get an info line.
+     * Logs the ones Cobblemon hasn't implemented. The ones in ATM_LACKS only get an info line, as they're
+     * expected without Complete Cobblemon Collection.
      */
     private static void check() {
         List<String> skipped = new ArrayList<>(), expected = new ArrayList<>();
@@ -255,7 +247,6 @@ public final class UltraBeasts implements ResourceManagerReloadListener {
                 + " hyperspace_wormholes/ultra_beasts file.";
     }
 
-    /** Tells an operator who joins which Ultra Beasts are missing. */
     private static void tellOp(ServerPlayer player) {
         List<String> names = missing;
         if (names.isEmpty() || !player.createCommandSourceStack().hasPermission(Commands.LEVEL_GAMEMASTERS)) return;

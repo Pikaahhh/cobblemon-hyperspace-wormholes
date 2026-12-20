@@ -36,13 +36,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * The wormhole itself, opened by a command or a legend's roar. Fly into one on a legend to start an Ultra Warp Ride, or
- * walk into a way home to go back to where your ride started. One from /wormhole create (setCommanded) lets anyone in
- * and takes them straight to its destination (WormholeDestinations.visit), or with ride=true starts a ride whose
- * wormholes all lead there. When it's done it closes (close) over CLOSING_TICKS, which the server keeps the clients in
- * step with. It's never culled (noCulling), since Entity Culling hides ways home set into rock.
- */
+/** A wormhole, either the start of a ride or a way home. One from /wormhole create lets anyone in. */
 public class WormholeEntity extends Entity {
     public static final float SIZE = 7f;
     public static final float RADIUS = 2.6f;
@@ -101,12 +95,12 @@ public class WormholeEntity extends Entity {
         return closingFor >= 0;
     }
 
-    /** How many ticks it has been closing for, or less than 0. */
+    /** In ticks, or negative if it isn't closing. */
     public float closingFor(float partialTick) {
         return closingFor < 0 ? -1f : closingFor + partialTick;
     }
 
-    /** The legend it's closing behind, if one went in. */
+    /** The legend that went in, if one did. */
     public RideLegend enteredBy() {
         return RideLegend.byId(entityData.get(ENTERED_BY));
     }
@@ -293,7 +287,7 @@ public class WormholeEntity extends Entity {
         return !UltraDimensions.isUltra(level());
     }
 
-    /** Starts it closing, or closes it at once if there's nobody near to see it. */
+    /** Skips the animation if nobody is near enough to see it. */
     public void close() {
         if (isClosing() || isRemoved()) return;
         boolean seen = level().hasNearbyAlivePlayer(getX(), getY(), getZ(), CLOSE_SEEN_FROM);

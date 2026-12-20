@@ -22,7 +22,7 @@ public final class HyperspaceWormholes {
         Wormholes.init(modBus, container);
         MoveFx.init(modBus);
         BattleSpacing.init(modBus);
-        // The client halves start once every common half is set up.
+        // the client halves need every common half set up first
         if (dist.isClient()) {
             HyperspaceWormholesClient.init(modBus, container);
         }

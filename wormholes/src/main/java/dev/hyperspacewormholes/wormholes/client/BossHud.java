@@ -29,12 +29,7 @@ import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * The boss HP bar (BossHudPayload), styled on Cobblemon's battle tile HP bar. It takes the vanilla boss bar's place at
- * the top centre (182 wide), stands in for vanilla boss bars while it shows (BossBarMixin), and draws the boss's major
- * status and stat change boxes with it. Several bosses each get their own bar, stacked from the top; all of it hides
- * during boss transitions, cutscenes and F1.
- */
+/** The boss HP bars, in the style of Cobblemon's battle tiles. They replace vanilla's boss bars while they show. */
 public final class BossHud {
     private static final int BAR_WIDTH = 182, BAR_HEIGHT = 8, BAR_TOP = 13, NAME_TOP = 3, LEVEL_GAP = 4, SIDE_ROOM = 156;
     private static final int GLYPH_HEIGHT = 7, MIN_WIDTH = 80;
@@ -232,7 +227,6 @@ public final class BossHud {
         return boxes;
     }
 
-    /** Where a bar's stage boxes end (the bar's own bottom when there are none). */
     private static int stagesBottom(Font font, BossHudPayload p, int room) {
         List<Component> boxes = boxes(p);
         int y = BAR_TOP + BAR_HEIGHT, from = 0;

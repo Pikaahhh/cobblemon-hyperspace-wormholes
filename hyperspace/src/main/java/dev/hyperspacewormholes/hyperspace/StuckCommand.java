@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-/** /stuck ends your trip and sends you back where you came from, or to Overworld spawn if not on one. */
+/** /stuck ends your trip and sends you back where you came from. */
 public class StuckCommand {
     public static void register() {
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> event.getDispatcher().register(

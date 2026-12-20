@@ -34,11 +34,8 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * Where tunnel wormholes take you: a Pokemon wormhole in the game's colours leads to its Ultra Space Wilds world, the
- * older difficulty colours to the Overworld, the End or now and then a Wilds world. It finds and clears a landing and
- * opens a way home (at the zone's exit hole where it has one), and in an Ultra Beast's home the beast stands at the
- * zone's spot and never moves. Everyone on the trip gets their own Pokemon (OwnEncounters), as the rider's mode allows
- * (HwModes). In Standard, after GameplayConfig.necrozmaPity white wormholes in a row the next white one is Necrozma's.
+ * Where the tunnel's wormholes come out, and the Pokemon waiting there. Coloured ones lead to the Ultra Space
+ * Wilds, or mostly to the Overworld and the End with the difficulty colours.
  */
 public final class WormholeDestinations {
     private static final int MIN_DISTANCE = 64;
@@ -70,7 +67,7 @@ public final class WormholeDestinations {
 
     private WormholeDestinations() {}
 
-    /** Whether it is a Pokemon met through a wormhole, in Ultra Space: nothing moves it sideways there. */
+    /** Wormhole Pokemon in Ultra Space can't be moved off their spot. */
     public static boolean held(Entity entity) {
         return entity.getTags().contains(STAYS_PUT) && entity.level() instanceof ServerLevel level && UltraDimensions.isUltra(level);
     }
@@ -189,7 +186,7 @@ public final class WormholeDestinations {
         if (wormhole.type() == WormholeType.WHITE) {
             RandomSource random = RandomSource.create(seed ^ (wormhole.index() * 0x5851F42D4C957F2DL));
             int missed = player.getExistingData(Wormholes.WHITE_WITHOUT_NECROZMA).orElse(0);
-            // no pity once this player has beaten Necrozma; its usual chance stays
+            // no pity once they've beaten Necrozma
             boolean beaten = player.getExistingData(Wormholes.NECROZMA_BEATEN).orElse(false);
             int needed = GameplayConfig.get().necrozmaPity;
             if (needed > 0 && missed >= needed && !beaten) pokemon = WormholePokemon.ultraBeastNamed("necrozma", random);
@@ -300,7 +297,7 @@ public final class WormholeDestinations {
         return new Arrival(level, Vec3.atBottomCenterOf(feet), plan.yaw(), plan);
     }
 
-    /** A zone's own arrival spot, facing its exact stored yaw (straight away from the exit hole), not the plan's axis. */
+    /** Faces straight away from the exit hole, which isn't quite the plan's axis. */
     static Arrival zoneArrival(ServerLevel level, Zone zone, Plan plan) {
         return new Arrival(level, Vec3.atBottomCenterOf(zone.arrival()), zone.yaw(), plan);
     }
@@ -398,7 +395,7 @@ public final class WormholeDestinations {
                     entity.getPokemon().setLevel(first.getPokemon().getLevel());
                     entity.getPokemon().setShiny(shiny);
                 }
-                // each copy shiny-locked for whoever it's for (a shared one: the rider's), and marked as a wormhole's
+                // whether it can be shiny depends on whose it is, or on the rider for a shared one
                 ServerPlayer holder = owner == null ? player : level.getServer().getPlayerList().getPlayer(owner);
                 if (!HwModes.shinyAllowed(holder, properties)) entity.getPokemon().setShiny(false);
                 entity.addTag(HwModes.FROM_WORMHOLE);

@@ -37,12 +37,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * The client's side of boss Pokemon (boss.Boss). Every trainer fights their own copy of the boss with its own uuid, and
- * the server says which entity draws each copy (BossLinkPayload); entity() answers that for client code that looks a
- * battler's entity up by uuid. waitHint is the line drawn under Cobblemon's battle hint while the locked battle menu
- * waits for other players.
- */
+/** The client's side of boss fights. */
 public final class BossClient {
     private static final Map<UUID, Integer> LINKS = new ConcurrentHashMap<>();
     private static volatile int waiting;
@@ -64,7 +59,7 @@ public final class BossClient {
             Wormholes.LOGGER.debug("[boss] client waiting state {}", payload.state());
         });
         Packets.onClient(BossSlotsPayload.TYPE, payload -> wildSlots(payload.count()));
-        // nothing on the client reads the bans, but the receiver stays registered so the server still sees the channel open
+        // nothing here reads the bans, but the server checks that this channel is open
         Packets.onClient(BossBanPayload.TYPE, payload -> {});
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> watch(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
@@ -115,7 +110,6 @@ public final class BossClient {
                 : null;
     }
 
-    /** A doubles battle that gives this side one slot: a boss fight with a wave (BossActor.fitSlots). */
     public static boolean lopsided(ActiveClientBattlePokemon own) {
         int slots = 0;
         for (ActiveClientBattlePokemon ignored : own.getSidePokemon()) slots++;
@@ -123,7 +117,7 @@ public final class BossClient {
         return own.getFormat().getBattleType().getPokemonPerSide() > 1 && (slots == 1 || slots != foes);
     }
 
-    /** Whether this slot still has a Pokemon: a faint sends its tile off, where it stays until the next switch. */
+    /** A fainted Pokemon's tile slides off but stays there until the next switch. */
     public static boolean standing(ActiveClientBattlePokemon slot) {
         ClientBattlePokemon pokemon = slot.getBattlePokemon();
         return pokemon != null && pokemon.getHpValue() > 0
@@ -134,7 +128,6 @@ public final class BossClient {
         return targets.stream().filter(target -> target instanceof ActiveClientBattlePokemon slot && standing(slot)).toList();
     }
 
-    /** One foe left in a lopsided fight, so nothing for the target picker to ask (OneTargetMixin). */
     public static boolean nothingToPick(BattleTargetSelection picker) {
         ActiveClientBattlePokemon own = picker.getRequest().getActivePokemon();
         if (!lopsided(own)) return false;

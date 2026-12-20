@@ -4,8 +4,8 @@ build/
 run/
 out/
 bin/
-# Local copies of compile-only mod jars
+# Compile-only mod jars, which their licences don't let us commit
 libs/
-# Editor and the old, never-used repository
+# Editor
 .vscode/
 .git-disabled/

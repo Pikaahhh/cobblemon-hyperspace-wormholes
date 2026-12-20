@@ -15,19 +15,15 @@ import net.neoforged.neoforge.common.NeoForge;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Hides the part of a Pokemon that hasn't come through a Hoopa ring yet: while the server's Clip payload is on for an
- * entity, PokemonRendererClipMixin wraps the buffers Cobblemon draws it with so every quad is cut by the ring's plane.
- * The pose stack is camera-relative, so the plane is moved into those coordinates (ring centre minus camera) at begin.
- */
+/** Cuts off the part of a Pokemon that hasn't come through Hoopa's ring yet. */
 public class HoopaClip {
-    /** A plane in world space: points with (p - point) . normal < 0 are hidden. */
+    /** Hides points with (p - point) . normal < 0, in world space. */
     private record Plane(Vec3 point, Vec3 normal, long until) {
     }
 
     private static final Map<Integer, Plane> planes = new HashMap<>();
     private static final long LONGEST = 20 * 60;
-    /** The plane of the entity being drawn, camera-relative; null when it has none. */
+    /** Camera-relative plane of the entity being drawn, or null. */
     private static float[] current;
     private static ClipSource source;
 
@@ -75,10 +71,7 @@ public class HoopaClip {
         return source;
     }
 
-    /**
-     * Clips the entity-model buffers and leaves the rest alone. A consumer holds its last quad back, so it's flushed
-     * first.
-     */
+    /** Only entity model buffers are clipped. A consumer holds its last quad back, so it has to be flushed first. */
     private static class ClipSource implements MultiBufferSource {
         private final MultiBufferSource buffers;
         private final float[] plane;
@@ -104,11 +97,7 @@ public class HoopaClip {
         }
     }
 
-    /**
-     * Cuts each quad by the plane (Sutherland-Hodgman) and passes on what is in front: the whole quad, nothing, or the
-     * cut polygon as one or two quads (a repeated last corner closes a triangle). Colour, uv and normal are
-     * interpolated along cut edges.
-     */
+    /** Sutherland-Hodgman clipping, one quad at a time. */
     static class ClipConsumer implements VertexConsumer {
         private static final int COLOR = 1, UV0 = 2, UV1 = 4, UV2 = 8, NORMAL = 16;
 
@@ -183,7 +172,7 @@ public class HoopaClip {
 
         void flush() {
             if (count == 4) emit();
-            // a partial quad can't be cut; pass it on as it came
+            // a partial quad can't be cut
             for (int i = 0; i < count; i++) put(quad[i]);
             count = 0;
             at = null;

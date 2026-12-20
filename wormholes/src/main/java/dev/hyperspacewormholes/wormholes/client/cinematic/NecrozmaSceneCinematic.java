@@ -29,11 +29,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Plays Ultra Necrozma's two boss-fight cutscenes from a NecrozmaScenePayload: POWER_UP (the start of the battle) and
- * DEFEAT (the Megalo Tower scene after it is beaten), baked cinematics at 30 frames a second with the game's motion
- * retargeted onto Mega Showdown's Ultra model. In the defeat the golden-to-black ball hides the change to base Necrozma
- * at DEFEAT_FORM, and the clock waits there until the server has made it. The sink values lower only the drawn model
- * into the floor (NecrozmaSinkMixin); the hitbox and locators stay with the entity.
+ * Ultra Necrozma's power-up and defeat scenes. The defeat waits at DEFEAT_FORM until the server has changed it
+ * back to base Necrozma.
  */
 public final class NecrozmaSceneCinematic {
     public static final float FRAMES_PER_TICK = 1.5f;
@@ -240,7 +237,7 @@ public final class NecrozmaSceneCinematic {
     }
 
     private static void rebase(PokemonEntity necrozma) {
-        // All-zero deltas decode to the codec's base, the last position the server sent.
+        // zero deltas decode to the last position the server sent
         Vec3 synced = necrozma.getPositionCodec().decode(0, 0, 0);
         if (Math.abs(synced.x - base.x) < REBASE && Math.abs(synced.z - base.z) < REBASE && Math.abs(synced.y - base.y) < 2 * REBASE) return;
         Vec3 moved = onFloor(synced);

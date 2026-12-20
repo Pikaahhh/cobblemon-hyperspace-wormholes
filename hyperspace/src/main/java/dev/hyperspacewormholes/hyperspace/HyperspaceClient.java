@@ -22,10 +22,6 @@ import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
-/**
- * Client entry point for the Hyperspace half. Hooks up renderers, the sky, the greyscale effect, music, HUDs,
- * quick-battle targeting, the donut model and tooltips, Hoopa's donut-feeding motions and the map icons.
- */
 public class HyperspaceClient {
     public static void init(IEventBus modBus) {
         HyperspaceMusic.register();

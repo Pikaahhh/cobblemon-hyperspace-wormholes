@@ -46,17 +46,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The mode screen's picture (ModeScreen), covering the whole screen: Standard on the left (Latios and Latias flying out
- * of a wormhole in the Ultra Warp Ride tunnel) and Progression on the right (Ultra Necrozma mid Z-Move in Ultra
- * Megalopolis gold), split by a pixel lightning bolt. Every motion loops every LOOP seconds. Each half has a dark band
- * at the bottom for ModeScreen's text, and the half not shown is greyed (mode_grey shader) and dimmed. Each Pokemon has
- * a SHINY_CHANCE to be shiny, rolled when the screen opens.
+ * The picture behind the mode screen: Latios and Latias for Standard, Ultra Necrozma for Progression, with a
+ * lightning bolt between them.
  */
 public final class ModeStage {
     public static final float LOOP = 12f;
     private static final float TAU = Mth.TWO_PI;
     private static final float PUSH = 0.03f, DIM = 0.5f, LOW_ANGLE = -6f;
-    /** The bolt's three strokes, as fractions down the picture and offsets across it. */
+    /** Fractions down and across the picture. */
     private static final float[][] BOLT = {{0, 0.045f}, {0.32f, -0.045f}, {0.68f, 0.045f}, {1, -0.045f}};
     private static final Set<String> ULTRA_NECROZMA = Set.of("ultra-fusion");
     private static final float[] SPACE_SMOKE = {0.143f, 0.143f, 0.43f}, SPACE_CLOUD = {0.09f, 0.13f, 0.44f};
@@ -65,29 +62,28 @@ public final class ModeStage {
     private static final float[] BLUE = {0.55f, 0.78f, 1f}, GOLD = {1f, 0.8f, 0.34f};
     private static final float[] COOL = {0.9f, 0.96f, 1f}, WARM = {1f, 0.95f, 0.86f};
     private static final int MOTES = 14, SPECKS = 9, STREAKS = 22, BLOCK_LIGHT = 15, MARGIN = 3, BOLT_WIDTH = 3;
-    /** Each Pokemon's chance to be shiny, rolled once each time the screen opens. */
+    /** Rolled each time the screen opens. */
     private static final float SHINY_CHANCE = 0.2f;
     private static final ResourceLocation BALL_CUBE = Wormholes.id("textures/effect/burns_sky/ball_cube.png");
     private static final ResourceLocation BALL_GLOW = Wormholes.id("textures/effect/burns_sky/glow.png");
-    /** The ball's cubes as Light That Burns the Sky draws them (BurnsSkyEffects): half sizes, light, spins per loop. */
+    /** Half sizes, light and spins per loop of each cube, as in BurnsSkyEffects. */
     private static final float[] BALL_SHELLS = {0.42f, 0.62f, 0.8f, 0.95f, 1.08f}, BALL_LIGHT = {1f, 0.9f, 0.55f, 0.3f, 0.12f};
     private static final int[] BALL_SPINS = {1, -2, 1, -1, -1};
     private static final float[] BALL_LIME = {120 / 255f, 1f, 0}, BALL_CHARTREUSE = {189 / 255f, 1f, 0};
     private static final float MASK_Z = 1000, WORMHOLE_Z = -300, BAND_ALPHA = 0.82f;
-    /** How much further down the wormhole sits than halfway between Latias's and Latios's centres, in art-area heights. */
+    /** How much lower it sits than halfway between the pair. */
     private static final float WORMHOLE_LOWER = 0.09f;
     private static final int BAND_STEPS = 3;
-    /** Ultra Necrozma's view yaw: facing the viewer, then turned 15 degrees towards the bolt. */
+    /** 15 degrees off facing the viewer. */
     private static final float NECROZMA_YAW = -36.6f + 15;
-    /** How far below the bands Ultra Necrozma's feet reach, so they are off screen. */
+    /** Far enough that they're off screen. */
     private static final float FEET_BELOW = 6;
-    /** How far down the band (from its top to its end) the Latios and Latias pair reach behind it. */
+    /** As a share of the band's height. */
     private static final float PAIR_BELOW = 0.45f;
-    /** The proportions of the box the pair are laid out in (it is then scaled to fit, ModeStage.standard). */
     private static final float PAIR_GROWTH = 1.18f;
-    /** Light That Burns the Sky's mouth: the jaw's pivot and this many times on from the head's (BurnsSkyClient). */
+    /** As a multiple of the distance from the head to the jaw's pivot. */
     private static final float MOUTH_TIP = 1.8f;
-    /** The bolt's glow each side of it: the light of each GLOW_STEP-pixel layer stepping out. */
+    /** One step every GLOW_STEP pixels. */
     private static final float[] GLOW = {0.5f, 0.28f, 0.12f};
     private static final int GLOW_STEP = 2;
     private static final float BALL_TILT = 0.35f;
@@ -102,7 +98,7 @@ public final class ModeStage {
     private boolean coverLeft;
     private final Set<String> logged = new java.util.HashSet<>();
     private int[] seam = new int[0];
-    /** Where the ball of light goes this frame {x, y, radius}, worked out while Ultra Necrozma is framed; null if not. */
+    /** {x, y, radius}, or null if it isn't drawn. */
     private float @Nullable [] ballDraw;
 
     public void draw(GuiGraphics g, int x, int y, int w, int h, HwMode selected, float t, int mouseX, int mouseY) {
@@ -159,7 +155,6 @@ public final class ModeStage {
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
     }
 
-    /** Registers the greyscale shader (shaders/core/mode_grey). */
     public static void registerShader(IEventBus modBus) {
         modBus.addListener((RegisterShadersEvent event) -> {
             try {
@@ -171,27 +166,23 @@ public final class ModeStage {
         });
     }
 
-    /** Where each half's dark band ends (just under its text); the bottom of the picture until this is called. */
+    /** The bottom of the picture until this is called. */
     public void bandEnds(int left, int right) {
         bandEndLeft = left;
         bandEndRight = right;
     }
 
-    /** Where the dark band under each half starts: the bottom third of a picture at y, h high. */
     public static int bandTop(int y, int h) {
         return y + Math.round(h * 2 / 3f);
     }
 
-    /**
-     * The band of the picture the Pokemon keep to (ModeScreen puts its text below it); the whole height until this is
-     * called.
-     */
+    /** The whole height until this is called. */
     public void frame(int top, int bottom) {
         artTop = top;
         artBottom = bottom;
     }
 
-    /** Which half the point is over, by the bolt as last drawn; null outside the picture. */
+    /** Null outside the picture. */
     public @Nullable HwMode sideAt(double mx, double my) {
         if (seam.length == 0 || mx < px || mx >= px + pw || my < py || my >= py + ph) return null;
         int row = Mth.clamp((int) (my - py), 0, ph - 1);
@@ -207,7 +198,6 @@ public final class ModeStage {
         for (int row = 0; row < h; row++) seam[row] = boltX(x, w, h, row, push);
     }
 
-    /** The bolt's x on a row of a picture at x, w wide and h high, pushed push across. */
     public static int boltX(int x, int w, int h, int row, float push) {
         float f = (row + 0.5f) / h;
         int k = 1;
@@ -216,7 +206,6 @@ public final class ModeStage {
         return Math.round(x + w / 2f + push + Mth.lerp(a, BOLT[k - 1][1], BOLT[k][1]) * Math.min(h, w * 0.6f));
     }
 
-    /** How far the bolt moves towards the half that isn't picked, on a picture w wide. */
     public static float pushReach(int w) {
         return w * PUSH;
     }
@@ -244,7 +233,6 @@ public final class ModeStage {
         return artBottom < 0 ? py + ph : Math.min(py + ph, Math.max(artBottom, top() + 20));
     }
 
-    /** The box a legend is fitted into: 45% of the picture's width by 60% of its height, within the art area. */
     private float heroWidth() {
         return pw * 0.45f;
     }
@@ -253,10 +241,7 @@ public final class ModeStage {
         return Math.min(ph * 0.6f, bottom() - top() - 10);
     }
 
-    /**
-     * Latios and Latias, laid out together with Latias up and behind, then scaled and centred in their half under the
-     * title, their tails PAIR_BELOW down behind the band, with the wormhole at the back.
-     */
+    /** Laid out together, then scaled to fit, so they never drift apart. */
     private void standard(GuiGraphics g, float t) {
         float shiftX = -lookX * 4, shiftY = -lookY * 3;
         float top = top(), bottom = bottom();
@@ -294,17 +279,16 @@ public final class ModeStage {
                 boxH * LATIOS_AT[3] * breath, 70, 316 + 2.5f * wave(t, 1, 0), COOL);
     }
 
-    /** Where in the pair's box each is fitted: centre across and down, then the width and height of its own box. */
+    /** Centre across and down, then width and height, as shares of the pair's box. */
     private static final float[] LATIAS_AT = {0.38f, 0.33f, 0.6f, 0.6f}, LATIOS_AT = {0.64f, 0.67f, 0.64f, 0.6f};
 
-    /** The pair's outline together in a boxW by boxH box at 0, 0 {left, top, right, bottom}, by their measured boxes. */
+    /** {left, top, right, bottom}. */
     private float @Nullable [] pairUnion(float boxW, float boxH) {
         float[] a = fitted("latias", LATIAS_AT, boxW, boxH), b = fitted("latios", LATIOS_AT, boxW, boxH);
         if (a == null || b == null) return null;
         return new float[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])};
     }
 
-    /** Where model would draw key's measured outline fitted into its part of a boxW by boxH box at 0, 0. */
     private float @Nullable [] fitted(String key, float[] at, float boxW, float boxH) {
         FloatingState state = states.get(key);
         float[] b = state == null ? null : ModePoses.bounds(state);
@@ -315,13 +299,12 @@ public final class ModeStage {
         return new float[] {cx - k * 10 * w, cy - k * 10 * h, cx + k * 10 * w, cy + k * 10 * h};
     }
 
-    /** The lower of the two bands' ends (the bottom of the picture until ModeScreen sets them). */
     private float bandEnd() {
         int end = Math.max(bandEndLeft, bandEndRight);
         return end < 0 ? py + ph : end;
     }
 
-    /** Clears depth (keeping the mask over the other half) so each Pokemon only keeps depth against itself. */
+    /** Each Pokemon should only keep depth against itself. The mask over the other half stays. */
     private void freshDepth(GuiGraphics g) {
         g.flush();
         Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
@@ -329,7 +312,6 @@ public final class ModeStage {
         mask(frameMatrix, coverLeft);
     }
 
-    /** The wormhole behind the pair, drawn first with depth cleared after it so the pair are drawn over it. */
     private void wormhole(GuiGraphics g, float t, float left, float up, float boxW, float boxH, float radius, float shiftX,
                           float shiftY) {
         float cx = Math.max(px + radius * 1.1f, left + boxW * 0.12f) + shiftX * 0.6f, cy = up + boxH * (LATIAS_AT[1] + LATIOS_AT[1]) / 2
@@ -346,10 +328,7 @@ public final class ModeStage {
         pose.popPose();
     }
 
-    /**
-     * Ultra Necrozma mid Z-Move, its feet FEET_BELOW under the bands and as large as lets the ball of light it holds
-     * overhead show whole under the title.
-     */
+    /** As large as it can be with the whole ball of light still under the title. */
     private void progression(GuiGraphics g, float t) {
         float shiftX = -lookX * 4, shiftY = -lookY * 3;
         float top = top(), artH = bottom() - top;
@@ -388,7 +367,7 @@ public final class ModeStage {
         ball(g.pose().last().pose(), at[0], at[1], at[2], t);
     }
 
-    /** The ball of light's {x, y, radius} in a measured box's units, as Light That Burns the Sky has it at NECROZMA_MOMENT. */
+    /** {x, y, radius} in the box's units. */
     private static float @Nullable [] ballAt(float[] b) {
         if (b.length < 13 || Float.isNaN(b[5]) || Float.isNaN(b[7])) return null;
         double age = ModePoses.NECROZMA_MOMENT * 20;
@@ -403,7 +382,6 @@ public final class ModeStage {
                 (float) BurnsSkyTimeline.ballRadius(age) * scale};
     }
 
-    /** The ball of light Ultra Necrozma holds overhead, drawn as Light That Burns the Sky draws it, with culling off. */
     private void ball(Matrix4f m, float cx, float cy, float radius, float t) {
         float pulse = 0.85f + 0.15f * wave(t, 3, 0.5f);
         RenderSystem.disableCull();
@@ -447,7 +425,6 @@ public final class ModeStage {
         buffer.addVertex(m, cx + half, cy - half, 0).setUv(1, 0).setColor(c[0], c[1], c[2], a);
     }
 
-    /** A cube of half size half turned spin about the upright and tipped BALL_TILT towards the viewer, its faces tile. */
     private static void cube(BufferBuilder buffer, Matrix4f m, float cx, float cy, float half, float spin, int tile, float[] c,
                              float a) {
         float u0 = (tile % 4) / 4f, v0 = (tile / 4) / 4f, u1 = u0 + 0.25f, v1 = v0 + 0.25f;
@@ -474,15 +451,12 @@ public final class ModeStage {
         return s != null && s.getImplemented() ? s : null;
     }
 
-    /** Turns a measured box (ModePoses.bounds) into {scale, x, y} for the drawing. */
+    /** {scale, x, y} for a measured box. */
     private interface Framer {
         float[] frame(float[] bounds);
     }
 
-    /**
-     * Draws a Pokemon as Cobblemon's summary screen does, in its ModePoses pose, fitted into a boxW by boxH box centred on
-     * cx, cy. Returns where it was drawn, {left, top, right, bottom, head x, head y}, or null until it has been measured.
-     */
+    /** Returns {left, top, right, bottom, head x, head y}, or null until it has been measured. */
     private float @Nullable [] model(GuiGraphics g, float t, String key, String name, Set<String> aspects, PoseType poseType,
                                      float cx, float cy, float boxW, float boxH, float z, float yaw, float[] grade) {
         return model(g, t, key, name, aspects, poseType, cx, cy, boxW, boxH, z, yaw, grade, null);
@@ -563,7 +537,7 @@ public final class ModeStage {
         return left ? seam[row] : px + pw;
     }
 
-    /** Far stars, smoke and clouds, then a near layer of the same clouds, bigger, faster and moving more with the mouse. */
+    /** Two layers, with the near one moving more with the mouse. */
     private void background(Matrix4f m, boolean left, float t, float[] middle, float[] smoke, float[] cloud, float stars) {
         int texel = Math.max(1, Math.round(ph / 90f));
         rows(m, UltraTunnelTextures.PLAIN, false, left, 0, 0, 1, 1, middle[0], middle[1], middle[2], 1f);
@@ -580,7 +554,7 @@ public final class ModeStage {
                 256f * texel, 256f * texel, cloud[0] * 1.6f, cloud[1] * 1.6f, cloud[2] * 1.6f, 0.35f);
     }
 
-    /** One textured layer over a half, one GUI row at a time up to the bolt; the texture repeats every tileW by tileH. */
+    /** One row at a time, so it can follow the bolt. */
     private void rows(Matrix4f m, ResourceLocation texture, boolean additive, boolean left, float u0, float v0, float tileW, float tileH,
                       float r, float g, float b, float a) {
         begin(texture, additive);
@@ -619,7 +593,6 @@ public final class ModeStage {
         RenderSystem.enableDepthTest();
     }
 
-    /** The ride's star sprite drifting across a half towards the bolt, faded out where it wraps and near the bolt. */
     private void motes(Matrix4f m, boolean left, float t) {
         begin(WarpTextures.STAR, true);
         BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
@@ -642,7 +615,7 @@ public final class ModeStage {
         end(buffer);
     }
 
-    /** Covers one half with depth only, MARGIN short of the bolt, so what is drawn next stays on the other side. */
+    /** Depth only, so what's drawn next stays on the other side. */
     private void mask(Matrix4f m, boolean coverLeft) {
         RenderSystem.colorMask(false, false, false, false);
         RenderSystem.enableDepthTest();
@@ -664,7 +637,6 @@ public final class ModeStage {
         RenderSystem.colorMask(true, true, true, true);
     }
 
-    /** Light streaming at the bolt from both sides as the tunnel's pixel streaks, fading out at the bolt. */
     private void streaks(Matrix4f m, float t) {
         fills(buffer -> {
             for (int i = 0; i < STREAKS * 2; i++) {
@@ -695,7 +667,6 @@ public final class ModeStage {
         return new float[]{(rgb >> 16 & 0xFF) / 255f, (rgb >> 8 & 0xFF) / 255f, (rgb & 0xFF) / 255f};
     }
 
-    /** Near specks: bigger pixel squares drifting fast towards the bolt in front of everything, moving most with the mouse. */
     private void specks(Matrix4f m, float t) {
         fills(buffer -> {
             for (int i = 0; i < SPECKS * 2; i++) {
@@ -714,7 +685,6 @@ public final class ModeStage {
         }, true);
     }
 
-    /** One half's dark band, from the bottom third down to just under its text, with pixel-stepped edges. */
     private void band(Matrix4f m, boolean left) {
         int top = bandTop(py, ph) - py;
         int end = (left ? bandEndLeft : bandEndRight) < 0 ? ph : Mth.clamp((left ? bandEndLeft : bandEndRight) - py, top + 8, ph);
@@ -728,7 +698,6 @@ public final class ModeStage {
         }, false);
     }
 
-    /** Greys the half that is not shown by drawing its rows back through the mode_grey shader. */
     private void greyscale(Matrix4f m) {
         ShaderInstance shader = greyShader;
         if (shader == null || greyLeft <= 0.004f && greyRight <= 0.004f) return;
@@ -776,7 +745,6 @@ public final class ModeStage {
         }, false);
     }
 
-    /** The bolt: a solid white line BOLT_WIDTH pixels wide, with a pulsing blue and gold glow either side. */
     private void bolt(Matrix4f m, float t) {
         float pulse = 0.8f + 0.2f * wave(t, 3, 0);
         fills(buffer -> {

@@ -34,10 +34,6 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Trip tasks: the list of stuff to do each trip, tracking progress, EXP candy for each one (bigger with more stars),
- * and a golden ball (plus the Taskmaster advancement) when you finish the lot.
- */
 public class Tasks {
     public enum Kind {
         DEFEAT("Defeat 3 Pokémon.", 3),

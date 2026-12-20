@@ -12,10 +12,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.function.Function;
 
-/**
- * The Ultra Desert's own blocks: white sand (falls like sand) and white sandstone, the zone's sand and trench walls.
- * Setblock-only like MegaloLights and NaturalShapes: no item, recipe or creative tab entry, and nothing dropped when broken; they only come from the Ultra Desert's generation (zones/desert_284*, UltraDesertSandFeature) and /setblock.
- */
+/** The Ultra Desert's blocks. They have no items; they come from world generation and /setblock. */
 public final class DesertBlocks {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Wormholes.MOD_ID);
     public static final DeferredBlock<Block> WHITE_SAND = block("white_sand", p -> new ColoredFallingBlock(new ColorRGBA(0xE4DFD3), p),

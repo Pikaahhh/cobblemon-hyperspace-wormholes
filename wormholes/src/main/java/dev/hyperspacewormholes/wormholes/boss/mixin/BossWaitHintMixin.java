@@ -11,11 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Draws what a trainer's locked menu in a boss fight is waiting for (BossClient.waitHint: the others' picks) one line
- * under Cobblemon's "Press ` to move around." hint on the battle screen, in the same place, size and opacity as that
- * hint.
- */
+/** Draws our hint under Cobblemon's "Press ` to move around." */
 @Mixin(BattleGUI.class)
 public abstract class BossWaitHintMixin {
     @Inject(method = "render", at = @At("TAIL"))

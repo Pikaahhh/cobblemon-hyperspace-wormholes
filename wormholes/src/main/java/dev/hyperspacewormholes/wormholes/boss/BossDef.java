@@ -12,18 +12,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * One boss's data, read by BossDefs from data/&lt;namespace&gt;/bosses/&lt;id&gt;.json with config overrides on top.
- * Every key is optional: name, properties, moves, HP scaling by trainer count, size, battle AI level, boosts, music, ultimate, forms (changes at HP thresholds), variants, the defeat scene timings and banned_moves.
- * A Form or Variant leaves out what it doesn't change.
- */
+/** A boss from data/&lt;namespace&gt;/bosses/&lt;id&gt;.json. Every key is optional. */
 public final class BossDef {
     public static final int MAX_MOVES = 6;
     public static final List<String> STATS = List.of("atk", "def", "spa", "spd", "spe", "accuracy", "evasion");
     public static final List<String> BANNED = List.of("fissure", "sheercold", "guillotine", "horndrill", "endeavor", "painsplit",
             "finalgambit", "superfang", "naturesmadness", "ruination", "guardianofalola", "destinybond", "perishsong");
 
-    /** hardAgainBelow: in hard mode the move is used a second time under that HP fraction (0: never). */
+    /** In hard mode the move is used again below hardAgainBelow of its HP (0 for never). */
     public record Ultimate(String move, boolean zMove, double hpBelow, double hardAgainBelow) {}
 
     public record DefeatEffect(String id, int at, List<String> aspects) {}
@@ -34,12 +30,11 @@ public final class BossDef {
                        @Nullable String zItem, float scale, @Nullable FormEffect effect, int powerUpTicks) {}
 
     /**
-     * A form change's effect: a Mega Showdown effect (with the aspects it changes) or, failing that, a particle id sent
-     * round the boss, count a tick for ticks ticks. at: ticks after the change starts.
+     * A Mega Showdown effect, or a particle id if there isn't one by that name. at is in ticks after the change
+     * starts.
      */
     public record FormEffect(String id, int at, List<String> aspects, int count, int ticks) {}
 
-    /** How long a form change's scale eases when the form has no power_up_ticks of its own. */
     public static final int SCALE_TICKS = 40;
 
     public record Variant(@Nullable String name, String properties, List<String> moves, @Nullable ResourceLocation music) {}
@@ -58,7 +53,7 @@ public final class BossDef {
     public final @Nullable Ultimate ultimate;
     public final List<Form> forms;
     public final Map<String, Variant> variants;
-    /** For a boss whose code names its species itself (spawn_species): what /boss spawn makes it from. */
+    /** For bosses whose code picks the species itself. */
     public final String spawnSpecies;
     public final @Nullable String defeatedProperties;
     public final int powerUpTicks, defeatTicks, defeatFormTicks;
@@ -143,7 +138,6 @@ public final class BossDef {
         return name == null ? null : variants.get(name);
     }
 
-    /** The power-up scene length for a form: its own power_up_ticks, else the boss's. */
     public int powerUpTicks(@Nullable Form form) {
         return form != null && form.powerUpTicks() >= 0 ? form.powerUpTicks() : powerUpTicks;
     }
@@ -200,7 +194,7 @@ public final class BossDef {
         if (!json.has("boosts")) return out;
         for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("boosts").entrySet()) {
             String stat = entry.getKey().toLowerCase(Locale.ROOT);
-            // "highest": the highest base stat of the form it has then (Boss.powerUp)
+            // highest is worked out when the form is taken (Boss.powerUp)
             if ((STATS.contains(stat) || stat.equals("highest")) && entry.getValue().getAsInt() != 0) out.put(stat, entry.getValue().getAsInt());
         }
         return Map.copyOf(out);

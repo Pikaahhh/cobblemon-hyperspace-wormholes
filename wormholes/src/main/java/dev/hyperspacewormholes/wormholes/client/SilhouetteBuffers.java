@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 
-/** Buffers that keep each vertex's alpha but lose its colour, so a Pokemon's model draws as a flat black silhouette. */
+/** Draws a model as a flat black shape by keeping only the alpha. */
 public record SilhouetteBuffers(MultiBufferSource inner) implements MultiBufferSource {
     @Override
     public VertexConsumer getBuffer(RenderType type) {

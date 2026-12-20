@@ -8,9 +8,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import java.util.List;
 
 /**
- * Server to nearby clients: after delay seconds, draw entity's model along the curve keys (ModelMotionKeyframe), a
- * flat list of {@value #STRIDE} numbers a key: seconds, forward, up, side, pitch, yaw, roll and the scale along the
- * side, up and facing axes (the keyframe's reach already added to forward on the server).
+ * keys is a flat list of {@value #STRIDE} numbers a key, in the same order as ModelMotionKeyframe. The server
+ * has already added reach to forward.
  */
 public record ModelMotionPayload(int entity, float delay, List<Float> keys) implements CustomPacketPayload {
     public static final int STRIDE = 10;

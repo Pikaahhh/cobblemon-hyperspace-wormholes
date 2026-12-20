@@ -1,8 +1,5 @@
 package snownee.jade.api;
 
-/**
- * Compile-time stand-in for Jade's client registration (compat.JadePlugin calls into the real one by reflection);
- * never packaged.
- */
+/** Compile-time stand-in for Jade's class. Not packaged. */
 public interface IWailaClientRegistration {
 }

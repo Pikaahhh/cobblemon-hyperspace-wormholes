@@ -9,7 +9,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Holds the Pokemon drawn on the mode screen in their own poses (ModePoses). */
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class PosableModelModePoseMixin {
     @Inject(method = "applyAnimations", at = @At("TAIL"))

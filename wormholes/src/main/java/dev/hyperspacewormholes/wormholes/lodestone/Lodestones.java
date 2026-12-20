@@ -27,10 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-/**
- * Named lodestones as places waystone wormholes lead to. The name is the item's, given in an anvil
- * (LodestoneBlockEntity); dropped lodestones keep it through their loot table, whichever pack it comes from.
- */
+/** Named lodestones, which waystone wormholes can lead to. The name is given in an anvil. */
 public final class Lodestones {
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Wormholes.MOD_ID);

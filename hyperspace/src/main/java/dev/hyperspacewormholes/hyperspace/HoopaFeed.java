@@ -50,14 +50,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Hoopa's part when a donut is fed at a spatial distortion, after the Legends Z-A DLC's gate cutscene: it eats the
- * donut bite by bite while a baked "feed" clip plays as a Cobblemon primary animation on every watching client (the
- * Play payload, see HoopaFeedClient), then throws a real gold ring (an item display) that opens the distortion where it
- * lands. A party Hoopa pops out of its ball first.
- * Its look-at target is cleared and its yaw, body yaw and head yaw are pinned every tick, here and on the clients,
- * since a client only turns a standing mob's body once its head is 50-75 degrees off and the primary animation stops
- * the head bone from making up the rest. The donut is given back if the portal can't open or Hoopa or the player is
- * gone first.
+ * Hoopa eating a donut and throwing the ring that opens a portal, after the cutscene in Legends Z-A. Hoopa's yaw
+ * is pinned every tick, as Minecraft only turns a standing mob's body once its head is 50 to 75 degrees off.
  */
 public class HoopaFeed {
     public static final String GROUP = "hoopa_confined_hyperspace", MOTION = "feed";
@@ -407,7 +401,6 @@ public class HoopaFeed {
         for (ServerPlayer player : to) PacketDistributor.sendToPlayer(player, play);
     }
 
-    /** Who the server is showing this entity to. */
     private static Set<ServerPlayer> tracking(Entity entity) {
         Set<ServerPlayer> players = new HashSet<>();
         if (!(entity.level() instanceof ServerLevel level)) return players;

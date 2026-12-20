@@ -15,9 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.UUID;
 
-/**
- * Keeps the sounds and level events in the scope of a player's own Pokemon to that player (OwnEncounters.scope).
- */
+/** Keeps the sounds and level events of a player's own Pokemon to that player. */
 @Mixin(PlayerList.class)
 public abstract class OwnPlayerListMixin {
     @Shadow

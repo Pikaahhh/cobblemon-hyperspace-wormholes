@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The boss's side inside Showdown, shared by every trainer's battle against it.
- * Cobblemon's default runner keeps one JavaScript context for every battle, so this evaluates a hook into it that turns a boss Pokemon's HP and stat stages into one pool shared by all its battles, and holds the battles so their turns run together in one order.
- * The context is reached by reflection because GraalVM's classes aren't on this mod's compile path.
+ * Shares one pool of HP and stat changes between all of a boss's battles, by adding a hook to Showdown itself.
+ * Cobblemon runs every battle in one JavaScript context. It's reached by reflection, as GraalVM isn't on our
+ * compile path.
  */
 public final class ShowdownPool {
     private static final String HOOK = """
@@ -668,10 +668,7 @@ public final class ShowdownPool {
         if (ohkoTest) call("ohkoTest", true);
     }
 
-    /**
-     * Test command (/boss ohkotest): one-hit KO moves always hit, so one that gets past the ban shows up at once.
-     * Returns how many were stopped and how many got through.
-     */
+    /** For /boss ohkotest: one-hit KO moves always hit, so one that gets past the ban shows up. */
     public static boolean ohkoTest;
 
     public static @Nullable String ohkoTest(boolean on) {
@@ -700,35 +697,29 @@ public final class ShowdownPool {
         return number(call("attach", battleId));
     }
 
-    /** Makes the pool a wave member's: it can faint, and its battles aren't held (LegendWave). */
+    /** A wave's pool can faint, and its battles aren't held. */
     public static void wave(String id) {
         call("wave", id);
     }
 
-    /** Makes the boss's battles doubles of one slot a side, ready for a wave (LegendWave). */
     public static void lopsided(String id) {
         call("lopsided", id);
     }
 
-    /** Swaps the battle's boss for these packed legendaries and starts the next turn; the sides' slots, "1v3". */
     public static String callIn(String battleId, String packed) {
         return text("callIn", battleId, packed);
     }
 
-    /** Faints any legendary whose shared HP ran out in another battle. */
+    /** Faints any whose shared HP ran out in another battle. */
     public static void settle(String battleId) {
         call("settle", battleId);
     }
 
-    /** A trainer here still has to choose a Pokemon to replace a fainted one. */
     public static boolean switching(String battleId) {
         return "yes".equals(call("switching", battleId));
     }
 
-    /**
-     * Runs a trainer's replacement switch that a held battle only queued (chosen while the boss was paused); returns how
-     * many ran.
-     */
+    /** Runs a switch that was chosen while the boss was paused. Returns how many ran. */
     public static int flush(String battleId) {
         return number(call("flush", battleId));
     }
@@ -737,7 +728,6 @@ public final class ShowdownPool {
         call("sendBack", battleId);
     }
 
-    /** Starts the next turn of a battle sitting between turns. */
     public static void turn(String battleId) {
         call("turn", battleId);
     }

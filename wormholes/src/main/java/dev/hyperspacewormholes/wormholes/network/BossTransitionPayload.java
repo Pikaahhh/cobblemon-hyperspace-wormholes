@@ -7,11 +7,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
- * Server to client: play a boss screen transition now (client.BossTransition): flash ticks of the two white flashes the
- * Pokemon Emerald battle transitions open with (none when 0), close ticks of black bars sliding in (rows when vertical
- * is false, columns when true), hold ticks of black, then open ticks of the bars sliding back out. The server moves
- * things the players mustn't see while the screen is black, flash + close ticks in. The HUD and battle screen stay
- * hidden for ui more ticks after it ends.
+ * Plays a boss screen transition. Everything is in ticks: the white flashes, the bars closing, the black, the
+ * bars opening, then how long the HUD stays hidden. The server moves things while the screen is black.
  */
 public record BossTransitionPayload(boolean vertical, int flash, int close, int hold, int open, int ui) implements CustomPacketPayload {
     public static final Type<BossTransitionPayload> TYPE = new Type<>(Wormholes.id("boss_transition"));

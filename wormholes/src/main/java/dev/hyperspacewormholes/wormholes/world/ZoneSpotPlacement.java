@@ -12,9 +12,8 @@ import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement
 import java.util.Optional;
 
 /**
- * A structure set's placement (hyperspace_wormholes:zone_spot) for a start at one fixed chunk and, given a repeat in
- * chunks, at the same spot every repeat chunks on both axes (625 chunks is the 10,000 blocks Zone repeats at). Vanilla's
- * random_spread can make a grid but only from chunk 0, and nothing in vanilla makes a single spot.
+ * Places a structure at one fixed chunk, and every repeat chunks from there if that's set. Vanilla's
+ * random_spread can only start its grid at chunk 0.
  */
 public class ZoneSpotPlacement extends StructurePlacement {
     public static final MapCodec<ZoneSpotPlacement> CODEC = RecordCodecBuilder.mapCodec(i -> placementCodec(i).and(i.group(

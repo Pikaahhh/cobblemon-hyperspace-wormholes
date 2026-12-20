@@ -23,10 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Luminescent Ice's smooth height gradient in the world. A block tint is one colour for the whole block, so every placed
- * Luminescent Ice model (the block, slab and stairs) is wrapped: each face is cut into BANDS strips a block, every corner
- * coloured by LuminescentIce.colour at its exact world height, and the renderer blends between corners. The quads drop
- * their tint index so the per-block colour provider (kept for break particles) doesn't colour them again.
+ * A block tint is one colour for the whole block, so this cuts each face into strips and colours their corners
+ * by height for a smooth gradient.
  */
 public final class LuminescentIceModel extends BakedModelWrapper<BakedModel> {
     private static final int BANDS = 4;
@@ -105,7 +103,7 @@ public final class LuminescentIceModel extends BakedModelWrapper<BakedModel> {
         }
     }
 
-    /** The quad with new vertices and no tint index. */
+    /** Without a tint index. */
     private static BakedQuad copy(BakedQuad quad, int[] vertices) {
         return new BakedQuad(vertices, -1, quad.getDirection(), quad.getSprite(), quad.isShade(), quad.hasAmbientOcclusion());
     }

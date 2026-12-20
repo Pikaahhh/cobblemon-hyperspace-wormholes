@@ -11,10 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Sends a trainer's Pokemon out on the spot reserved for that trainer in a boss fight (Boss.reserve) instead of
- * Cobblemon's spot between the trainer and the boss. In a lopsided fight the Pokemon opposite is simply the first on the
- * other side: Cobblemon's own lookup wants a slot number only an even doubles has, and throws inside the send-out's
- * future, which leaves the Pokemon in its ball and the battle waiting for it forever.
+ * Sends a trainer's Pokemon out on their own spot in a boss fight. In a lopsided one Cobblemon's lookup for the
+ * Pokemon opposite throws inside the send-out's future, which leaves the battle waiting forever.
  */
 @Mixin(value = ActiveBattlePokemon.class, remap = false)
 public abstract class BossSendOutMixin {

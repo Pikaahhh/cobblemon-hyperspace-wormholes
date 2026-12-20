@@ -16,8 +16,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Puts the camera where the battle camera wants it once vanilla has lined it up with the player: position, yaw, pitch and the game's slight roll (the rotation and direction vectors rebuilt with it, as cutscene camera does), marked detached so the player's own body can be drawn (BattleEntityMixin leaves it out near the shot); the shot's field of view goes on in BattleViewMixin.
- * Priority 900 so it runs before the move animations' camera shake (CameraShakeMixin, which then turns this shot) and before cutscene camera (priority 1500), which wins while it plays. Optional (require 0).
+ * Priority 900 runs this before our camera shake, which then turns this shot, and before the cutscene camera at
+ * 1500, which wins.
  */
 @Mixin(value = Camera.class, priority = 900)
 public abstract class BattleCameraMixin {

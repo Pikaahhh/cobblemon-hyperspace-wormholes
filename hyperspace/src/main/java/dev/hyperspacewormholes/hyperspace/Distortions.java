@@ -40,16 +40,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Spatial distortions, the Legends Z-A way into Hyperspace. One or two hang around every player in the Overworld, 64 to
- * 160 blocks away, always out on the surface at or above sea level and flat against a wall (a cliff, hillside or building face at least 3x3 with a clear 3x3
- * space in front), each with a 1 to 5 star rank and one to three types from its biome, lasting the
- * distortionLifeTime gamerule's minutes while new ones form. Star odds follow the player's mode
- * (HwModes.distortionStarWeights).
- * A Rift is drawn flat on its wall in pixel art, with its name, stars and types as a label that RiftRenderer draws just
- * above it; stir() makes it throb while Hoopa charges up.
- * Feeding Hoopa a donut there opens a portal to a Hyperspace of that rank and types, the donut's calories buying the
- * time; a Distortion Splicer splices it open instead (see DistortionSplicer). Saved with the world; nothing is placed
- * in the terrain.
+ * Spatial distortions, as in Legends Z-A: they form against walls near players in the Overworld, and Hoopa or a
+ * Distortion Splicer can open one into Hyperspace. They're saved with the world but place no blocks.
  */
 public class Distortions {
     public static final int REACH = 8;
@@ -67,7 +59,7 @@ public class Distortions {
     private static final int WALL_HEIGHT = 3;
     private static final double PLACE_REACH = 6;
     private static final double WALL_GAP = 0.3;
-    /** How long distortions saved without a born time were made for. */
+    /** For distortions saved without a born time. */
     private static final long OLD_LIFETIME = 60 * 60 * 20;
     private static final int FADE = 100;
     private static final int[] TYPE_COUNT_WEIGHTS = {40, 40, 20};
@@ -85,7 +77,7 @@ public class Distortions {
         UUID rift, label;
         boolean fading, hoopa;
         String legendary, mega;
-        /** Picks the wild Pokemon behind it (WorldData.Trip.poolSeed). Set when it forms, so the maps can show them. */
+        /** Picks the wild Pokemon behind it. Set when it forms, so the maps can show them. */
         long poolSeed;
         private List<String> pokemon;
         private int pokemonLoad;
@@ -102,7 +94,7 @@ public class Distortions {
             return Math.sqrt(Mth.square(entity.getX() - x - 0.5) + Mth.square(entity.getZ() - z - 0.5));
         }
 
-        /** The wild Pokemon behind it for the maps, common to rare. A Legendary, Mega or Hoopa is "", as the maps don't name it. */
+        /** Common to rare, with "" for a Legendary, Mega or Hoopa, which the maps don't name. */
         List<String> pokemon() {
             if (pokemon != null && pokemonLoad == Spawns.loads()) return pokemon;
             List<String> found = new ArrayList<>();
@@ -206,7 +198,7 @@ public class Distortions {
         return false;
     }
 
-    /** How many distortions this player wants around: one or two, by a checkerboard of the map. */
+    /** One or two, by a checkerboard of the map. */
     private static int wanted(ServerPlayer player) {
         int most = player.server.getGameRules().getInt(Wormholes.MAX_DISTORTIONS_PER_PLAYER);
         return ((player.getBlockX() >> TAKES_TURNS) + (player.getBlockZ() >> TAKES_TURNS) & 1) == 0 ? (most + 1) / 2 : most;
@@ -251,10 +243,8 @@ public class Distortions {
     }
 
     /**
-     * Natural distortions only form out on the surface at or above sea level, never down a ravine, sinkhole or quarry:
-     * the Hyperspace island is copied from the spot's height, so one far below the land around it would become a pillar
-     * down to the bottom of the world. The spot's ground may sit at most SUNK below the middle of the ground heights
-     * round it (SURROUND blocks out).
+     * Not down a ravine or quarry: the island is copied from the spot's height, so one far below the land around
+     * it would be a pillar down to the bottom of the world.
      */
     private static boolean onSurface(ServerLevel level, BlockPos spot) {
         if (spot.getY() < level.getSeaLevel()) return false;
@@ -301,7 +291,10 @@ public class Distortions {
         return false;
     }
 
-    /** Near where an online player respawns, or in a chunk players have spent an hour around (the distortionAvoidBases gamerule). */
+    /**
+     * For the distortionAvoidBases gamerule: near an online player's respawn point, or in a chunk players have
+     * spent an hour around.
+     */
     private static boolean nearBase(ServerLevel level, BlockPos spot) {
         GameRules rules = level.getServer().getGameRules();
         if (!rules.getBoolean(Wormholes.DISTORTION_AVOID_BASES)) return false;
@@ -361,7 +354,7 @@ public class Distortions {
         return distortion;
     }
 
-    /** Where you're looking, with a Pokemon or the Hoopa event waiting behind it if asked: /hyperspace createDistortion. */
+    /** Where the player is looking, for /hyperspace createDistortion. */
     public static Distortion place(ServerPlayer player, int stars, List<String> types, String legendary, String mega, boolean hoopa) {
         ServerLevel level = player.serverLevel();
         if (!(player.pick(PLACE_REACH, 1f, false) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
@@ -391,7 +384,7 @@ public class Distortions {
         return WorldData.get(server).distortions;
     }
 
-    /** Takes away every distortion within this many blocks of here, and says how many went. */
+    /** Returns how many went. */
     public static int clear(ServerLevel level, Vec3 from, int radius) {
         WorldData data = WorldData.get(level.getServer());
         int before = data.distortions.size();
@@ -497,7 +490,7 @@ public class Distortions {
         return true;
     }
 
-    /** The pool seed of the distortion a portal opens from, or a new one for a portal opened elsewhere. */
+    /** The seed of the distortion a portal opens from, or a new one if there isn't one. */
     static long poolSeed(ServerLevel level, Vec3 base, RandomSource random) {
         if (level.dimension() == Level.OVERWORLD) {
             for (Distortion distortion : WorldData.get(level.getServer()).distortions) {
@@ -521,7 +514,7 @@ public class Distortions {
         return false;
     }
 
-    /** The only message a refused Hoopa or splicer gives, whatever is out there, so the player is never told where a distortion is. */
+    /** Always the same message, so it never gives away where a distortion is. */
     public static void noneNearby(ServerPlayer player) {
         player.sendSystemMessage(Component.translatable("distortion.hyperspace_wormholes.none_nearby").withStyle(ChatFormatting.RED));
     }

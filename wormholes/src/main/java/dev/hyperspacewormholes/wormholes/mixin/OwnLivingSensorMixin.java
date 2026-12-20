@@ -10,9 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.List;
 
-/**
- * Things apart (OwnEncounters) aren't among what each other sense nearby.
- */
 @Mixin(NearestLivingEntitySensor.class)
 public abstract class OwnLivingSensorMixin {
     @ModifyExpressionValue(method = "doTick", at = @At(value = "INVOKE",

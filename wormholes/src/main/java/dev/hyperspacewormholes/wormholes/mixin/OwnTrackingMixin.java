@@ -8,8 +8,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Keeps OwnEncounters' list of what is loaded. An entity's join event is no use for it: it comes before the entity is in
- * the world, and not at all when a chunk's entities come back from being hidden.
+ * Keeps OwnEncounters' list of what's loaded. The join event comes before an entity is in the world, and not at
+ * all when a chunk's entities come back from being hidden.
  */
 @Mixin(targets = "net.minecraft.server.level.ServerLevel$EntityCallbacks")
 public abstract class OwnTrackingMixin {

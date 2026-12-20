@@ -38,9 +38,8 @@ import java.util.Iterator;
 import java.util.List;
 
 /**
- * Things that move in the Ultra Plant besides its lightning: electric sparks round the Xurkitrees still in their statue pose, smoke puffing out of the glowing pockets in the towers' sides, and blue fireflies over the floor.
- * Pockets are found by scanning loaded chunk sections for light blocks; a puff leaves its pocket level, then turns upward once it is past the mouth.
- * Everything goes straight to the particle engine (vanilla's spawning drops particles over 32 blocks away), and a firefly is only drawn inside the view, since vanilla draws every particle and most would lie off screen.
+ * Sparks, smoke and fireflies in the Ultra Plant. These go straight to the particle engine, as vanilla's
+ * spawning drops particles more than 32 blocks away.
  */
 public final class UltraPlantAmbience {
     private static final int SCAN_EVERY = 20, TOWER_TOP = 84;

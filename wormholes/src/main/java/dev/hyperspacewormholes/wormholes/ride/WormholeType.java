@@ -11,10 +11,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * A wormhole's type, which you can tell by its colour; decides where it goes and what's waiting there.
- * With the game's colours (WormholeConfig.gameWormholeColours) a Pokemon wormhole is red, green, yellow or blue, a quarter each, and leads to that colour's Ultra Space Wilds world: red Cliff World, green Rocky (Crag) World, yellow Cave World, blue Water World. There's no gold wormhole then; legendaries come from the coloured ones, more often the more rings they have.
- * Otherwise the colour is the difficulty (green, orange, red), with gold wormholes to legendaries. Each colour's odds are
- * multiplied by GameplayConfig.wormholeColourWeights. New types go at the end: types are saved and sent by ordinal.
+ * With the game's colours, red leads to Cliff World, green to Crag World, yellow to Cave World and blue to Water
+ * World. Otherwise green, orange and red are the difficulty, and gold is a legendary. Add new types at the end,
+ * as they're saved and sent by ordinal.
  */
 public enum WormholeType {
     BLUE(0.25f, 0.55f, 1.00f, 0, 0),
@@ -112,7 +111,7 @@ public enum WormholeType {
         return GREEN;
     }
 
-    /** The colour's name in the settings (the game's blue is WATER). */
+    /** As in the settings, where the game's blue is WATER. */
     public String colourName() {
         return this == WATER ? "blue" : name().toLowerCase(Locale.ROOT);
     }

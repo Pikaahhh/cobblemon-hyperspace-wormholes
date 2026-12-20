@@ -14,10 +14,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Plays a wormhole opening so anyone within 128 blocks hears it, quieter the further away they are, and a wormhole
- * Pokemon's cry. Cobblemon's cry only plays its model's cry animation (silent for models without one), so cry also sends
- * the species' own cry sound to anyone within CRY_HEARD_WITHIN. rumble is the ground rumbling before an Ultra Beast leaps
- * up (ZoneLeaps), heard within RUMBLE_HEARD_WITHIN.
+ * Wormhole sounds, and the cries of what comes out. Cobblemon's cry only plays a model's cry animation, which is
+ * silent for models without one, so the cry's sound is sent as well.
  */
 public final class WormholeSounds {
     private static final double HEARD_WITHIN = 128;

@@ -9,13 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * The boss Pokemon defaults, config/hyperspace_wormholes_boss.json (written on first start), for whatever a boss's
- * BossDef leaves out: max HP is the normal max HP times hpPerTrainer times the trainers in the fight (1 to
- * maxTrainers), scale resizes the model, the catch phase starts when HP is at or under catchBelow of the max (0: at 1
- * HP) and lasts catchSeconds, aiSkill is Cobblemon's battle AI level for its attacks (5, the smartest), and a boss
- * nobody has fought for emptyHealSeconds heals to full.
- */
+/** config/hyperspace_wormholes_boss.json, the defaults for anything a boss's own file leaves out. */
 public final class BossConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static BossConfig instance = new BossConfig();

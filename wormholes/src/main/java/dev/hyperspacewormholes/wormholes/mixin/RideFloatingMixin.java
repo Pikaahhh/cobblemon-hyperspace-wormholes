@@ -11,9 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Stops a server with allow-flight off from kicking players for floating while an Ultra Warp Ride holds them up. A held
- * mount counts as standing, so Cobblemon leaves its gravity on and the server thinks its rider is floating. The server's
- * counters are cleared every tick, so the mount doesn't have to be changed and put back.
+ * Stops a server with allow-flight off from kicking players during a ride. A held mount counts as standing, so
+ * Cobblemon leaves its gravity on and the server thinks its rider is floating.
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class RideFloatingMixin implements UltraWarpRules.FloatingCheck {

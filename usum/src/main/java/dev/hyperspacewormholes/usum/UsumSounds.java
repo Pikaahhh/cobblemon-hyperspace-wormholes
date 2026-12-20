@@ -10,12 +10,7 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Whether this jar carries extra move sounds, the asset namespace {@value #NAMESPACE} (sounds.json plus its oggs).
- * Its sound event names are read once from the
- * jar's own sounds.json (looked up through the mod it ships in, MoveFx.MOD_ID); an empty set means there are none, and the timelines' stand-in sounds play instead
- * (UsumSoundKeyframe, StandInKeyframe).
- */
+/** The extra move sounds in this jar, if there are any. Without them the animations' stand-in sounds play. */
 public final class UsumSounds {
     public static final String NAMESPACE = "horizons_movefx_usum";
 

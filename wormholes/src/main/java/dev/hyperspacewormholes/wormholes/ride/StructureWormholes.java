@@ -29,7 +29,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Where purple wormholes go: the sky near a structure, rarer with more rings (Legendary Monuments shrines at 3). */
+/** Picks the structure a purple wormhole leads to, rarer with more rings. */
 public final class StructureWormholes {
     private static final int SEARCH_CHUNKS = 100;
     private static final int ATTEMPTS = 4;

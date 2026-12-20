@@ -12,10 +12,7 @@ import net.minecraft.util.RandomSource;
 
 import java.util.List;
 
-/**
- * Plays the legend's own flying sounds during the ride, since Cobblemon's go quiet while the mount's held still in
- * Ultra Space.
- */
+/** Cobblemon's flying sounds go quiet while a mount is held still, so the ride plays them itself. */
 public class RideFlightSounds extends AbstractTickableSoundInstance {
     private static final ResourceLocation WIND = ResourceLocation.fromNamespaceAndPath("cobblemon", "ride.loop.wind.stereo");
     private static final ResourceLocation LEATHER = ResourceLocation.fromNamespaceAndPath("cobblemon", "ride.loop.leather.stereo");

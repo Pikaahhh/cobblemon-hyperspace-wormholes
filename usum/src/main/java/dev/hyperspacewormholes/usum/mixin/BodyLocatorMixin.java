@@ -18,10 +18,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Map;
 
 /**
- * Right after Cobblemon updates a model's locators, adds the body locators that follow the animated bones and the model
- * motion (client.BodyLocators: movefx_chest, movefx_centre, movefx_head, movefx_rim) to the state's locators for a
- * Pokemon in a battle. Each keeps its MatrixWrapper from frame to frame, as a running particle effect holds on to it.
- * The mixin is optional (require 0), and without it effects fall back to the next locator they list.
+ * Adds our body locators after Cobblemon updates its own. Running particle effects hold on to a locator's
+ * MatrixWrapper, so each one is reused.
  */
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class BodyLocatorMixin {

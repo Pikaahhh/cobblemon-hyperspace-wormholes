@@ -19,9 +19,8 @@ import org.joml.Vector3f;
 import java.util.Random;
 
 /**
- * The Ultra Megalopolis's sky, drawn in place of vanilla's: space on a flat near-black navy, vanilla-style stars plus a
- * Milky Way band of dimmer ones, and five small pixel-art planets, one per Ultra Beast world. Time never moves there,
- * so the meshes are built once and kept on the graphics card (VertexBuffer).
+ * The Ultra Megalopolis's starry sky, with a small planet for each of five Ultra Beast worlds. Time never moves
+ * there, so the meshes are only built once.
  */
 public final class UltraMegalopolisSky {
     private static final float RADIUS = 100;
@@ -53,7 +52,7 @@ public final class UltraMegalopolisSky {
                 .scale(ShaderPacks.skyScale())));
     }
 
-    /** Draws the sky again after a shader pack's last pass (ShaderPacks.onFinishedSky), since many packs repaint every sky pixel. */
+    /** Many packs repaint every sky pixel, so it's drawn again after their last pass. */
     public static void renderFinished(RenderLevelStageEvent event) {
         if (space == null) build();
         draw(new Matrix4f(event.getModelViewMatrix()));

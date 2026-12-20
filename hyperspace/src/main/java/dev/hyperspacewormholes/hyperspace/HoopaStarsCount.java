@@ -14,8 +14,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * Loot function hyperspace_wormholes:hoopa_stars_count. Scales item counts by your ring's stars, from a fifth at 1
- * star up to the full amount at 5. Rounds randomly and never goes below 1.
+ * Loot function hyperspace_wormholes:hoopa_stars_count. Scales item counts by your trip's stars, from a fifth at
+ * 1 star to the full amount at 5.
  */
 public record HoopaStarsCount() implements LootItemFunction {
     public static final MapCodec<HoopaStarsCount> CODEC = MapCodec.unit(new HoopaStarsCount());

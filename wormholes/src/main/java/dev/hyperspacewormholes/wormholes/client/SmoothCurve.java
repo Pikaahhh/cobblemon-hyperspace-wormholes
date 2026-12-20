@@ -1,8 +1,8 @@
 package dev.hyperspacewormholes.wormholes.client;
 
 /**
- * A curve through given points (x, y, x, y, ... in order of x) that has no corners and never goes past a point before it
- * turns: the monotone cubic of Fritsch and Butland, flat at both ends and beyond them.
+ * A smooth curve through points (x, y, x, y, ...) that never overshoots one: Fritsch and Butland's monotone
+ * cubic, flat at both ends.
  */
 public final class SmoothCurve {
     private final float[] x, y, slope;

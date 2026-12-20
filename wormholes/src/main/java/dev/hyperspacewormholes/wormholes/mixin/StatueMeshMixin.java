@@ -11,11 +11,6 @@ import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * Draws the Ultra Plant's statue Xurkitrees from their kept meshes (client/StatueMeshes) instead of having their
- * renderer pose and draw them every frame; the renderer itself fills a mesh, drawn once at the origin into the
- * buffers StatueMeshes hands it.
- */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class StatueMeshMixin {
     @WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))

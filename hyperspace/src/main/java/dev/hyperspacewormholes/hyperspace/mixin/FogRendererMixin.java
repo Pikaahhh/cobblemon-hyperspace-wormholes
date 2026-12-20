@@ -12,9 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * No distance fog in Hyperspace. Water, lava, Blindness and Darkness fog still work.
- */
+/** No distance fog in Hyperspace. Water, lava, Blindness and Darkness still fog. */
 @Mixin(FogRenderer.class)
 public abstract class FogRendererMixin {
     @Inject(method = "setupFog", at = @At("RETURN"), require = 0)

@@ -36,10 +36,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 /**
- * Plays the theme of each Ultra world that has its own music from the mod itself, since Reactive Music takes over
- * vanilla's music player and biome music never played. The theme loops while you're in its world (an INTRO file beside it
- * plays once first) and fades out over 2 s when you leave or a ride starts. It is held back during boss fights and
- * Necrozma's cutscenes, then fades in as the battle music fades out.
+ * Plays the Ultra worlds' themes from the mod itself. They don't work as biome music, because Reactive Music
+ * takes over vanilla's music player.
  */
 public final class UltraWorldMusic extends AbstractTickableSoundInstance {
     private static final String INTRO = "_intro.ogg";
@@ -73,7 +71,6 @@ public final class UltraWorldMusic extends AbstractTickableSoundInstance {
         return current != null && Minecraft.getInstance().getSoundManager().isActive(current);
     }
 
-    /** Playing and staying, not fading out. */
     static boolean isPlayingHere() {
         return isPlaying() && !current.fading;
     }

@@ -19,7 +19,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.List;
 
-/** Loot condition hyperspace_wormholes:hoopa_stars: your current ring's stars are between min and max (5 off a trip). */
+/** Loot condition hyperspace_wormholes:hoopa_stars, for your trip's stars. Counts as 5 off a trip. */
 public record HoopaStars(int min, int max) implements LootItemCondition {
     public static final int MAX = 5;
     public static final MapCodec<HoopaStars> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(

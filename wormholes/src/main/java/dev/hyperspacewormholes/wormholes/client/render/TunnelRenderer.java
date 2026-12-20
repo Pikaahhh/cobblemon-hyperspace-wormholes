@@ -35,10 +35,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/**
- * Draws Ultra Space during the ride, pixel-art style: the tunnel (UltraTunnel), the opening's corridor
- * (RideOpeningRenderer), wormholes and golden rings along it, and the light trail behind you as you steer.
- */
+/** Draws the tunnel, wormholes, rings and light trail of a ride. */
 public final class TunnelRenderer {
     private static final float MAX_LENGTH = 440f;
     private static float heldBack;
@@ -56,7 +53,7 @@ public final class TunnelRenderer {
             {{1f, 1f, 0.85f}, {1f, 0.8f, 0.3f}, {0.5f, 0.7f, 1f}},
     };
 
-    /** Half the width of the backdrop's box, in blocks. */
+    /** Half of its width, in blocks. */
     private static final float BACKDROP = 16;
     private static final Vector3f SCRATCH_A = new Vector3f(), SCRATCH_B = new Vector3f();
 
@@ -135,10 +132,9 @@ public final class TunnelRenderer {
     }
 
     /**
-     * With a shader pack on, the sky is drawn here, after the pack's deferred pass, instead of as the sky: a pack like BSL
-     * adds its own sky colour to every pixel nothing solid covers in that pass, which turned the ride's purple a pale teal
-     * by day. Drawn at the very back so the ride and everything else stay in front. The pack only takes its light and glow
-     * from this one; renderFinished draws the one you see over it.
+     * With a shader pack on, the sky is drawn here instead: BSL adds its own sky colour to anything that isn't
+     * solid, which makes the purple a pale teal by day. The pack only takes light and glow from this one, as
+     * renderFinished draws over it.
      */
     public static void renderAfterWater(RenderLevelStageEvent event) {
         Minecraft mc = Minecraft.getInstance();
@@ -146,7 +142,7 @@ public final class TunnelRenderer {
         ShaderPacks.behindWorld(() -> drawSky(event));
     }
 
-    /** The ride after a shader pack's last pass: the backdrop and the sky at the very back, then the tunnel. */
+    /** For after a shader pack's last pass. */
     public static void renderFinished(RenderLevelStageEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.level().dimension() != Wormholes.ULTRA_WARP) return;
@@ -157,7 +153,7 @@ public final class TunnelRenderer {
         drawWorld(event);
     }
 
-    /** Fills the view with the fog colour, which is what the sky is drawn over without a pack. */
+    /** What the frame is cleared to without a pack. */
     private static void backdrop(RenderLevelStageEvent event) {
         float[] fog = RenderSystem.getShaderFogColor();
         Matrix4f pose = event.getModelViewMatrix();

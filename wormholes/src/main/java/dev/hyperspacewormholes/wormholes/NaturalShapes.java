@@ -20,12 +20,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * Setblock-only slabs, stairs, walls and fences of natural blocks that have none in vanilla, for the Ultra Beast
- * worlds' fitted shapes.
- * Each line of data/hyperspace_wormholes/natural_shapes.txt is a kind and a base block ("slab minecraft:calcite"),
- * registered as hyperspace_wormholes:&lt;base path&gt;_&lt;kind&gt; with the base block's behaviour and no item. Map
- * colour and light come from the base block's default state, since a copied per-state rule can read a property the new
- * shape doesn't have (a log's axis).
+ * Slabs, stairs, walls and fences vanilla doesn't have. Each line of natural_shapes.txt is a kind and a base
+ * block ("slab minecraft:calcite"). Map colour and light come from the base's default state, as a per-state rule
+ * can read a property the new shape doesn't have.
  */
 public final class NaturalShapes {
     private static final String LIST = "/data/hyperspace_wormholes/natural_shapes.txt";

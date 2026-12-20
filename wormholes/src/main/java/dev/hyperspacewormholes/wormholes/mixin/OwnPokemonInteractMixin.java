@@ -9,9 +9,7 @@ import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * A client can't name another player's own Pokemon to ride it or give it something (OwnEncounters).
- */
+/** Stops a client naming another player's own Pokemon to ride it or give it something. */
 @Mixin(value = InteractPokemonHandler.class, remap = false)
 public abstract class OwnPokemonInteractMixin {
     @ModifyExpressionValue(method = "handle*", at = @At(value = "INVOKE", remap = true,

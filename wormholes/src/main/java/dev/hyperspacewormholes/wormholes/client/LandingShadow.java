@@ -17,7 +17,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-/** A shadow on the ground where Cliff World's circling Pokemon will land: vanilla's round entity shadow laid flat on the zone's spot while a flying shadow (WildsShadows.isFlyingShadow) is in the level, sized from the Pokemon's width, fainter and wider the higher it is and darker and tighter as it comes down (over FADE_HEIGHT); once it has landed it stops being a shadow and this stops. */
+/**
+ * The shadow on the ground where Cliff World's circling Pokemon will land. It gets smaller and darker as the
+ * Pokemon comes down.
+ */
 public final class LandingShadow {
     private static final RenderType SHADOW = RenderType.entityShadow(ResourceLocation.withDefaultNamespace("textures/misc/shadow.png"));
     private static final double FADE_HEIGHT = 48;

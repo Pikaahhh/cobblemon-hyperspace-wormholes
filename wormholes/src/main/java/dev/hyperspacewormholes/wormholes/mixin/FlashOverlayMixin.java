@@ -15,10 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Draws the white wormhole flash over the whole screen, HUD and loading screen included, with any other open screen on
- * top.
- */
+/** Draws the white flash over everything but an open screen, the loading screen included. */
 @Mixin(GameRenderer.class)
 public abstract class FlashOverlayMixin {
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V", shift = At.Shift.AFTER))

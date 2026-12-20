@@ -110,7 +110,7 @@ public final class RideClient {
         return ticks + partialTick;
     }
 
-    /** How far along the tunnel you are; during the opening shot it runs past at cruising speed up to its start. */
+    /** In the opening shot this runs up to the tunnel's start at cruising speed. */
     public static double progress(float partialTick) {
         float time = time(partialTick);
         double at = WarpEntryClose.flying(time) ? WarpEntryClose.progress(time) : Mth.lerp(partialTick, prevProgress, progress);
@@ -121,7 +121,7 @@ public final class RideClient {
         return Math.max(0f, WarpTunnel.OPENING_TICKS + 1 - time) * WarpTunnel.CRUISE_SPEED;
     }
 
-    /** How far the ride's own things (the HUD, trail, rings and wormholes) have come in after the opening shot, 0 to 1. */
+    /** How far the HUD, trail, rings and wormholes have faded in after the opening, 0 to 1. */
     public static float arrival(float partialTick) {
         float x = Mth.clamp((time(partialTick) - WarpTunnel.OPENING_TICKS + 8) / ARRIVAL_TICKS, 0f, 1f);
         return x * x * (3 - 2 * x);
@@ -165,7 +165,7 @@ public final class RideClient {
         poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
     }
 
-    /** How much of this tick's way along the tunnel is behind you. */
+    /** Share of this tick's movement already done. */
     public static float travelled(float partialTick) {
         double step = progress - prevProgress;
         if (!WarpEntryClose.flying(time(partialTick)) || step < 1e-4) return partialTick;
@@ -186,7 +186,7 @@ public final class RideClient {
         return Math.max(f * f * (3 - 2 * f), WarpEntryClose.white(partialTick));
     }
 
-    /** Whether the white is staying up over the world a ride comes out in, until it can be seen. */
+    /** While the white waits for the world behind it to load. */
     public static boolean isCovered() {
         return arriving;
     }
@@ -436,7 +436,6 @@ public final class RideClient {
         speed = Mth.lerp(0.06f, speed, WarpTunnel.BOOST_SPEED);
     }
 
-    /** Drawn into the wormhole that's closing: where WarpEntryClose says, at the end of this tick. */
     private static void drawnIn() {
         prevProgress = WarpEntryClose.progress(ticks);
         progress = WarpEntryClose.progress(ticks + 1);
@@ -487,7 +486,7 @@ public final class RideClient {
         crossings();
     }
 
-    /** Tells the camera once the next wormhole is so near that no steering could miss it. */
+    /** Once the next wormhole can't be missed. */
     private static void foresee() {
         WarpTunnel.Wormhole w = layout.wormhole(nextWormhole);
         float left = (float) (w.distance() - progress) / Math.max(speed, 0.1f);
@@ -540,7 +539,6 @@ public final class RideClient {
         }
     }
 
-    /** Whether the legend has arrived under the player and says which legend it is. */
     private static boolean onLegend(LocalPlayer player) {
         return mount == RideLegend.NONE || player.getVehicle() instanceof PokemonEntity legend
                 && Mounts.kindOf(legend.getPokemon()) == mount;

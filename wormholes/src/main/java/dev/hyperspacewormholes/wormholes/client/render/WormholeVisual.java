@@ -9,9 +9,6 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/**
- * Draws a single wormhole: a glowing pixel-art grid funnel into a bright throat, coloured by type, with rarity rings.
- */
 public final class WormholeVisual {
     private static final float[] RING_COLOR = {1.00f, 0.78f, 0.25f};
     private static final int PROFILE = 16;
@@ -48,7 +45,7 @@ public final class WormholeVisual {
         rings(buffers, m, funnel, rings, alpha);
     }
 
-    /** Only a wormhole's rarity rings, placed as draw places them (the mode screen draws them over the Pokemon coming out). */
+    /** For the mode screen, which draws them over the Pokemon coming out. */
     public static void rings(MultiBufferSource buffers, Matrix4f pose, Quaternionf facing, float radius, int rings, float alpha) {
         rings(buffers, new Matrix4f(pose).rotate(facing), new Funnel(radius), rings, alpha);
     }

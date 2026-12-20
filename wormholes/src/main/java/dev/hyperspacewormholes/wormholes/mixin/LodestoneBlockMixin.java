@@ -11,9 +11,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Slice;
 
 /**
- * Makes vanilla's lodestone a LodestoneBlock, so it can hold a name. Its id and properties stay vanilla's. Wrapped, not
- * redirected, so another mod can hook the same place. The original isn't called: a block made and never registered crashes
- * the game.
+ * Makes vanilla's lodestone a LodestoneBlock. Wrapped rather than redirected, so other mods can hook the same
+ * place. The original isn't called, because a block that's made and never registered crashes the game.
  */
 @Mixin(Blocks.class)
 public class LodestoneBlockMixin {

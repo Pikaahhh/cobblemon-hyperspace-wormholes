@@ -12,11 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Draws the distortion icons on Xaero's World Map (WorldMapIcons). Hooks the map screen's render and reads its camera
- * position, zoom, screen scale and shown dimension. Optional (hyperspace_wormholes.maps.mixins.json): without Xaero's
- * World Map the target isn't there and nothing applies.
- */
+/** Draws our icons on Xaero's World Map. Does nothing without it. */
 @Pseudo
 @Mixin(targets = "xaero.map.gui.GuiMap", remap = false)
 public abstract class XaeroWorldMapMixin {

@@ -14,10 +14,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * The Ultra Beast worlds (WORLDS) and the way home that stays open while anyone's in one; Necrozma's is the Ultra
- * Megalopolis, where it is fought (NecrozmaFight). Which Ultra Beast lives where is in their files (UltraBeasts): the
- * ones without a world of their own live in the Ultra Space Wilds, waiting as the world's shadow (WildsShadows).
- * Trainers (anything of the rctmod namespace) are removed as they load in any Ultra Space world.
+ * The Ultra Beasts' own worlds, and the way home that stays open while anyone is in one. The ones without a
+ * world live in the Ultra Space Wilds. Trainers from Radical Cobblemon Trainers are removed from all of them.
  */
 public final class UltraBeastWorlds {
     public static final List<ResourceKey<Level>> WORLDS = List.of(Wormholes.ULTRA_DEEP_SEA, Wormholes.ULTRA_JUNGLE,
@@ -40,13 +38,11 @@ public final class UltraBeastWorlds {
         return WORLDS.contains(level.dimension());
     }
 
-    /** The species living in one of WORLDS, not the Wilds. */
     public static List<String> beastsOf(ResourceKey<Level> home) {
         if (!WORLDS.contains(home)) return List.of();
         return UltraBeasts.livingIn(home).stream().map(UltraBeasts.Beast::name).filter(WormholePokemon::known).toList();
     }
 
-    /** The home of the Ultra Beast in these wormhole Pokemon properties, or null for none. */
     public static @Nullable ResourceKey<Level> homeOf(@Nullable String properties) {
         if (properties == null || !properties.startsWith("species=")) return null;
         String species = properties.substring("species=".length()).split(" ")[0];

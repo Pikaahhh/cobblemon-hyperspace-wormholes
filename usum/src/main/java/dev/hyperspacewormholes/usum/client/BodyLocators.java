@@ -16,9 +16,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Locators that follow a battling Pokemon's animated body, for move effects that must sit on it.
- * Cobblemon's own locators can't see a primary animation's other bones or the drawn-only model motion (client.ModelMotion), so after they update this adds movefx_chest, movefx_centre and movefx_head (centre of the named bones' cubes) and movefx_rim (centre of the best-fit circle through the wing bones' pivots), each run through the model motion.
- * A model without the bones gets a locator at a share of its hitbox height. Only used for Pokemon in a battle.
+ * Locators for effects that have to follow a battling Pokemon's body. Cobblemon's own ones can't see bones moved
+ * by a primary animation, or the model motion.
  */
 public final class BodyLocators {
     public enum Kind { CENTROID, RING }
@@ -33,7 +32,7 @@ public final class BodyLocators {
                     "membrane_lower_left2", "finger_right4", "finger_right8", "outer_wing_arch_right_rotation",
                     "membrane_lower_right2"), 0.6f));
 
-    /** Points in one part's own space (pixels), reached from the root joint through path. */
+    /** In one part's own space, in pixels. path leads to the part from the root joint. */
     private record Points(List<ModelPart> path, List<Vector3f> local) {}
 
     private static final Map<ModelPart, List<List<Points>>> RESOLVED = Collections.synchronizedMap(new WeakHashMap<>());
@@ -42,10 +41,7 @@ public final class BodyLocators {
     private BodyLocators() {
     }
 
-    /**
-     * The body locators' matrices (relative to the entity's feet, world axes, as Cobblemon's own) for a posed model.
-     * joint is the model's root joint, rootLocator Cobblemon's root locator matrix this frame, motion the model motion's matrix or null, bbHeight the hitbox height for the fallback spots.
-     */
+    /** Relative to the entity's feet, like Cobblemon's own. bbHeight is used when the model doesn't have the bones. */
     public static Map<String, Matrix4f> compute(ModelPart joint, Matrix4fc rootLocator, @Nullable Matrix4fc motion,
                                                 float bbHeight) {
         List<List<Points>> resolved = RESOLVED.computeIfAbsent(joint, BodyLocators::resolve);
@@ -90,7 +86,7 @@ public final class BodyLocators {
         return c.div(pts.size());
     }
 
-    /** The ring's frame: best-fit plane (smallest spread), best-fit circle in it, normal to the front, up in it. */
+    /** Best-fit plane, then the best-fit circle in it. */
     private static Matrix4f ring(List<Vector3f> pts, Vector3f front, float scale) {
         Vector3f c = mean(pts);
         float[][] cov = new float[3][3];
@@ -102,7 +98,7 @@ public final class BodyLocators {
         if (n.dot(front) < 0) n.negate();
         Vector3f e1 = Math.abs(n.y) < 0.9f ? new Vector3f(0, 1, 0).cross(n).normalize() : new Vector3f(1, 0, 0).cross(n).normalize();
         Vector3f e2 = new Vector3f(n).cross(e1);
-        // least-squares circle: 2u a + 2v b + k = u^2 + v^2 in the plane's (e1, e2) coordinates
+        // least squares: 2u a + 2v b + k = u^2 + v^2
         Matrix3f ata = new Matrix3f().zero();
         Vector3f atb = new Vector3f();
         for (Vector3f p : pts) {
@@ -130,7 +126,7 @@ public final class BodyLocators {
                 centre.x, centre.y, centre.z, 1);
     }
 
-    /** Unit eigenvector of a symmetric 3x3 matrix's smallest eigenvalue (cyclic Jacobi). */
+    /** Eigenvector of the smallest eigenvalue of a symmetric matrix, by cyclic Jacobi. */
     static Vector3f smallestEigenvector(float[][] m) {
         double[][] a = new double[3][3], v = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) a[i][j] = m[i][j];
@@ -166,7 +162,7 @@ public final class BodyLocators {
         return new Vector3f((float) v[0][best], (float) v[1][best], (float) v[2][best]).normalize();
     }
 
-    /** Per spec, the point sets of the bones it names that the model has (empty: use the fallback spot). */
+    /** An empty list means the fallback spot. */
     private static List<List<Points>> resolve(ModelPart joint) {
         Map<String, List<ModelPart>> paths = new LinkedHashMap<>();
         walk(joint, new ArrayList<>(), paths);

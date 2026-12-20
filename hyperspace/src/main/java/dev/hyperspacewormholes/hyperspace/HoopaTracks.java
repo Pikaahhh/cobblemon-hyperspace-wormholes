@@ -15,9 +15,8 @@ import java.util.Iterator;
 import java.util.List;
 
 /**
- * Plays Hoopa's flying and resizing rings on the client. A server sending a pose every couple of ticks stutters as
- * the packets arrive unevenly, so HoopaSummon sends all of a ring's poses at once (Track) and each is set here on its
- * own client tick, the game easing between them.
+ * Moves Hoopa's rings on the client. The server sends every pose up front, since one packet every couple of
+ * ticks stutters.
  */
 public final class HoopaTracks {
     private static final int WAIT = 40;

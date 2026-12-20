@@ -12,10 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Works out which moves a boosted Pokemon can learn from its level before the Hyperspace boost, so relearn and the TM
- * list don't offer moves early.
- */
+/** Uses a boosted Pokemon's real level, so relearning and the TM list don't offer moves early. */
 @Mixin(value = Pokemon.class, remap = false)
 public abstract class AllAccessibleMovesMixin {
     @Inject(method = "getAllAccessibleMoves", at = @At("HEAD"), cancellable = true)

@@ -21,11 +21,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The fixed wide shot of boss fights (the Megalo Tower's Necrozma, Hoopa Unbound and the legendaries it summons), played
- * for the whole battle while any far battler is drawn by a boss entity. Necrozma's shot stands behind the allies, centred
- * on the boss, on the compass direction nearest the trainers' side, just far enough back to hold the far set BattleCamera
- * hands over; it eases out for Light That Burns the Sky's flight and back. Any other boss (wide) gets one shot sized from
- * the STAGE_* box, set once and never moved.
+ * The fixed wide shot of Necrozma's and Hoopa Unbound's fights. Necrozma's stands behind the trainers; any other
+ * boss gets one sized from the STAGE_* box.
  */
 final class ArenaShot {
     private static final double PITCH = 15, FOV = 42, FILL = 0.88, TOP = 0.86, BOTTOM = -0.5;

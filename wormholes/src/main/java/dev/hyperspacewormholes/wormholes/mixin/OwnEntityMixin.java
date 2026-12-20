@@ -11,9 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * A player's own Pokemon is only heard by that player, and nothing apart from it bumps it (OwnEncounters).
- */
+/** Only its player hears their own Pokemon or bumps into it. */
 @Mixin(Entity.class)
 public abstract class OwnEntityMixin {
     @WrapMethod(method = "playSound(Lnet/minecraft/sounds/SoundEvent;FF)V")

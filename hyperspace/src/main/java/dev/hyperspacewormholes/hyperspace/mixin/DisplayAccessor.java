@@ -6,10 +6,6 @@ import net.minecraft.world.entity.Display;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-/**
- * Access to display entities' billboard, transform, brightness, view range and interpolation setters, for the portal
- * and ring displays and the spatial distortions' light column and label.
- */
 @Mixin(Display.class)
 public interface DisplayAccessor {
     @Invoker("setBillboardConstraints")

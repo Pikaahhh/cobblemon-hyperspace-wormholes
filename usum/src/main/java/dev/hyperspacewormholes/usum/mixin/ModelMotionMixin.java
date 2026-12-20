@@ -11,9 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Shifts and turns a Pokemon's drawn model while a move's model motion plays (client.ModelMotion): the pose is pushed and
- * moved as Cobblemon starts drawing the Pokemon and popped when it is done. The typed render is the class's first
- * render (the others are its bridges), so the bare name finds it. Optional (require 0).
+ * Moves the pose while Cobblemon draws a Pokemon with a model motion. The typed render comes first in the class,
+ * before its bridges, so the bare name finds it.
  */
 @Mixin(value = PokemonRenderer.class, remap = false)
 public abstract class ModelMotionMixin {

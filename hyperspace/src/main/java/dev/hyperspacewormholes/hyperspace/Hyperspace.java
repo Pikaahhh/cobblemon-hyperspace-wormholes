@@ -9,7 +9,6 @@ import net.neoforged.bus.api.IEventBus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Entry point for the Hyperspace half: registers the dimension, items, sounds, entities, loot types and commands. */
 public class Hyperspace {
     public static final String MOD_ID = "hyperspace_wormholes";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);

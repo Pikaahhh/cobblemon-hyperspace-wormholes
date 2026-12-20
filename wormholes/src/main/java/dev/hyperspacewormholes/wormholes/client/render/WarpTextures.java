@@ -9,12 +9,7 @@ import net.minecraft.util.Mth;
 
 import java.util.Random;
 
-/**
- * Pixel-art textures made in code the first time they're needed (glows, clouds, stars, the opening corridor's wall, the
- * wormhole funnel grid and rings), greyscale with the shape in alpha so they can be tinted, but for the corridor's. The
- * funnel grid keeps only pixels wholly inside the funnel's mesh (FUNNEL_SEGMENTS sides, open at the throat), so its rim
- * is a stepped circle of whole pixels.
- */
+/** Pixel art made in code the first time it's needed. Mostly greyscale with the shape in alpha, so it can be tinted. */
 public final class WarpTextures {
     public static final ResourceLocation GLOW = Wormholes.id("dynamic/glow");
     public static final ResourceLocation CLOUD = Wormholes.id("dynamic/cloud");

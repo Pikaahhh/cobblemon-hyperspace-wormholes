@@ -17,10 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Where every named lodestone is and what it's called, so they can be listed without loading their chunks. The block
- * entities keep it in step, and an entry whose block turns out to be gone is dropped.
- */
+/** Every named lodestone, so they can be listed without loading their chunks. */
 public class LodestoneIndex extends SavedData {
     record Entry(GlobalPos at, String name) {
         static final Codec<Entry> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -63,7 +60,7 @@ public class LodestoneIndex extends SavedData {
         if (names.remove(at) != null) setDirty();
     }
 
-    /** Every entry in a dimension that exists, less those whose chunk is loaded without them in it. */
+    /** Drops any whose chunk is loaded but no longer has them. */
     List<Entry> existing(MinecraftServer server) {
         for (Entry entry : entries()) {
             ServerLevel level = server.getLevel(entry.at().dimension());

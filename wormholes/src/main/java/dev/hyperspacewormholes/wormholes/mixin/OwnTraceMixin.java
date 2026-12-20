@@ -11,9 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.List;
 
-/**
- * Cobblemon's own look traces (battles, spectating, interacting) go through another player's own Pokemon (OwnEncounters).
- */
+/** Cobblemon's look traces go straight through another player's own Pokemon. */
 @Mixin(value = PlayerExtensionsKt.class, remap = false)
 public abstract class OwnTraceMixin {
     @ModifyExpressionValue(method = "traceEntityCollision*", at = @At(value = "INVOKE", remap = true,

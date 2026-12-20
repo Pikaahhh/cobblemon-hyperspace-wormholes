@@ -15,8 +15,8 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Looks for flat, dry ground to drop you out of a wormhole onto, checking a few spots a tick while the screen's white.
- * Gives up after 10 seconds and takes the best it found.
+ * Looks for flat, dry ground to land on, a few spots a tick while the screen is white. After 10 seconds it takes
+ * the best so far.
  */
 final class FlatLandingSearch {
     private static final int SHIFT = 8192;

@@ -10,7 +10,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Cobblemon's target picker lays out both rows by the size of the chooser's side, which puts every legendary on one tile when a trainer alone faces a wave (LegendWave). It uses the bigger side instead; on even sides that is the same number. In a fight like that it also leaves off the slots of legendaries that have fainted. */
+/**
+ * Cobblemon's target picker sizes both rows by the chooser's side, which piles a wave's legendaries onto one
+ * tile. This uses the bigger side and leaves out the fainted ones.
+ */
 @Mixin(value = BattleTargetSelection.class, remap = false)
 public abstract class WaveTargetsMixin {
     @ModifyExpressionValue(method = "<init>", at = @At(value = "INVOKE", target = "Lkotlin/collections/CollectionsKt;count(Ljava/lang/Iterable;)I"))

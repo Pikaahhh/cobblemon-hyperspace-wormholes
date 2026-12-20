@@ -28,12 +28,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The in-memory pack on top of every resource manager, building Mega Showdown-derived assets at runtime from the
- * player's own files, with no copies shipped (MsdTransforms' results: burst models and glow, dimmed Ultra textures,
- * power-down particles, the Necrozma poser and Hoopa model, the power-down effect as server data, and the Xurkitree
- * statue and eating Guzzlord from ATM x MSD's, or Complete Cobblemon Collection's copies of the same files).
- * A missing or changed source skips its whole piece with one log line; a piece named by a shipped resolver also blanks
- * that resolver, since Cobblemon refuses to start on a resolver whose model doesn't load.
+ * An in-memory pack with the assets we build from the player's own Mega Showdown files. If a source is missing
+ * or has changed, its whole piece is skipped, and the resolver that needed it is blanked, as Cobblemon won't
+ * start with one whose model doesn't load.
  */
 public final class MsdDerivedPack implements PackResources {
     private static final Logger LOGGER = LoggerFactory.getLogger("hyperspace_wormholes");

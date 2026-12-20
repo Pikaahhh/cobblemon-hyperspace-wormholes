@@ -12,10 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.ArrayList;
 
-/**
- * Keeps the Ultra Wormhole theme and an Ultra world's own playing through a dimension change during a ride, and stops
- * every other sound instead.
- */
+/** Keeps our music playing through the dimension change in a ride. */
 @Mixin(Minecraft.class)
 public abstract class MinecraftLevelChangeSoundMixin {
     @WrapOperation(method = "updateScreenAndTick",

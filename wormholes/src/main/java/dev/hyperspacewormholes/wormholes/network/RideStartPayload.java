@@ -9,10 +9,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import java.util.List;
 
 /**
- * Server to client: you're on an Ultra Warp Ride now. Carries the seed, mount, any waystone wormholes, whether you're a
- * passenger, whether the tunnel's wormholes are in the game's colours, whether it can have gold wormholes (the
- * enableLegendaryWormhole gamerule) and, on a ride to one destination, the one colour
- * (WormholeType id, -1 for none) and rings every wormhole in the tunnel has.
+ * Everything a client needs to make the same tunnel as the server. On a ride to one destination every wormhole
+ * has the same type (-1 otherwise) and rings.
  */
 public record RideStartPayload(long seed, int mount, List<WaystoneHole> waystones, boolean passenger,
                                boolean gameColours, boolean legendaries, int only, int onlyRings) implements CustomPacketPayload {

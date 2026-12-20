@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Boss fights are doubles underneath (BossActor.fitSlots), so Cobblemon opens its target picker for every move. With
- * only one foe standing the move goes straight in instead.
+ * Boss fights are doubles underneath, so Cobblemon opens its target picker for every move. Skip it when only one
+ * foe is standing.
  */
 @Mixin(value = BattleGUI.class, remap = false)
 public abstract class OneTargetMixin {

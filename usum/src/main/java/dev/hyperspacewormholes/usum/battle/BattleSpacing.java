@@ -25,10 +25,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Turns bosses in their fights. A boss fought in several battles at once (tag {@value #BOSS}) is turned once a tick at
- * {@value #TURN_SPEED} degrees, not once per battle, so it doesn't jerk between trainers: toward the Pokemon it is attacking
- * (the wormholes part's Bosses.target, found by reflection so neither part needs the other), else the middle of its foes.
- * Ridden or riding bosses, the Megalopolis Necrozma and stays-put Pokemon are left as they are.
+ * Turns a boss to face whoever it's attacking. This runs once a tick rather than once per battle, or a boss
+ * fighting several trainers jerks between them.
  */
 public final class BattleSpacing {
     private static final String NECROZMA_BOSS = "hyperspace_wormholes.necrozma_boss";

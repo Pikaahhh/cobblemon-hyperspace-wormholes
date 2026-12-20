@@ -31,9 +31,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Hyperspace portals: opening one at a spatial distortion if there's ground and room, drawn as Z-A's gate opening (Rift.OPENING ticks, and you can only go in once it's open), walking through to start a trip to a fresh island, and closing it.
- * The way back inside Hyperspace is a Rift portal too, flat against a wall on the island (placed by IslandWall); it opens as you arrive and closes once nobody's left. Walking into either hands you to Trips (Trips.enter, Trips.exit), and you can't walk back into the exit before you've stepped out of it once (Trips.fresh).
- * A Distortion Splicer opens a splice: the same portal with its timer hidden and an unstable look, no donut powers, and maybe the Hoopa Unbound event (hoopa: no legendary or Mega on it); whoever opened it is let in first, and while HoopaEvent.locked holds for an island its way back sits small and does nothing.
+ * The portals in and out of Hyperspace. You can't walk back into the one you came out of until you've stepped
+ * away from it.
  */
 public class Portals {
     private static final int OPEN_TICKS = 300;
@@ -226,7 +225,7 @@ public class Portals {
             returns.computeIfAbsent(island, i -> {
                 Zones.Zone zone = Zones.get(i);
                 Vec3 base = new Vec3(zone.rx, zone.ry, zone.rz), normal = new Vec3(zone.nx, 0, zone.nz);
-                // the way home from the Hoopa event isn't shaky, for all that a splice opened it
+                // the way home from the Hoopa event isn't shaky, even though a splice opened it
                 boolean splice = !HoopaEvent.held(i) && data.trips.values().stream().anyMatch(trip -> trip.island == i && trip.splice);
                 return new Return(base, normal, Rift.portal(hyperspace, base, normal, splice));
             }).rift().lock(HoopaEvent.locked(island));

@@ -11,18 +11,9 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * What's drawn round a wormhole as it closes, as in Ultra Sun and Ultra Moon: arms of light spiral in, a white core
- * bursts into a ball with two shells and jagged spikes, there's a flash, and out of it comes a white spiral inside a
- * widening ring, with rays, that tightens into a point of light and goes out. Sizes and brightnesses follow the curves
- * below, in frames, 30 a second. Every part faces the camera and is added onto what's behind it, a little nearer the
- * camera than the wormhole.
- * <p>
- * In the ride (draw, WarpEntryClose counts the frames) its colours are the legend's, blue, cyan and violet-pink for
- * Lunala, gold and red for Solgaleo; the flash is the burst's ball swelling past the edges of the picture and back, the
- * point of light at the end swells into the white (WarpWhite), and it's the same size on screen whatever the field of
- * view (one unit is UNIT of half the picture's height). Out in a world (drawInWorld) it has the wormhole's own colours
- * unless a legend went in, and is sized by the wormhole; the flash only lights up its middle, and it's dimmer to
- * someone standing in it. holeScale and holeLight are how a wormhole out there shrinks and goes out.
+ * The light of a closing wormhole, as in Ultra Sun and Ultra Moon. Frames are 30 a second. In a ride it takes
+ * the legend's colours and is the same size on screen at any field of view; out in the world it uses the
+ * wormhole's own colours and size.
  */
 public final class WarpCloseLook {
     public static final float FRAMES_PER_TICK = 30f / 20f;
@@ -36,7 +27,7 @@ public final class WarpCloseLook {
     private static final SmoothCurve HOLE_LIGHT = new SmoothCurve(11, 1, 14, 0);
     private static final int ARMS = 0, SWIRL = 1, BALL = 2, RING = 3, SPIKES = 4, SHELL = 5;
     private static final float[] WHITE = {1, 1, 1};
-    /** How far each part of a wormhole's own light is from its colour towards white, or (below 0) towards a purer one. */
+    /** How far each part is from the wormhole's colour towards white, or towards a purer colour below 0. */
     private static final float[] OWN_WHITE = {-0.5f, 0.6f, 0.3f, 0.15f, -0.2f, 0.1f};
     private static final float LAST_FRAME = 52;
     private static final int DASHES = 11, SPARKS = 9;
@@ -68,7 +59,7 @@ public final class WarpCloseLook {
             21.5f, 0.8f, 23, 0.55f, 29, 0.48f, 32, 0.4f, 37, 0.33f, 40, 0.28f, 42, 0.22f, 43, 0.17f, 46, 0.03f);
     private static final SmoothCurve RIDE_CORE = new SmoothCurve(11, 0.3f, 13, 0.62f, 14.5f, 0.45f, 17, 0.5f, 18, 1, 19, 1.25f,
             20, 1.15f, 21.5f, 0.8f, 23, 0.55f, 29, 0.48f, 32, 0.4f, WarpWhite.SWELLS_FROM, 0.32f);
-    /** The flash's white ball, from the burst's size (0) out past the picture's corners (1) and back in. */
+    /** 0 is the burst's own size, 1 reaches the corners of the screen. */
     private static final SmoothCurve FLASH_OUT = new SmoothCurve(16, 0, 16.8f, 0.07f, 17.5f, 0.36f, 18.1f, 1, 18.9f, 1, 20, 0.62f,
             21.5f, 0.34f, 23, 0.18f, 26, 0.06f, 31, 0);
     private static final SmoothCurve FLASH_LIGHT = new SmoothCurve(16, 0, 16.9f, 1, 20.5f, 1, 21.5f, 0.9f, 23, 0.6f, 26, 0.26f, 31, 0);
@@ -107,7 +98,7 @@ public final class WarpCloseLook {
         this.strength = inWorld ? Mth.clamp((away / unit - 0.4f) / 1.4f, 0.15f, strength) : strength;
     }
 
-    /** zoom is the projection's, one over the tangent of half the field of view. */
+    /** zoom is one over the tangent of half the field of view. */
     public static void draw(VertexConsumer out, Matrix4f pose, Quaternionf camera, float zoom, float frame, float strength,
                             boolean sun) {
         if (frame < 0 || frame > LAST_FRAME || strength <= 0) return;
@@ -116,7 +107,6 @@ public final class WarpCloseLook {
         look.draw();
     }
 
-    /** Where in the picture the wormhole's middle is. */
     private void see(Quaternionf camera, float zoom) {
         camera.transform(screenRight.set(1, 0, 0));
         camera.transform(screenUp.set(0, 1, 0));
@@ -128,7 +118,7 @@ public final class WarpCloseLook {
                 RIDE_CORE.at(WarpWhite.SWELLS_FROM) * unit / halfHeight, colours[BALL], colours[RING]);
     }
 
-    /** For a wormhole of this radius. legend is what went into it, if one did. */
+    /** legend is the one that went in, or null. */
     public static void drawInWorld(VertexConsumer out, Matrix4f pose, float radius, float frame, RideLegend legend,
                                    WormholeType type, boolean rainbow, float time) {
         if (frame < 0 || frame > LAST_FRAME) return;
@@ -144,7 +134,6 @@ public final class WarpCloseLook {
         return HOLE_LIGHT.at(frame);
     }
 
-    /** The colours of each part for a wormhole of this type: how far towards white, and how far round the rainbow. */
     private static float[][] own(WormholeType type, boolean rainbow, float time) {
         float[][] out = new float[OWN_WHITE.length][3];
         for (int i = 0; i < out.length; i++) {
@@ -159,7 +148,7 @@ public final class WarpCloseLook {
         return out;
     }
 
-    /** How far the spirals have turned: anticlockwise, which draws their arms inwards, and faster as they tighten. */
+    /** Anticlockwise, which draws the arms inwards. */
     static float turn(float frame) {
         return Mth.DEG_TO_RAD * (2.4f * frame + 0.045f * frame * frame);
     }
@@ -195,14 +184,13 @@ public final class WarpCloseLook {
         else flash();
     }
 
-    /** The burst's white ball swelling past the edges of the picture and back. */
     private void flash() {
         float light = at(FLASH_LIGHT), out = at(FLASH_OUT);
         if (light <= 0) return;
         white(Mth.lerp(out, WarpWhite.cells(0.4f * unit / halfHeight), WarpWhite.toCorner()), Math.min(2, Math.round(out * 16)), 0.12f, light);
     }
 
-    /** The white circle (WarpWhite), flat to the picture, with bands round it that many cells wide. */
+    /** bands is how many cells wide the bands round it are. */
     private void white(float radius, int bands, float near, float a) {
         if (a <= 0) return;
         float cell = WarpWhite.cell() * halfHeight, x = (WarpWhite.snappedX() - screenX) * halfHeight;
@@ -246,7 +234,7 @@ public final class WarpCloseLook {
         face(WarpCloseTextures.ring, size * 0.93f / WarpCloseTextures.RING_AT, 0.755f, 0, colours[BALL], light * at(RING_INSIDE));
     }
 
-    /** How much the i-th of count pictures shows when each fades over into the next in one step of at. */
+    /** For count pictures that each fade into the next. */
     private static float fadingOver(float at, int i, int count) {
         float off = at - i;
         off -= count * Math.round(off / count);

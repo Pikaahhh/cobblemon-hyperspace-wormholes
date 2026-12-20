@@ -9,10 +9,7 @@ import net.neoforged.fml.ModList;
 import java.lang.reflect.Method;
 import java.math.BigInteger;
 
-/**
- * Gives a player CobbleDollars (through reflection so the mod stays optional) and shows how much on the action bar,
- * written the way CobbleDollars writes it. Does nothing without CobbleDollars.
- */
+/** Gives CobbleDollars through reflection, so the mod stays optional. */
 public class Money {
     public static void give(ServerPlayer player, long amount) {
         if (!ModList.get().isLoaded("cobbledollars")) return;

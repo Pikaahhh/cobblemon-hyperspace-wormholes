@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** The Ultra Warp Ride is seen at RideCamera's FOV whatever the player's setting. The hand's own FOV is left alone. */
+/** The ride has its own field of view. The hand's is left alone. */
 @Mixin(GameRenderer.class)
 public abstract class RideFovMixin {
     @Inject(method = "getFov", at = @At("HEAD"), cancellable = true)

@@ -13,11 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Lets MinimapIcons draw the distortion icons on Xaero's Minimap at the end of each of its element passes (it only
- * draws in the pass over the map), in the same place as the minimap's own icons. Optional
- * (hyperspace_wormholes.maps.mixins.json): without Xaero's Minimap nothing applies.
- */
+/** Draws our icons after the minimap's own. Does nothing without Xaero's Minimap. */
 @Pseudo
 @Mixin(targets = "xaero.hud.minimap.element.render.MinimapElementRendererHandler", remap = false)
 public class XaeroMinimapMixin {

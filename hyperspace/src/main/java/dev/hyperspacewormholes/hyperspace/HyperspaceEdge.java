@@ -45,10 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Draws the island's edge: a curtain of Hyperspace sky rising from the drop and a glowing rainbow strip along the
- * ground.
- */
+/** The curtain of sky and the rainbow strip along an island's edge. */
 public class HyperspaceEdge {
     private static final int HALF = 52;
     private static final int SIZE = HALF * 2 + 1;
@@ -400,7 +397,7 @@ public class HyperspaceEdge {
         return state.is(Blocks.SNOW) ? state.getValue(SnowLayerBlock.LAYERS) / 8f : 0;
     }
 
-    /** The snow lying on this surface round a corner: the line sits on top of it, or a thin layer hides it. */
+    /** The strip sits on top of snow, or a thin layer hides it. */
     private static float snowAt(Edge edge, int cx, int cz, int h) {
         float most = 0;
         for (int x = Math.max(cx - 1, 0); x <= Math.min(cx, SIZE - 1); x++) {

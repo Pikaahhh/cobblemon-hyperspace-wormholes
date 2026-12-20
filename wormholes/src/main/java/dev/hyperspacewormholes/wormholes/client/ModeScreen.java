@@ -25,12 +25,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The H&W mode screen, shown when the server says this player hasn't picked (ModePromptPayload), once nothing else is
- * on screen and no ride is under way. Standard's half is on the left and Progression's on the right (ModeStage), each
- * with its name and lines. Hovering a half previews it, clicking or the arrow keys pick it, and Confirm sends the pick
- * (ModeChoicePayload). Escape doesn't close it.
- */
+/** Asks a player which H&W mode they want. Escape doesn't close it. */
 public final class ModeScreen extends Screen {
     private static final String KEY = "mode.hyperspace_wormholes.";
     private static final int LINES = 2, MAX_COLUMN = 240, NAME_GAP = 3, LINE_GAP = 2, BOTTOM = 46, PAD = 5, STEPS = 3;
@@ -85,12 +80,12 @@ public final class ModeScreen extends Screen {
                 .bounds(width / 2 - 60, height - 26, 120, 20).build());
     }
 
-    /** A half's lines, wrapped, with null between them; in their own colours, or stripped of them for a grey half. */
+    /** null is a gap between lines. */
     private List<FormattedCharSequence> lines(HwMode mode, boolean colour) {
         List<FormattedCharSequence> all = new ArrayList<>();
         for (int i = 1; i <= LINES; i++) {
             String key = mode.translationKey() + ".line" + i;
-            if (!net.minecraft.client.resources.language.I18n.exists(key)) continue;   // a mode with fewer lines (Standard has one)
+            if (!net.minecraft.client.resources.language.I18n.exists(key)) continue;
             Component line = Component.translatable(key);
             if (!colour) line = Component.literal(ChatFormatting.stripFormatting(line.getString()));
             all.addAll(font.split(line, Math.round(columns[mode == HwMode.STANDARD ? 0 : 1] / textScale)));
@@ -100,7 +95,6 @@ public final class ModeScreen extends Screen {
         return all;
     }
 
-    /** Each half's text column, clear of the screen's edge and the bolt; both halves wrap to the same width. */
     private void columns(int bandTop) {
         int nearest = width, furthest = 0;
         float reach = ModeStage.pushReach(width);
@@ -116,12 +110,10 @@ public final class ModeScreen extends Screen {
         }
     }
 
-    /** The taller half's text height; both bands are this high and the shorter text is centred in its band. */
     private int textHeight() {
         return font.lineHeight + NAME_GAP + Math.max(rows(HwMode.STANDARD), rows(HwMode.PROGRESSION));
     }
 
-    /** One small line's height on screen. */
     private float lineStep() {
         return font.lineHeight * textScale;
     }
@@ -136,10 +128,7 @@ public final class ModeScreen extends Screen {
         return centres[mode == HwMode.STANDARD ? 0 : 1];
     }
 
-    /**
-     * The half shown in colour: the hovered one while the pointer is over it above the Confirm strip, otherwise the picked
-     * one. A pick by click or arrow key shows until the pointer moves again.
-     */
+    /** The hovered half, otherwise the picked one. A pick shows until the pointer moves again. */
     private HwMode shown(int mouseX, int mouseY) {
         hovered = null;
         if (movedSincePick && mouseX >= 0 && mouseX < width && mouseY >= 0 && mouseY < noHoverFrom) {
@@ -199,7 +188,7 @@ public final class ModeScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // the picture covers the whole screen, so nothing is drawn behind it
+        // the picture covers the whole screen
     }
 
     @Override
@@ -240,7 +229,6 @@ public final class ModeScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
     }
 
-    /** A dark plate behind text whose edge fades in pixel steps. */
     private static void plate(GuiGraphics g, int x0, int y0, int x1, int y1) {
         for (int i = 0; i < STEPS; i++) {
             int a = x0 + i * 2, b = y0 + i * 2, c = x1 - i * 2, d = y1 - i * 2;

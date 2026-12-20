@@ -6,9 +6,6 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * The type chart, for working out how well a quick-battle move hits.
- */
 public class TypeChart {
     private static final Map<String, Map<String, Double>> CHART = new HashMap<>();
 

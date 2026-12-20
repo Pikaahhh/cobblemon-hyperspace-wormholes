@@ -8,10 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Cobblemon's battle screen (move and target choice, the battle log) draws nothing while one of Necrozma's cutscenes
- * shows; its overlay is part of the HUD, which CinematicHudMixin already replaces.
- */
+/** Hides Cobblemon's battle screen during Necrozma's cutscenes. */
 @Mixin(BattleGUI.class)
 public abstract class CinematicBattleUiMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)

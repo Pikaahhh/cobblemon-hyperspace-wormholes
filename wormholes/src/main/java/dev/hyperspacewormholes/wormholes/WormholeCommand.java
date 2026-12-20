@@ -25,13 +25,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * /wormhole: create [destination] (op) opens a wormhole 12 blocks ahead that anyone can use, mounted or not; with no
- * destination it starts an Ultra Warp Ride, with one (a WormholeOrder, e.g. cliff[rings=3,category=legendary]) it takes
- * whoever walks in straight there. clearCooldown (op) clears your ride cooldown; unstuck (anyone) ends the Ultra Warp
- * Ride you're on and takes you back to where it started. A ride from it puts you on a random one of your mounts, or
- * lends you a legend if you have none.
- */
+/** The /wormhole commands. Anyone can use unstuck; the rest are for operators. */
 public final class WormholeCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("wormhole")
@@ -71,7 +65,7 @@ public final class WormholeCommand {
         }
     }
 
-    /** Test command: rolls the Item Analyser's regular Pokemon for a gem type many times and logs the tally. */
+    /** Rolls the Item Analyser many times for a gem type and logs the tally. */
     private static int machineRoll(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         String type = StringArgumentType.getString(ctx, "type");
@@ -95,7 +89,7 @@ public final class WormholeCommand {
         return 1;
     }
 
-    /** Test command: rolls a Wilds world's wormhole Pokemon many times (as at 5,000 light-years) and logs the tally. */
+    /** Rolls a Wilds world's Pokemon many times, as at 5,000 light-years, and logs the tally. */
     private static int poolRoll(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "world");

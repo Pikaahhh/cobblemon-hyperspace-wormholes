@@ -67,9 +67,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Item Analyser. Cobblemon's Fossil Analyzer with a Data Monitor on top. Load it with a type gem and Blaze Powder
- * (or a full Cosmic Jar and a golden apple), power it with a charge from an Electric move, and it pulls a Pokemon
- * through a wormhole. Handles its screens, sounds, overheating and burnt-out monitors.
+ * Cobblemon's Fossil Analyzer with a Data Monitor on top. Load it with a type gem and Blaze Powder, or a full
+ * Cosmic Jar and a golden apple, and an Electric move makes it pull a Pokemon through a wormhole.
  */
 public final class ItemAnalyser {
     private static final ResourceLocation ANALYZER = ResourceLocation.fromNamespaceAndPath("cobblemon", "fossil_analyzer");
@@ -178,9 +177,8 @@ public final class ItemAnalyser {
     }
 
     /**
-     * Whether the item should go to Cobblemon's Fossil Machine: the Item Analyser is part of a finished one, and a fossil
-     * recipe takes the item (AllTheMons x Mega Showdown's Mewtwo takes a Psychic Gem). If the Item Analyser already holds
-     * something it gets the item instead, unless the machine does too.
+     * The analyzer can also be part of a Fossil Machine, and some fossil recipes take a gem (Mewtwo's in
+     * AllTheMons x Mega Showdown takes a Psychic Gem).
      */
     private static boolean forFossilMachine(ServerLevel level, BlockPos pos, ItemStack stack, @Nullable Loaded loaded) {
         if (!(level.getBlockEntity(pos) instanceof MultiblockEntity part)
@@ -320,7 +318,7 @@ public final class ItemAnalyser {
         Direction screen = monitor.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite();
         Recipe recipe = loaded.recipe();
         String type = recipe == Recipe.COSMOG ? "psychic" : typeOf(loaded.core.getItem());
-        // No Ultra Beasts from the machine: a gem and Blaze Powder only ever give a regular Pokémon.
+        // a gem and Blaze Powder never give an Ultra Beast
         String properties = recipe == Recipe.COSMOG ? "cosmog level=5"
                 : WormholePokemon.regularOfType(type, level.getRandom());
         if (properties == null) return;

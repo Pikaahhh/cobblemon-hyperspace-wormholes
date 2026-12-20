@@ -27,10 +27,7 @@ import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fStack;
 
-/**
- * Makes Hyperspace grey. The world gets drawn in greyscale, then Pokemon, trainers, particles and anything else that
- * should keep its colour gets drawn back over it in colour.
- */
+/** Draws Hyperspace in greyscale, then draws Pokemon, trainers and particles over it again in colour. */
 public class HyperspaceGrey {
     private static final ResourceLocation CHAIN = Hyperspace.id("shaders/post/greyscale.json");
 
@@ -106,7 +103,7 @@ public class HyperspaceGrey {
         if (!(entity instanceof Display.ItemDisplay display)) return true;
         Display.ItemDisplay.ItemRenderState state = display.itemRenderState();
         if (state == null) return false;
-        // the thrown ring is its own item, and stays gold like the portal it becomes
+        // the thrown ring stays gold like the portal it becomes
         return state.itemStack().is(ModItems.HOOPA_PORTAL) || state.itemStack().is(ModItems.HOOPA_PORTAL_CLOSED) || state.itemStack().is(ModItems.HOOPA_THROWN_RING);
     }
 

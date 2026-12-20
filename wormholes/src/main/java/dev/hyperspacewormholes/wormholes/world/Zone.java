@@ -31,11 +31,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPInputStream;
 
 /**
- * One of the small playable Ultra Space areas from Ultra Sun and Ultra Moon, voxelised from the game's models at player
- * scale and closed in so the void is never in view. Blocks are vanilla structure templates (TemplateTiles, folder zones)
- * with air not stored; NAME.dat in data/hyperspace_wormholes/zones holds the rest (grid corner and size, arrival, exit hole,
- * ceiling, walk mask, tile list) and an optional NAME.ground holds the terrain heights around it. Zones repeat every REPEAT
- * blocks on both axes except the four Wilds, and near() gives the copy nearest a position.
+ * One of Ultra Sun and Ultra Moon's small Ultra Space areas, built in blocks from the game's models. The blocks
+ * are structure templates, and NAME.dat has the rest: the arrival, exit hole, ceiling, walk mask and so on.
+ * Every zone but the four Wilds repeats every REPEAT blocks.
  */
 public final class Zone {
     private static final Map<String, Zone> LOADED = new ConcurrentHashMap<>();
@@ -313,7 +311,7 @@ public final class Zone {
         }
     }
 
-    /** Top of the column's last run plus one, or Integer.MIN_VALUE where the column is empty or outside the zone. */
+    /** One above the highest block, or Integer.MIN_VALUE if the column is empty. */
     int columnTop(int x, int z) {
         int gx = x - x0, gz = z - z0;
         if (!filled(gx, gz)) return Integer.MIN_VALUE;

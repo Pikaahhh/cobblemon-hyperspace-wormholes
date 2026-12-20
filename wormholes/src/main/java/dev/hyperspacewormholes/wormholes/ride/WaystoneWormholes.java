@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 
-/** The tunnel on a waystone ride: one wormhole per waystone or named lodestone, as far along as it is away, coloured by dimension. */
+/** The tunnel of a waystone ride: one wormhole per waystone or named lodestone, as far along as the place is away. */
 public final class WaystoneWormholes {
     private static final double FIRST = 150;
     private static final double MIN_GAP = 60;
