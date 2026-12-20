@@ -17,9 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Cooking pot results. Remembers the berries put round a plain donut in the pot's grid, up to 8 like Legends Z-A's best
- * butter, since Cobblemon only records the seasoning slots, which donuts don't use. A donut that has its berries can't
- * go back in.
+ * Remembers the berries put round a plain donut, up to 8 as in Legends Z-A. Cobblemon only records the seasoning
+ * slots, which donuts don't use.
  */
 @Mixin(value = CookingPotShapelessRecipe.class, remap = false)
 public abstract class CookingPotShapelessRecipeMixin {

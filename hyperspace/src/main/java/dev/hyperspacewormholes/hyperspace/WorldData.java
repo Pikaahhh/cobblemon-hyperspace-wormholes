@@ -18,11 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Hyperspace's saved data, so everyone's current trip (island, ring, pool seed, tasks and progress, whether it came
- * through a Distortion Splicer and whether it's the Hoopa event) and the spatial distortions around the Overworld
- * survive a restart.
- */
+/** Saves everyone's current trip and the spatial distortions. */
 public class WorldData extends SavedData {
     public final Map<UUID, Trip> trips = new HashMap<>();
     public final Map<Integer, Zones.Zone> zones = new HashMap<>();

@@ -20,11 +20,7 @@ import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.tint;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * What the client adds on and round Ultra Necrozma in its defeat scene (NecrozmaSceneCinematic DEFEAT), timed to Ultra Sun's field sequence 28: its black bits fading in (DIM aspects swap in cutscene-only textures built by MsdDerivedPack), landing dust with a camera shake, the scene's music and sound effects, and a fade from and to black.
- * The change back to base Necrozma is Mega Showdown's mega evolution effect, run by the server from NecrozmaSceneCinematic.MEGA_FROM_TICK (datapack effect hyperspace_wormholes:necrozma_power_down, built by MsdDerivedPack).
- * Its particles are recoloured from gold to dark grey and sized for Ultra Necrozma's hitbox, so the ball keeps its size when the form changes inside it.
- */
+/** Effects for Ultra Necrozma's defeat, timed to Ultra Sun's scene. */
 final class DefeatEffects {
     static final String DIM = "ultra-dim-";
     private static final int[] DIM_AT = {92, 106, 120};

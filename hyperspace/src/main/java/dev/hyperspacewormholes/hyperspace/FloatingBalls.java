@@ -20,7 +20,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Registers the floating ball entities and scatters them around an island when a trip starts, spread out and on open ground. Also places and clears the golden ball, and counts who pops what for the popping advancements: QuickBattles passes the popper through Tasks just before the ball pops, and once every ball scattered on an island is popped, whoever popped them, everyone on that island gets Professional Popper (islands are wiped on restart, so the counts only live in memory). */
+/**
+ * Scatters the floating balls when a trip starts and counts who pops them. The counts aren't saved, since
+ * islands are wiped on restart anyway.
+ */
 public class FloatingBalls {
     public static final EntityType<FloatingBall> TYPE = Registry.register(BuiltInRegistries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath(Hyperspace.MOD_ID, "floating_poke_ball"),
@@ -66,7 +69,7 @@ public class FloatingBalls {
         popper = player;
     }
 
-    /** The player popping a ball right now (Tasks sets it just before the pop), or null. */
+    /** The player popping a ball right now, or null. */
     public static ServerPlayer popper() {
         return popper;
     }

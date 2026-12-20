@@ -18,11 +18,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
-/**
- * What the Necrozma cutscenes share: the easing ramps their light and screen fades are timed with, the screen fills,
- * the camera's block checks (pulling a blocked camera in toward what it frames) and the cutscene motion held on the
- * scene's frame as a Cobblemon primary animation.
- */
 final class Fx {
     static final String MOTIONS = "necrozma_ultraburst";
     private static final double[] BLOCK_CHECKS = {-0.2, 0, 0.2};
@@ -70,7 +65,7 @@ final class Fx {
                 .getType() == HitResult.Type.MISS;
     }
 
-    /** How much of the way from subject to pos the camera can keep (in 0.05 steps, down to min) and be clear. */
+    /** From 0 to 1 towards pos, but no less than min. */
     static double keep(Vec3 pos, Vec3 subject, double min) {
         double keep = 1;
         while (keep > min) {
@@ -81,7 +76,7 @@ final class Fx {
         return Math.max(keep, min);
     }
 
-    /** A cutscene motion (animation file MOTIONS) played as a primary animation held on the scene's clock. */
+    /** A motion held on the scene's clock as a primary animation. */
     static final class Motion {
         private @Nullable PrimaryAnimation primary;
         private @Nullable BedrockActiveAnimation active;

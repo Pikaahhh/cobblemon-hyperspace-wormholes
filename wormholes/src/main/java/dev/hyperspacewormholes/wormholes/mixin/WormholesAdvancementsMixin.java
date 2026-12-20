@@ -17,11 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.function.Predicate;
 
 /**
- * Works out what the Wormholes advancements tab shows with WormholesAdvancements.visibility instead of vanilla's
- * two-steps-ahead rule, and has the tab checked whenever a player's advancements load, so its first five show before
- * anything in it is done. The hyperspace half's PlayerAdvancementsMixin wraps the same call for the Hyperspace tab;
- * MixinExtras chains the two wraps, each handling only the tree with its own root and passing every other tree on, so
- * the order doesn't matter and every other tab still ends at vanilla's evaluator.
+ * The Wormholes tab's version of PlayerAdvancementsMixin. Both wrap the same call and pass on any tab that isn't
+ * theirs, so the order doesn't matter.
  */
 @Mixin(PlayerAdvancements.class)
 public class WormholesAdvancementsMixin {

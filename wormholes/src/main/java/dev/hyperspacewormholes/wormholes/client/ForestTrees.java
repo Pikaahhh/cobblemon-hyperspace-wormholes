@@ -35,19 +35,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The Ultra Forest's zigzag and wall trees, drawn as a mesh from assets/hyperspace_wormholes/ultra_forest/trees.json since
- * blocks can't lean at the game's angles. Faces are kept in vertex buffers per AREA square and texture and rebuilt only
- * when their light changes; with an Iris shader pack they're sent each frame instead. Only drawn in the Ultra Forest,
- * round the zone copy nearest the camera.
+ * The Ultra Forest's leaning trees, drawn as a mesh because blocks can't lean. They're kept in vertex buffers
+ * until their light changes, except under a shader pack, which needs them sent every frame.
  */
 public final class ForestTrees {
     private static final ResourceLocation DATA = Wormholes.id("ultra_forest/trees.json");
     private static final int STRIDE = 23;
     private static final int AREA = 48;
-    /** -Dhyperspace_wormholes.forest_trees=off leaves the trees out. */
+    /** For testing without the trees. */
     private static final boolean OFF = "off".equals(System.getProperty("hyperspace_wormholes.forest_trees"));
 
-    /** One texture's faces in one AREA square: per face 4 x (x, y, z, u, v), then the normal; their light; the box. */
+    /** Per face: 4 x (x, y, z, u, v), then the normal. */
     private static final class Square {
         final RenderType type;
         final float[] faces;
@@ -132,7 +130,7 @@ public final class ForestTrees {
         for (Square s : seen) {
             if (s.stale || s.buffer == null) keep(s);
         }
-        // one render state per texture (squares come grouped by texture), however many squares are in view
+        // squares are sorted by texture, so this only changes state once per texture
         RenderType current = null;
         for (Square s : seen) {
             if (s.buffer == null) continue;
@@ -161,7 +159,7 @@ public final class ForestTrees {
         }
     }
 
-    /** The square's faces into its vertex buffer, in the zone copy's own coordinates (the view matrix moves them). */
+    /** In the zone copy's own coordinates; the view matrix moves them. */
     private static void keep(Square s) {
         try (ByteBufferBuilder bytes = new ByteBufferBuilder(s.faces.length / STRIDE * 4 * s.type.format().getVertexSize() + 256)) {
             BufferBuilder builder = new BufferBuilder(bytes, s.type.mode(), s.type.format());
@@ -176,7 +174,7 @@ public final class ForestTrees {
         }
     }
 
-    /** Each face's light: the block and sky light in the cell just off its middle, along its normal. */
+    /** From the cell just off the middle of each face. */
     private static void relight(Minecraft mc, Square s, double copyX, double copyZ) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         float[] g = s.faces;

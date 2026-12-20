@@ -12,12 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Turns the camera a little by the move animations' camera shake (MoveFxClient.shake), once it has been placed each
- * frame (after the battle camera), and only while the player is held in a battle's view: in any battle whose screen
- * is up, never while it is minimised to move around (Cobblemon's "Press ` to move around") or outside a battle.
- * Optional (require 0), so a camera mod that changes the method only loses the shake.
- */
+/** Only while a battle's screen is up. Optional, so a camera mod that changes this method just loses the shake. */
 @Mixin(Camera.class)
 public abstract class CameraShakeMixin {
     @Shadow

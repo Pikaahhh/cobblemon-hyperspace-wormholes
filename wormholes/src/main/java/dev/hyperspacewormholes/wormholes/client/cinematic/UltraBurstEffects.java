@@ -14,13 +14,7 @@ import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.smooth;
 import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.tint;
 import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.window;
 
-/**
- * The light of the Ultra Burst cutscene (UltraBurstCinematic), timed to the game's frames (30 a second): a glowing ball
- * round Necrozma, light streaking into it, the forehead flash, the core coming out, then a burst of prism shards and
- * mist as Ultra Necrozma comes down.
- * The core is a part of the model (CORE_ASPECT) glowing through its glow layer, which is lit like any face, so a glow
- * stretched along it blows it out to white with a bloom. Screen tints follow the brightness of the game's frames.
- */
+/** The light of the Ultra Burst cutscene, on the game's own frames. */
 public final class UltraBurstEffects {
     private static final int STREAKS = 18, TRAIL = 12, SHARDS = 70;
     private static final int[] SHARD_COLOURS = {0xFF6FD8, 0x6FF2FF, 0x9CFF7A, 0xFFF06A, 0xB58CFF, 0xFFFFFF};
@@ -174,7 +168,7 @@ public final class UltraBurstEffects {
         }
     }
 
-    /** A ribbon narrowing from full width at its head to nothing at its tail. */
+    /** Full width at its head, nothing at its tail. */
     private static void taper(GlowQuads q, Vec3[] trail, float width, float r, float g, float b, float alpha) {
         Vec3 cam = q.cam();
         for (int t = 0; t < trail.length - 1; t++) {

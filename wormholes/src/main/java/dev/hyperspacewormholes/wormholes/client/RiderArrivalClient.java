@@ -28,10 +28,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Riders coming out of a wormhole start tiny at its mouth and grow as they glide out. If it's you, the camera watches
- * from the side with the HUD hidden. Paused in singleplayer, it waits with the server.
- */
+/** Riders come out of a wormhole tiny and grow as they glide out. */
 public final class RiderArrivalClient {
     private static final double AIM_HEIGHT = 1.5;
     private static final float LEVEL_OUT_FROM = 0.8f;
@@ -115,7 +112,7 @@ public final class RiderArrivalClient {
         return watching != null;
     }
 
-    /** How far the HUD still has to slide back in, 1 to 0. */
+    /** From 1 to 0 as it slides back in. */
     public static float hudAway(float partialTick) {
         float t = Mth.clamp((hudAway - partialTick) / HUD_TICKS, 0f, 1f);
         return t * t * (3 - 2 * t);

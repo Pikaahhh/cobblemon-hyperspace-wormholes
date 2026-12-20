@@ -10,11 +10,8 @@ import net.minecraft.world.level.Level;
 import java.util.function.Function;
 
 /**
- * Draws the map icons (MapIcons) on Xaero's World Map: in the Overworld each spatial distortion as its icon (its
- * outline is in the texture), at 1.125x an item's size, a little bigger under the mouse. Hovering one shows its card
- * (HyperspaceCard); a click is left to the map (mixin/XaeroWorldMapMixin passes the map's camera, zoom, screen scale and shown
- * dimension). The map's own point to screen maths is copied: a block x sits (x - camera x) x scale framebuffer pixels
- * from the middle of the window, divided by the map's screen scale (the GUI scale) for screen coordinates.
+ * Spatial distortions on Xaero's World Map. This copies the map's own point to screen maths: (block - camera) x
+ * scale framebuffer pixels from the middle of the window.
  */
 public final class WorldMapIcons {
     private static final float ICON = 1.125f;

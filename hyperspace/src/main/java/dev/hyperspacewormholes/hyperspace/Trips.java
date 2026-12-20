@@ -24,15 +24,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Hyperspace trips: starting one through a portal, the time left on the action bar, and sending you back where you came
- * from when time's up, you die or you leave. Sent-out Pokemon are recalled before every teleport so Cobblemon can't crash
- * the server. You land just in front of the exit portal (STEP_IN), facing out of it; back home, if that portal has closed,
- * a Rift stands open behind you and shrinks shut after REMNANT ticks.
- * <p>
- * The trip, with the spot you went in at, is kept until it really ends, even if a /tp moves you to another dimension. If
- * the way home is gone you go to your respawn point or the world spawn. A Distortion Splicer trip shows "Time Remaining:
- * ???" and kicks you out hurt when the hidden time runs out (DistortionSplicer.collapse); a Hoopa Unbound one hands every
- * arrival to HoopaEvent.enter and has no legendary, Mega or level scaling.
+ * Starts and ends Hyperspace trips. A trip, with the spot you went in at, is kept until it really ends, even if
+ * a /tp takes you to another dimension. If the way home is gone you go to your respawn point.
  */
 public class Trips {
     public static final double STEP_IN = 0.35;
@@ -65,7 +58,7 @@ public class Trips {
                 if (player.tickCount > 20) leave(player, inside);
                 continue;
             }
-            // past the event's first glitch there is no time limit, and none once the way home opens either
+            // the Hoopa event has no time limit past its first glitch
             boolean held = HoopaEvent.held(trip.island);
             if (!held || HoopaEvent.counting(trip.island)) trip.ticksLeft--;
             if (trip.ticksLeft <= 0) {
@@ -159,8 +152,7 @@ public class Trips {
         Spawns.sweep(portal.island);
         Tasks.arrive(player, trip);
         if (trip.hoopa) HoopaEvent.enter(player, trip.island);
-        // awarded on entering a Hyperspace that holds a legendary or Mega
-        // (Progression: only once the legendary has really come for them, Spawns.spawnLegendary)
+        // in Progression this waits until the legendary really comes (Spawns.spawnLegendary)
         if (trip.legendaryPending && !dev.hyperspacewormholes.wormholes.modes.HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
         if (trip.megaPending) HyperspaceAdvancements.mega(player);
         notifySound(player, SoundEvents.PORTAL_TRAVEL, 0.4f, 1.4f);

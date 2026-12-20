@@ -9,9 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Stops Cobblemon matching alpha levels to the nearest player in Hyperspace, so they keep the trip's levels.
- */
+/** Stops Cobblemon matching alphas to the nearest player's level in Hyperspace. */
 @Mixin(value = AlphaLevelMatchingSensor.Companion.class, remap = false)
 public abstract class AlphaLevelMatchingMixin {
     @Inject(method = "applyLevelMatching", at = @At("HEAD"), cancellable = true)

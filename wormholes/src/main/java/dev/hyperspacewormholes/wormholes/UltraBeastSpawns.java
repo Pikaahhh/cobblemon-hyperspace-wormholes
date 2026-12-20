@@ -5,7 +5,7 @@ import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
 import kotlin.Unit;
 
-/** Keeps Ultra Beasts out of natural spawns; they only come through wormholes and the Item Analyser. */
+/** Keeps Ultra Beasts out of natural spawns. */
 public final class UltraBeastSpawns {
     private UltraBeastSpawns() {}
 

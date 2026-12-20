@@ -9,9 +9,8 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Gives a boss Pokemon and its battle copies the shared pool's max HP instead of their own (so their current HP can
- * hold the pool, and Cobblemon's HP bars and capture odds read it), and keeps their HP at 1 or more: a copy's entity is
- * the real boss, and a Pokemon set to 0 HP kills its entity.
+ * Gives a boss and its copies the shared pool's max HP. HP also stays at 1 or more, as a copy's entity is the
+ * real boss and 0 would kill it.
  */
 @Mixin(Pokemon.class)
 public abstract class BossMaxHealthMixin {

@@ -39,12 +39,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * /hyperspace for ops: createDistortion puts a spatial distortion on the wall in front of you with the given types and
- * stars, a set Legendary or Mega behind it, or the Hoopa Unbound event with boss=hoopa_unbound; clearDistortions removes
- * those within a radius, locateDistortion points to the nearest like /locate, and pity set and clear change your splices
- * without Hoopa. Test games also get portal, splicer, summon, donuts, poptest and arena (Wormholes.TEST_COMMANDS).
- */
+/** /hyperspace for operators. The test commands are only there with Wormholes.TEST_COMMANDS. */
 public class HyperspaceCommand {
     private static final String[] BERRIES = {"occa", "passho", "wacan", "rindo", "yache", "chople", "kebia", "shuca",
             "coba", "payapa", "tanga", "charti", "kasib", "haban", "colbur", "babiri", "chilan", "roseli"};
@@ -85,7 +80,6 @@ public class HyperspaceCommand {
         });
     }
 
-    /** What only test games get (Wormholes.TEST_COMMANDS). */
     private static void testCommands(LiteralArgumentBuilder<CommandSourceStack> root) {
         root
                         .then(Commands.literal("portal")
@@ -102,7 +96,7 @@ public class HyperspaceCommand {
                                     Tasks.give(ctx.getSource().getPlayerOrException(), DistortionSplicer.hoopaTest());
                                     return 1;
                                 }))
-                                // test aid: a forced Hoopa splice at the nearest natural distortion, however far, stepped straight into
+                                // a forced Hoopa splice at the nearest distortion
                                 .then(Commands.literal("open").executes(ctx -> {
                                     ServerPlayer player = ctx.getSource().getPlayerOrException();
                                     if (!player.level().dimension().equals(Level.OVERWORLD)) return 0;
@@ -113,7 +107,7 @@ public class HyperspaceCommand {
                                     return 1;
                                 }))
                                 .then(Commands.literal("ready").executes(ctx -> HoopaEvent.ready(ctx.getSource().getPlayerOrException()) ? 1 : 0)))
-                        // test aid: pops the nearest normal Floating Poke Ball as you and logs your trip stars, the money and the items it dropped
+                        // pops the nearest ball and logs what it gave
                         .then(Commands.literal("poptest").executes(ctx -> popTest(ctx.getSource())))
                         .then(Commands.literal("summon")
                                 .then(Commands.argument("pokemon", StringArgumentType.greedyString())
@@ -126,7 +120,7 @@ public class HyperspaceCommand {
                             }
                             return 1;
                         }))
-                        // test aid: rebuilds the island you're on as the Hoopa arena and shows it from above, the seats or the way home's side
+                        // rebuilds this island as the Hoopa arena
                         .then(Commands.literal("arena")
                                 .executes(ctx -> arena(ctx.getSource(), 104, 66.5, 180, 33))
                                 .then(Commands.literal("seat")
@@ -135,7 +129,7 @@ public class HyperspaceCommand {
                                         .executes(ctx -> arena(ctx.getSource(), 68, 12.5, 0, 3))));
     }
 
-    /** Hoopa rings a Pokemon in (HoopaSummon); "dist=<blocks>" anywhere in the text sets how far ahead (default 6). */
+    /** "dist=<blocks>" anywhere in the text sets how far ahead, 6 by default. */
     private static int summon(CommandSourceStack source, String text) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         double distance = 6;

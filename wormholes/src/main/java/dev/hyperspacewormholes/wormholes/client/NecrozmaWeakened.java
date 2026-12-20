@@ -24,11 +24,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Keeps a beaten Necrozma lying on the floor in its weakened pose until it is caught. Every wild Necrozma in the Ultra
- * Megalopolis in its own form (read from the synced aspects, since this client's copy of the Pokemon keeps the aspects it
- * was sent out with) within RANGE plays the "weakened" animation as a Cobblemon primary animation, sunk into its floor
- * (LYING) by NecrozmaSceneCinematic.sink. A beaten Ultra Necrozma stays down in "defeat_down" (keepDown) until the server
- * makes it base Necrozma, and once weakened it never turns (FACING).
+ * Keeps a beaten Necrozma lying in its weakened pose until it's caught. This goes by the synced aspects, as the
+ * client's copy of the Pokemon still has the ones it was sent out with.
  */
 public final class NecrozmaWeakened {
     private static final double RANGE = 96;

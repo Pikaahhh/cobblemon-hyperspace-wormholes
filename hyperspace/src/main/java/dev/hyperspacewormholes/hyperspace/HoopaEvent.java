@@ -71,9 +71,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The Hoopa Unbound event, started when a player enters a distortion through a Distortion Splicer on the arena.
- * The trip seems normal at first, then the clock and task list turn to glitch text, the HUD goes, and Hoopa comes down through a sky ring for a multiplayer boss fight.
- * At 80% and 40% HP it throws rings and legendaries walk out to fight in its place; once it is beaten everyone gets a Confined Hoopa to catch and the way home opens.
+ * The Hoopa Unbound boss event. A splice on the arena starts like any other trip, then the HUD glitches out and
+ * Hoopa comes down through a ring in the sky.
  */
 public final class HoopaEvent {
     private static final ResourceLocation DEF = Wormholes.id("hoopa_unbound");
@@ -81,19 +80,17 @@ public final class HoopaEvent {
     private static final String TAG = "hyperspace_wormholes_hoopa_event";
     private static final String CLIPS = "hoopa_unbound_hyperspace/";
 
-    /** Ticks: seeming normal, the glitch, the nothing after it; the sky ring growing and the wait before Hoopa comes down. */
+    /** In ticks. */
     private static final int NORMAL = 200, GLITCH = 60, BLANK = 60, ARRIVE = NORMAL + GLITCH + BLANK;
     private static final int RING_AT = 12, GROW = 30, DESCEND_AT = RING_AT + GROW + 12, REVEAL = 4;
-    /** The clips: descend ends standing; ascend's last ticks are far up (hidden by then); catch2/3 end on the idle. */
+    /** Clip lengths in ticks. */
     private static final int DESCEND = 80, ASCEND = 58, ASCEND_HIDE = 54, ASCEND_CUT = 21, CATCH = 20, HOLD_EARLY = 3;
-    /** Model px: how high the sky ring is over Hoopa's feet (descend starts 160 up, ascend ends 200 up) and how wide
-     *  its inside is (about Hoopa Unbound's arm span plus room). */
+    /** In model pixels. The clips start Hoopa 160 up. */
     private static final double RING_UP = 160, RING_INSIDE = 96, RING_INNER_UNITS = 36.4 / 16;
-    /** Ticks: when in a descent the sky ring starts to close (the clip's pop comes as it gets home), its closing and
-     *  flight home, and its flight up and opening. */
+    /** Ticks into the descent. */
     private static final int RING_CLOSE = 8, RING_HOME = 12, RING_CAUGHT = 70, RING_LEAVES = RING_CAUGHT - RING_HOME - RING_CLOSE,
             RING_TOSS = 9, RING_THROW = 9, RING_OPEN = 9;
-    /** The low right wrist as the ascend clip lets the ring go and as the descend clip catches it. */
+    /** Where Hoopa's low right wrist is when it lets the ring go, and when it catches it. */
     private static final HoopaSummon.Wrist TOSSED = new HoopaSummon.Wrist(new double[]{-45.99, 43.85, 12.40},
             new double[]{-0.555, 0.790, 0.262}, new float[]{-0.5443f, -0.2700f, 0.1202f, 0.7851f});
     private static final HoopaSummon.Wrist CAUGHT = new HoopaSummon.Wrist(new double[]{-44.67, 36.53, 19.12},
@@ -101,26 +98,25 @@ public final class HoopaEvent {
     private static final float THROWN_RING_PX = 8;
     private static final double UNSEEN_UP = 100;
     private static final int UNSEEN_AGAIN = 400;
-    /** The rings: blocks to each side of Hoopa's spot, and in front of it for the third; how far it moves away for them. */
+    /** Where the legendaries' rings open, in blocks from Hoopa. */
     private static final double LEGEND_FRONT = 7, RING_GAP = 2, MOVE_BACK = 6, MOVE_UP = 4, HOOPA_BACK = 14;
     private static final int MOVE_TICKS = 36;
-    /** The seats (Necrozma's, wider for Hoopa's size): blocks in front of it for trainers and Pokemon, across by party. */
+    /** Like Necrozma's seats, but wider for Hoopa's size. */
     private static final double TRAINER_OUT = 21, POKEMON_OUT = 15, POKEMON_SPREAD = 1.25;
     private static final double[][] SEATS = {{0}, {-3, 3}, {-5.4, 0, 5.4}, {-7.5, -2.5, 2.5, 7.5}};
     private static final float FACE_STEP = 12;
     private static final int JOIN_EVERY = 40, FAIL_TICKS = 200, WAIT_TICKS = 20 * 120, CATCH_LIMIT = 20 * 180, SPARKLE_EVERY = 4;
     private static final float FOE_STEP = 12;
     private static final double PULL_START = 0.02, PULL_RAMP = 0.005, SHAKE_RAMP = 0.06, SHAKE_MOST = 0.6, PULL_FASTEST = 0.8, PULL_AIM = 1.2, PULL_LIFT = 0.25;
-    /** When the Prison Bottle effect starts after the battles have ended, how long after that the copies replace Hoopa, and the longest the battles get to end. */
     private static final int BOTTLE_AT = 20, FORM_AT = 40, SETTLE_LIMIT = 100;
-    /** Owns the hidden Hoopa as a prize, so nobody sees it and balls pass through it to the copies on its spot. */
+    /** Owns the hidden Hoopa, so nobody sees it and balls pass through it. */
     private static final UUID NOBODY = new UUID(0, 0);
     private static final String MSD_EFFECT = "com.github.yajatkaul.mega_showdown.api.codec.Effect", BOTTLE_EFFECT = "mega_showdown:prison_bottle";
     private static final int FLASH = 8, CLOSE = 12, OPEN = 12;
-    /** Ticks into a catch clip the model's rings come back, which is when the thrown ones land. */
+    /** Ticks into a catch clip when the model's rings come back. */
     private static final int CATCH_POP = 4;
 
-    /** A ring call: Hoopa's clips, when each ring leaves, the wrist it leaves and the one it lands on, and who comes out. */
+    /** One round of rings: the clips, when each ring leaves and lands, and who comes out. */
     private record Call(String summon, String hold, String grab, int length, int[] at, HoopaSummon.Wrist[] off, HoopaSummon.Wrist[] on, String[] legends) {
     }
 
@@ -142,7 +138,7 @@ public final class HoopaEvent {
 
     private enum Stage { ARRIVE, DESCEND, WAITING, FIGHT, CALL, WAVE, CATCH, OPEN }
 
-    /** Plays the glitch for this many ticks, then the task list stays hidden; 0 brings it back (HoopaGlitch). */
+    /** How long the task list glitches for before it hides; 0 brings it back. */
     public record Glitch(int ticks) implements CustomPacketPayload {
         public static final Type<Glitch> TYPE = new Type<>(Hyperspace.id("hoopa_glitch"));
         public static final StreamCodec<ByteBuf, Glitch> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Glitch::ticks, Glitch::new);
@@ -200,7 +196,7 @@ public final class HoopaEvent {
 
     private static final Map<Integer, Event> events = new HashMap<>();
     private static final Set<UUID> ours = new HashSet<>();
-    /** The inside of every summon ring, the most any of Hoopa's summons needs, and the tallest of them, so every ring comes out the same size and height. */
+    /** The biggest any of the summons needs, so every ring comes out the same size. */
     private static double summonInside, summonHeight;
 
     private HoopaEvent() {
@@ -270,7 +266,7 @@ public final class HoopaEvent {
         }
     }
 
-    /** True while the event holds the island: return portal small and unusable, and past the opening the timer frozen. */
+    /** The way back is shut and the timer stopped while this is true. */
     public static boolean locked(int island) {
         Event e = events.get(island);
         return e != null && e.stage != Stage.OPEN;
@@ -296,13 +292,12 @@ public final class HoopaEvent {
                 .append(Component.literal(text.substring(chars)));
     }
 
-    /** The player is on an island with the event (its catches keep their level: LevelScaling). */
     public static boolean on(ServerPlayer player) {
         WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
         return trip != null && events.containsKey(trip.island);
     }
 
-    /** Hoopa Unbound or a legendary it rang in (boss entities carry Boss.TAG before they are added to the world). */
+    /** Hoopa, or a legendary it rang in. */
     static boolean ours(Entity entity) {
         return entity.getTags().contains(TAG) || entity.getTags().contains(Boss.TAG) || ours.contains(entity.getUUID());
     }
@@ -402,12 +397,14 @@ public final class HoopaEvent {
         hide(e);
         Boss boss = Bosses.of(hoopa);
         ServerPlayer trigger = e.level.getServer().getPlayerList().getPlayer(e.trigger);
-        // hard mode when whoever triggered it has beaten it before
         if (boss != null && (e.level.getServer().getGameRules().getBoolean(Wormholes.ENABLE_HARD_BOSS_MODE) || trigger != null && trigger.getAttachedOrElse(Wormholes.HOOPA_BEATEN, false))) Bosses.harden(boss);
         return true;
     }
 
-    /** Keeps Hoopa unseen until it's needed. Cobblemon draws a Pokemon whatever its invisible flag says, so this is a ring plane far overhead with Hoopa on the side that doesn't show; HoopaClip forgets one after a minute, so the event's tick sends it again. */
+    /**
+     * Cobblemon draws a Pokemon whatever its invisible flag says, so hide it behind a ring plane far overhead.
+     * HoopaClip forgets one after a minute, so this is sent again as the event ticks.
+     */
     private static void hide(Event e) {
         e.unseen = true;
         HoopaSummon.sendClip(e.level, e.hoopa, e.ringAt.add(0, UNSEEN_UP, 0), new Vec3(0, 1, 0), true);
@@ -462,7 +459,6 @@ public final class HoopaEvent {
         });
     }
 
-    /** The ring as Hoopa wears and throws it (the model's are THROWN_RING_PX wide). */
     private static float thrownSize(Event e) {
         return (float) (THROWN_RING_PX * HoopaSummon.hoopaScale(e.hoopa));
     }
@@ -483,7 +479,6 @@ public final class HoopaEvent {
         if (display != null) ((ItemDisplayAccessor) display).hyperspace_wormholes$setItem(new ItemStack(item));
     }
 
-    /** Hoopa (still hidden) starts its descend clip under the ring, cut at the ring's plane so it comes out of it. */
     private static void descend(Event e) {
         PokemonEntity hoopa = e.hoopa;
         ServerPlayer near = e.returning ? null : nearest(e);
@@ -545,7 +540,7 @@ public final class HoopaEvent {
         }
     }
 
-    /** A test aid: this player right-clicks the Hoopa waiting on their island, wherever they stand. */
+    /** For testing: as if this player had right-clicked the waiting Hoopa. */
     static boolean ready(ServerPlayer player) {
         WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
         Event e = trip == null ? null : events.get(trip.island);
@@ -664,7 +659,7 @@ public final class HoopaEvent {
         }
     }
 
-    /** Hit 80% or 40%: called from the boss's tick (Rules.formChange), with its battles paused from here on. */
+    /** At 80% and 40% HP. */
     private static void call(Event e, int wave) {
         e.wave = wave;
         e.call = CALLS[wave];
@@ -709,7 +704,7 @@ public final class HoopaEvent {
         }
     }
 
-    /** The legendaries come out of rings Hoopa throws, at spots in front of it, left to right as the players see it. */
+    /** Left to right as the players see it. */
     private static void ringIn(Event e, Call call) {
         PokemonEntity hoopa = e.hoopa;
         face(hoopa, e.yaw);
@@ -772,7 +767,7 @@ public final class HoopaEvent {
         if (!e.hidden && e.ascendAt < 0 && now <= e.callAt + MOVE_TICKS) {
             glide(hoopa, e.ground, e.away, (now - e.callAt) / (float) MOVE_TICKS);
         } else if (!e.hidden && e.ascendAt >= 0) {
-            // back under the sky ring as it goes up, or it would fly past the ring's edge
+            // back under the sky ring as it goes up, or it would fly past the edge
             glide(hoopa, e.away, new Vec3(e.ground.x, e.away.y, e.ground.z), (now - e.ascendAt) / (float) MOVE_TICKS);
         }
         if (now == e.holdAt) HoopaFeed.send(hoopa, CLIPS + call.hold, e.yaw);
@@ -785,7 +780,7 @@ public final class HoopaEvent {
             HoopaFeed.send(hoopa, CLIPS + "ascend", e.yaw);
             e.level.playSound(null, hoopa.getX(), hoopa.getY(), hoopa.getZ(), SoundEvents.PHANTOM_FLAP, SoundSource.HOSTILE, 2f, 0.5f);
         }
-        // not before the clip dips under the ring: raised for the wave, its hair starts out above it
+        // wait until the clip dips under the ring, as Hoopa's hair starts out above it
         if (e.ascendAt >= 0 && now == e.ascendAt + ASCEND_CUT) HoopaSummon.sendClip(e.level, hoopa, e.ringAt, new Vec3(0, -1, 0), true);
         if (e.ascendAt >= 0 && now == e.ascendAt + RING_TOSS) throwRing(e);
         if (e.ascendAt >= 0 && !e.hidden && now >= e.ascendAt + ASCEND_HIDE) {
@@ -871,7 +866,7 @@ public final class HoopaEvent {
         }
     }
 
-    /** The Prison Bottle's own effect, by reflection so Mega Showdown isn't needed to build; prizes sets the form if this can't. */
+    /** Mega Showdown's own effect, by reflection so it isn't needed to build. */
     private static void bottleEffect(PokemonEntity hoopa) {
         try {
             Class<?> type = Class.forName(MSD_EFFECT);
@@ -955,7 +950,7 @@ public final class HoopaEvent {
     }
 
 
-    /** One sparkling Prison Bottle on the floor for each player here who never had one. */
+    /** One for each player here who never had one. */
     private static void placeBottles(Event e, List<ServerPlayer> players) {
         Item bottle = BuiltInRegistries.ITEM.get(BOTTLE);
         if (bottle == null || bottle == Items.AIR) {

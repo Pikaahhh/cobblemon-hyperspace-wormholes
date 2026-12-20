@@ -9,9 +9,8 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import java.util.stream.IntStream;
 
 /**
- * The Ultra Desert's rock formations out in the dunes, cut from the game's own area 284 by the zone's builder (Zone files desert_284_rockN, each formation anchored at its own foot with two blocks of root, solid through).
- * Piece 1, the gem-domed plaza behind Pheromosa, stands alone on a wide grid (PLAZA); the domes, spires, bowl goblets and path rocks share a finer one (ROCKS), smaller ones more often (WEIGHT over the piece's reach), kept clear of the plazas (PieceLayer).
- * Nothing stands on the game's own ground round a copy of the zone (Zone.surrounds), since the game has none out there.
+ * The Ultra Desert's rock formations, cut from the game's own area. Nothing stands near the zone, as the game
+ * has only sand there.
  */
 public class UltraDesertFeature extends CellFeature {
     private static final String ZONE = "desert_284";

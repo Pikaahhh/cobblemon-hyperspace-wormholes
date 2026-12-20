@@ -26,8 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Plays the camera shakes the server sends for move animations (MoveFx): a small turn of the camera from smooth noise (mixin.CameraShakeMixin) at Ultra Sun's strength times {@value #SHAKE_DEGREES} degrees, full within {@value #SHAKE_NEAR} blocks of the battle and gone at {@value #SHAKE_FAR}. Times run on the level's game time, so they pause with the game.
- * It has a toggle in config/horizons_movefx.json (cameraShake, on by default), written with the default when missing.
+ * Camera shakes for move animations, fading out between {@value #SHAKE_NEAR} and {@value #SHAKE_FAR} blocks from
+ * the battle. config/horizons_movefx.json can turn them off.
  */
 public final class MoveFxClient implements ClientModInitializer {
     private static final float SHAKE_DEGREES = 0.035f;

@@ -70,24 +70,22 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Progression mode's rules and each player's progress (PROGRESS: Ultra Beasts beaten, Necrozma, Hoopa). Standard players
- * aren't touched. Wormhole Ultra Beasts are minibosses (miniboss), and nothing from wormholes can be caught before
- * Necrozma. White wormholes lead to the story Ultra Beasts still needed, then to Necrozma (whiteDestination).
- * Hyperspace legendaries wait for Hoopa. On a shared ride the rider's mode decides (HwModes, arrived).
+ * Progression mode's rules and each player's progress. Ultra Beasts from wormholes are minibosses, and nothing
+ * from a wormhole can be caught until Necrozma is beaten.
  */
 public final class Progression {
     public static final String FROM_WORMHOLE = "hyperspace_wormholes.from_wormhole";
-    /** An Ultra Beast made a miniboss (uncatchable while it is one); a stray one loaded again is put back (loaded). */
+    /** A stray one is put back to normal when it loads again. */
     static final String MINIBOSS_TAG = "hyperspace_wormholes.miniboss";
     static final String DEF = "ultra_beast";
     private static final String KEY = "progression.hyperspace_wormholes.";
-    /** Ticks after a miniboss that can't be caught is beaten before it goes anyway, if its battles haven't ended. */
+    /** How long a beaten miniboss waits for its battles to end before it goes anyway. */
     private static final int GONE_LIMIT = 200;
-    /** A miniboss's aspect, which the client's battle camera leaves out of its wide shot (BattleCamera). */
+    /** The battle camera leaves anything with this out of its wide shot. */
     public static final String MINIBOSS_ASPECT = "hyperspace_miniboss";
-    /** The miniboss battle's opening: Necrozma's flashes and bars (NecrozmaFight.opening), held black a little shorter. */
+    /** Necrozma's transition, with a slightly shorter black. */
     private static final BossTransitionPayload OPENING = new BossTransitionPayload(false, 8, 12, 16, 12, 0);
-    /** A spread stage: the gap between the two Pokemon, the player's clearance behind theirs, and how far models reach. */
+    /** How far apart a spread stage puts everyone, and how far past their hitbox models reach. */
     private static final double STAGE_GAP = 4, BEHIND = 2, LOOKS = 1.25;
     private static final int SPREAD_STEPS = 6, APART_EVERY = 5;
     private static final double BACK_STEP = 1, BACK_MOST = 8;
@@ -98,7 +96,7 @@ public final class Progression {
     private static @Nullable MinecraftServer server;
     private static final Set<String> SPECIAL = Set.of("legendary", "mythical", "paradox");
     private static final Set<String> ALWAYS_CATCHABLE = Set.of("necrozma", "hoopa");
-    /** Hyperspace's mark on its legendary and Mega bosses (Spawns.BOSS, in the hyperspace part of the mod). */
+    /** The same tag as Spawns.BOSS in the other half of the mod. */
     private static final String HYPERSPACE_BOSS = "hyperspace_boss";
 
     public record Progress(List<String> ultraBeasts, boolean necrozma, boolean hoopa) {
@@ -138,7 +136,7 @@ public final class Progression {
     public static final AttachmentType<Progress> PROGRESS = AttachmentRegistry.create(Wormholes.id("progression"),
             builder -> builder.persistent(Progress.CODEC).copyOnDeath());
 
-    /** Whether the player's latest ride counts for them (arrived); a player with none counts. */
+    /** Whether each player's latest ride counts for them. One with no entry counts. */
     private static final Map<UUID, Boolean> TRIPS = new HashMap<>();
     private static final Map<PokemonEntity, Miniboss> MINIBOSSES = new IdentityHashMap<>();
 
@@ -156,7 +154,7 @@ public final class Progression {
                 minibossAspect(pokemon.getPokemon(), false);
             }
         });
-        // a caught miniboss (Bosses.prize copies it) isn't one any more
+        // the caught copy isn't a miniboss
         CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
             minibossAspect(event.getPokemon(), false);
             return Unit.INSTANCE;
@@ -167,11 +165,8 @@ public final class Progression {
             OPENINGS.clear();
             Progression.server = null;
         });
-        // /progression command
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> dispatcher.register(ProgressionCommand.node()));
     }
-
-    // ---- progress ----
 
     public static Progress progress(ServerPlayer player) {
         return player.getAttachedOrElse(PROGRESS, Progress.NONE);
@@ -194,21 +189,20 @@ public final class Progression {
     }
 
     /**
-     * Every Ultra Beast Progression asks for before Necrozma: the ones marked required in their files (UltraBeasts) that a
-     * white wormhole can lead to. By default they're the seven met before Necrozma in USUM.
+     * The ones marked required that a white wormhole can lead to. By default, the seven met before Necrozma in
+     * USUM.
      */
     public static List<String> required() {
         return WormholePokemon.ultraBeastWorldSpecies().stream().filter(beast -> counts(beast) == UltraBeasts.Counts.REQUIRED)
                 .filter(Progression::reachable).toList();
     }
 
-    /** The post-game Ultra Beasts a white wormhole can lead to once Necrozma is beaten. */
     public static List<String> postGame() {
         return WormholePokemon.ultraBeastWorldSpecies().stream().filter(beast -> counts(beast) == UltraBeasts.Counts.POST_GAME)
                 .filter(Progression::reachable).toList();
     }
 
-    /** Whether a white wormhole can lead to this Ultra Beast: its world, if it has one, is on the server. */
+    /** Its world might not be on this server. */
     static boolean reachable(String beast) {
         UltraBeasts.Beast found = UltraBeasts.named(beast);
         if (found == null) return false;
@@ -216,13 +210,13 @@ public final class Progression {
         return found.home() == null || now == null || now.getLevel(found.home()) != null;
     }
 
-    /** How this Ultra Beast counts in Progression, going by its progress_as if it has one. Null if it has no file. */
+    /** Goes by its progress_as if it has one. Null without a file. */
     static @Nullable UltraBeasts.Counts counts(String beast) {
         UltraBeasts.Beast found = UltraBeasts.named(beastId(beast));
         return found == null ? null : found.counts();
     }
 
-    /** The species in these wormhole Pokemon properties, as its progress is kept (beastId), or null. */
+    /** The species under its progress name (beastId), or null. */
     private static @Nullable String beastIn(String properties) {
         for (String part : properties.trim().split("\\s+")) {
             if (part.startsWith("species=")) return beastId(part.substring("species=".length()));
@@ -230,13 +224,11 @@ public final class Progression {
         return null;
     }
 
-    /** Whether these wormhole Pokemon properties are an Ultra Beast of the story (not a post-game one). */
     static boolean storyBeast(String properties) {
         String beast = beastIn(properties);
         return beast != null && counts(beast) == UltraBeasts.Counts.REQUIRED;
     }
 
-    /** Whether these wormhole Pokemon properties are an Ultra Beast whose file leaves it out of Progression. */
     public static boolean leftOut(String properties) {
         String beast = beastIn(properties);
         return beast != null && counts(beast) == UltraBeasts.Counts.NONE;
@@ -255,8 +247,7 @@ public final class Progression {
         return unbeaten(player).isEmpty();
     }
 
-    /** The name an Ultra Beast's progress is kept under: its species without the namespace, or its file's progress_as
-     *  (Poipole for Naganadel). */
+    /** The species without its namespace, or its progress_as: Naganadel counts as Poipole. */
     public static String beastId(String species) {
         String name = UltraBeasts.nameOf(species);
         UltraBeasts.Beast found = UltraBeasts.named(name);
@@ -266,8 +257,6 @@ public final class Progression {
     private static String beastOf(Pokemon pokemon) {
         return beastId(pokemon.getSpecies().getResourceIdentifier().getPath());
     }
-
-    // ---- shared rides ----
 
     static void arrived(@Nullable ServerPlayer rider, List<ServerPlayer> passengers) {
         if (rider != null) TRIPS.put(rider.getUUID(), true);
@@ -279,12 +268,10 @@ public final class Progression {
         }
     }
 
-    /** Whether the player's latest ride counts for them. Every ride does while forceProgressionMode is on. */
+    /** Every ride counts while forceProgressionMode is on. */
     static boolean tripCounts(ServerPlayer player) {
         return HwModes.progressionForced(player.server) || TRIPS.getOrDefault(player.getUUID(), true);
     }
-
-    // ---- white wormholes ----
 
     static @Nullable String whiteDestination(ServerPlayer rider, @Nullable String pokemon, int rings, RandomSource random) {
         Progress progress = progress(rider);
@@ -307,8 +294,6 @@ public final class Progression {
         }
         return picked != null ? picked : pokemon;
     }
-
-    // ---- catching ----
 
     static boolean mayCatch(ServerPlayer player, PokemonEntity entity) {
         Pokemon pokemon = entity.getPokemon();
@@ -337,15 +322,12 @@ public final class Progression {
         return false;
     }
 
-    // ---- Ultra Beast minibosses ----
-
-    /** The boss data for this Ultra Beast's miniboss: its own (ultra_beast_&lt;species&gt;) or the shared one. */
     static @Nullable BossDef def(String beast) {
         BossDef own = BossDefs.get(Wormholes.id(DEF + "_" + beast));
         return own != null ? own : BossDefs.get(Wormholes.id(DEF));
     }
 
-    /** Makes a wormhole's Ultra Beast a miniboss when a Progression player battles it, or null to battle it as usual. */
+    /** Null to battle it as usual. */
     public static @Nullable Boss miniboss(ServerPlayer player, PokemonEntity entity) {
         if (entity.level().isClientSide() || !HwModes.playsProgression(player)) return null;
         Pokemon pokemon = entity.getPokemon();
@@ -358,7 +340,7 @@ public final class Progression {
         BossDef def = def(beast);
         if (def == null) return null;
         if (!entity.getTags().contains(MINIBOSS_TAG)) {
-            // the boss data's properties go on it, its level only ever raising the Ultra Beast's
+            // its level can only go up
             int level = pokemon.getLevel();
             if (!def.properties.isBlank()) PokemonProperties.Companion.parse(def.properties).apply(entity);
             if (pokemon.getLevel() < level) pokemon.setLevel(level);
@@ -408,12 +390,9 @@ public final class Progression {
         }
     }
 
-    // ---- a miniboss battle's start ----
-
     /**
-     * A Progression player's battle with a wormhole's Ultra Beast (BossJoinMixin), or null for any other battle. The
-     * battle starts after the opening transition, on the world's stage (MinibossStages) with its fixed camera, or on a
-     * clear spot facing the Ultra Beast when there is no usable stage.
+     * Starts a Progression player's battle with a wormhole's Ultra Beast, or returns null for any other battle.
+     * It's fought on the world's stage, or on a clear spot nearby if the stage can't be used.
      */
     public static @Nullable BattleStartResult minibossBattle(ServerPlayer player, PokemonEntity entity, @Nullable UUID lead) {
         if (entity.level().isClientSide() || !HwModes.playsProgression(player) || !entity.getTags().contains(FROM_WORMHOLE)
@@ -491,16 +470,13 @@ public final class Progression {
                 }
                 continue;
             }
-            // the Pokemon come out of their balls on the seat: turn them to the Ultra Beast as they land
+            // the Pokemon have just come out of their balls, so keep turning them while they land
             if (o.seat != null && o.ticks % FACE_EVERY == 0) face(o.player, o.entity);
             if (o.ticks >= OPENING.black() + FACE_TICKS) it.remove();
         }
     }
 
-    /**
-     * Places the Ultra Beast, the player and their Pokemon on the world's stage on the opening's black frame. Null when the
-     * world has no stage or its spots aren't standable (seat finds one instead).
-     */
+    /** Null if the world has no stage or its spots can't be stood on. Runs while the screen is black. */
     private static @Nullable MinibossStages.Stage stage(Boss boss, ServerPlayer player, PokemonEntity entity, @Nullable UUID lead) {
         ServerLevel level = (ServerLevel) entity.level();
         MinibossStages.Stage stage = MinibossStages.at(level, entity.getX(), entity.getZ());
@@ -525,10 +501,7 @@ public final class Progression {
         return stage;
     }
 
-    /**
-     * Spreads the stage for these two Pokemon's sizes: they end up at least size(both) + STAGE_GAP apart, the player's
-     * Pokemon moving out first and the Ultra Beast stepping back where there's no ground. The camera pulls back to match.
-     */
+    /** Moves two big Pokemon further apart so their models don't overlap, and pulls the camera back to match. */
     private static MinibossStages.Stage spread(ServerLevel level, MinibossStages.Stage stage, PokemonEntity entity, @Nullable Pokemon lead) {
         Vec3 beast = stage.ultraBeast() != null ? stage.ultraBeast() : entity.position();
         Vec3 toPokemon = new Vec3(stage.pokemon().x - beast.x, 0, stage.pokemon().z - beast.z);
@@ -571,7 +544,7 @@ public final class Progression {
         return stage;
     }
 
-    /** How far a Pokemon's model reaches out from its middle, roughly: half the larger of its hitbox's sides, times LOOKS. */
+    /** Roughly how far a model reaches from its middle. */
     private static double size(double width, double height) {
         return Math.max(width, height) / 2 * LOOKS;
     }
@@ -580,7 +553,7 @@ public final class Progression {
         return String.format(java.util.Locale.ROOT, "%.1f", value);
     }
 
-    /** The Pokemon Boss.join will lead with: the lead asked for if it can fight, else the party's first that can. */
+    /** The same one Boss.join will pick. */
     private static @Nullable Pokemon leadOf(ServerPlayer player, @Nullable UUID lead) {
         Pokemon first = null;
         for (Pokemon pokemon : PlayerExtensionsKt.party(player)) {
@@ -591,7 +564,6 @@ public final class Progression {
         return first;
     }
 
-    /** The yaw that looks from one place toward another. */
     private static float facing(Vec3 from, Vec3 to) {
         return (float) (Mth.atan2(from.x - to.x, to.z - from.z) * Mth.RAD_TO_DEG);
     }
@@ -603,7 +575,7 @@ public final class Progression {
                 feet.z + SEAT_HALF));
     }
 
-    /** Whether the stage's camera is in open air with a clear line to the Ultra Beast's middle and the Pokemon's spot. */
+    /** Open air, with a clear line to both Pokemon. */
     private static boolean cameraClear(ServerLevel level, MinibossStages.Stage stage, PokemonEntity entity) {
         Vec3 camera = stage.camera();
         Vec3 middle = entity.position().add(0, entity.getBbHeight() / 2, 0);
@@ -645,8 +617,8 @@ public final class Progression {
     }
 
     /**
-     * Where the player's Pokemon stands against the miniboss: on the line toward the player, SEAT_GAP past its edge, on
-     * solid ground (or water) in sight of the Ultra Beast. Null when there's no such spot.
+     * Where the player's Pokemon stands, on solid ground or water in sight of the Ultra Beast. Null if there's
+     * no such spot.
      */
     static @Nullable Vec3 seat(ServerLevel level, PokemonEntity boss, ServerPlayer player) {
         Vec3 from = boss.position();
@@ -724,7 +696,7 @@ public final class Progression {
             }
             fight.ticks++;
             boolean fighting = !boss.battles().isEmpty();
-            // a boss with Rules ends its catch phase when nobody is fighting it or after BossConfig.catchSeconds
+            // a boss with Rules can be caught until nobody is fighting it, or for BossConfig.catchSeconds
             int limit = fight.catchable ? BossConfig.get().catchSeconds * 20 : GONE_LIMIT;
             if (fighting && fight.ticks <= limit) continue;
             for (PokemonBattle battle : boss.battles()) battle.stop();
@@ -734,7 +706,6 @@ public final class Progression {
         }
     }
 
-    /** Keeps each player's Pokemon at least STAGE_GAP clear of the Ultra Beast for the whole battle. */
     private static void keepApart(PokemonEntity beast, Boss boss) {
         if (!(beast.level() instanceof ServerLevel level)) return;
         for (ServerPlayer player : boss.players()) {
@@ -755,7 +726,7 @@ public final class Progression {
                 Vec3 at = beast.position().add(dir.scale(want));
                 Vec3 ground = ground(level, at.with(Direction.Axis.Y, out.getY()), out.getY() + SEAT_UP, out.getY() - SEAT_DOWN);
                 if (ground == null) {
-                    // no ground behind their Pokemon: the Ultra Beast steps back instead
+                    // no ground behind their Pokemon, so the Ultra Beast steps back
                     Vec3 back = beast.position().subtract(dir.scale(want - apart));
                     Vec3 beastGround = ground(level, back, beast.getY() + SEAT_UP, beast.getY() - SEAT_DOWN);
                     if (beastGround != null) {
@@ -794,7 +765,7 @@ public final class Progression {
         }
     }
 
-    /** A Progression player has beaten this Ultra Beast (a miniboss): counted unless their ride doesn't count for them. */
+    /** Doesn't count if their ride doesn't. */
     static void beat(ServerPlayer player, String beast) {
         if (!HwModes.playsProgression(player) || !tripCounts(player)) return;
         Progress progress = progress(player);
@@ -805,14 +776,13 @@ public final class Progression {
         Progress now = progress;
         long done = required.stream().filter(now::beat).count();
         Wormholes.LOGGER.debug("[progression] {} beat {} ({} of {})", player.getGameProfile().getName(), beast, done, required.size());
-        // the message says how many Ultra Beasts are defeated and how many are left
         long left = required.size() - done;
         player.sendSystemMessage(Component.translatable(KEY + (left > 0 ? "ultra_beast_beaten" : "ultra_beast_beaten.last"),
                 done, required.size(), left).withStyle(ChatFormatting.GOLD));
         if (done >= required.size() && !progress.necrozma()) tell(player, "all_ultra_beasts", ChatFormatting.GOLD);
     }
 
-    /** Necrozma was beaten with this player in the fight: counts once every Ultra Beast is beaten. */
+    /** Only counts once every required Ultra Beast is beaten. */
     public static void necrozmaDefeated(ServerPlayer player) {
         if (!HwModes.playsProgression(player) || progress(player).necrozma()) return;
         if (!tripCounts(player)) {
@@ -828,7 +798,7 @@ public final class Progression {
         tell(player, "necrozma_beaten", ChatFormatting.GOLD);
     }
 
-    /** This player fought Hoopa Unbound when it was beaten (HoopaEvent). */
+    /** For everyone who fought it. */
     public static void hoopaDefeated(ServerPlayer player) {
         if (!HwModes.playsProgression(player) || progress(player).hoopa()) return;
         save(player, progress(player).withHoopa(true));
@@ -836,12 +806,10 @@ public final class Progression {
         tell(player, "hoopa_beaten", ChatFormatting.GOLD);
     }
 
-    /** Whether Hyperspace may give this player a legendary: in Progression only once they've beaten Hoopa. */
     public static boolean hyperspaceLegendaryAllowed(@Nullable ServerPlayer player) {
         return !HwModes.playsProgression(player) || hoopaBeaten(player);
     }
 
-    /** Hyperspace held back the legendary of a Progression player's trip (Spawns). */
     public static void hyperspaceLegendaryHeld(ServerPlayer player) {
         tell(player, "hyperspace_legendary_held", ChatFormatting.GRAY);
     }

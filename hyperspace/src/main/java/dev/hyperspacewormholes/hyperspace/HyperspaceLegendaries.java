@@ -35,10 +35,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-/**
- * Rules for Hyperspace bosses (legendaries and Megas). Only the person who summoned one can fight it or throw balls at
- * it, beating a Mega gives its Mega Stone, and if you catch it, it goes back to its normal form.
- */
+/** Only the player who summoned a Hyperspace boss can fight or catch it. A caught one goes back to its normal form. */
 public class HyperspaceLegendaries {
     private static final String STONES = "mega_showdown/mega";
     private static final String MEGA_REVERT = "mega_evolution=none";

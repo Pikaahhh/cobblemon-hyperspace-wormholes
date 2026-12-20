@@ -13,9 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
-/**
- * The Hyperspace sky, which is just a slowly spinning textured sphere around the camera.
- */
 public class HyperspaceSky {
     public static final ResourceLocation TEXTURE = Hyperspace.id("textures/environment/hyperspace_sky.png");
     private static final int COLUMNS = 48;

@@ -18,8 +18,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Pokemon tags from datapacks (data/namespace/tags/pokemon/name.json). Same shape as vanilla tags, with forms or
- * aspects after each species. Datapacks can add to our defaults or replace them.
+ * Pokemon tags from datapacks, in data/namespace/tags/pokemon/name.json. They work like vanilla tags, with forms
+ * or aspects after the species.
  */
 public final class PokemonTags implements SimpleSynchronousResourceReloadListener {
     private static final String DIRECTORY = "tags/pokemon";

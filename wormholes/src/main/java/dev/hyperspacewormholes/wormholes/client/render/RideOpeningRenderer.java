@@ -9,19 +9,9 @@ import java.util.Arrays;
 import java.util.Random;
 
 /**
- * Draws the corridor of light of the ride's opening shot (RideOpening) over Ultra Space. Its wall is a round cone of
- * SIDES sides, four to each of the tunnel's, with pixels of flat colour lying on it (WarpTextures.WALL, and RUSH_WALL
- * once the corridor stretches): COLUMNS round it, so the pixels on both sides of the corridor's mouth look the same
- * size. They run from violet at the mouth through blue and cyan and back (wall). Over that are bands and lines of light
- * on the same grid, sparkles and rays. Everything on the wall is placed by how far it is between the corridor's mouth
- * (0) and its near end (1), so when the near end is stretched back the rows stretch into rays.
- * <p>
- * The mouth is a real hole onto the tunnel behind it: past the wall's end the corridor goes on as a tail of pixel cloud
- * in the tunnel's own colours that thins out to nothing, a step at a time. The mouth widens past the edges of the
- * picture as the camera flies in.
- * <p>
- * It is all geometry in the world, drawn behind the legend in the sky pass, in game units round the middle of the ride,
- * shrunk towards the camera where it would reach past the far plane.
+ * The corridor of light in the ride's opening shot. Places on its wall go from 0 at the mouth to 1 at the near
+ * end, so stretching the near end back turns its pixels into rays. The mouth is a real hole onto the tunnel
+ * behind it.
  */
 public final class RideOpeningRenderer {
     public static final int SOLID = 0;
@@ -39,7 +29,7 @@ public final class RideOpeningRenderer {
     }
 
     private static final int SIDES = 144;
-    /** Pixels of the wall round it, and rows of them from its mouth to its end. */
+    /** Pixels round the wall, and rows along it. */
     public static final int COLUMNS = 192;
     public static final int ROWS = 192;
     private static final int HALVES = COLUMNS * 2;
@@ -47,9 +37,9 @@ public final class RideOpeningRenderer {
     private static final float[] SIDE_SIN = new float[SIDES + 1];
     private static final float[] HALF_COS = new float[HALVES + 1];
     private static final float[] HALF_SIN = new float[HALVES + 1];
-    /** How much narrower a stretch of the wall drawn in one piece may get, so its pixels stay square to it. */
+    /** How much the wall may narrow within one piece, so its pixels stay square. */
     private static final float TAPER = 1.16f;
-    /** How far behind the camera the wall starts, in its radius there, so wide screens never see past its end. */
+    /** As a multiple of its radius there. Wide screens would see past the end otherwise. */
     private static final float BEHIND = 6f;
     private static final int LINES = 24;
     private static final int BAND_ROWS = 20;
@@ -75,7 +65,7 @@ public final class RideOpeningRenderer {
     private static final float[] STREAK_AT = new float[STREAKS];
     private static final float[] STREAK_LENGTH = new float[STREAKS];
     private static final float[][] STREAK_COLOUR = new float[STREAKS][];
-    /** How far back along the wall, then its colour there. */
+    /** How far back, then the colour. */
     private static final float[][] WALL_COLOURS = {
             {0f, 0.60f, 0.42f, 0.94f}, {0.045f, 0.60f, 0.42f, 0.94f}, {0.065f, 0.55f, 0.46f, 0.94f},
             {0.09f, 0.44f, 0.56f, 0.92f}, {0.16f, 0.44f, 0.60f, 0.91f}, {0.22f, 0.45f, 0.60f, 0.91f},
@@ -93,7 +83,7 @@ public final class RideOpeningRenderer {
     private static final float[] PINK = {1f, 0.90f, 1f};
     private static final float[] INDIGO = {0.10f, 0.08f, 0.26f};
     private static final float[] BLACK = {0.01f, 0.01f, 0.03f};
-    /** The tail past the mouth: how far on each step of it starts, its radius there and how solid its cloud is. */
+    /** Where each step starts, its radius and how solid its cloud is. */
     private static final float[][] TAIL = {
             {0f, 781.5f, 0.95f}, {380f, 765f, 0.95f}, {760f, 743f, 0.9f}, {1150f, 692f, 0.7f}, {1534f, 640f, 0.45f},
             {2010f, 535f, 0.25f}, {2491f, 430f, 0f},
@@ -135,10 +125,7 @@ public final class RideOpeningRenderer {
 
     private RideOpeningRenderer() {}
 
-    /**
-     * Draws the corridor on this game frame. view is the view matrix with its origin at the camera, camX, camY and camZ
-     * where the camera is from the middle of the ride, in blocks, and tunnel the colours of the tunnel's clouds.
-     */
+    /** view has its origin at the camera. camX, camY and camZ are in blocks from the middle of the ride. */
     public static void render(Batch batch, Matrix4f view, float camX, float camY, float camZ, float unit, float depthFar,
                               float frame, float[][] tunnel) {
         float mouth = RideOpening.mouth(frame), size = RideOpening.scale(frame);
@@ -260,7 +247,7 @@ public final class RideOpeningRenderer {
         batch.end(vc);
     }
 
-    /** The corridor's cloudy end: blocky cloud thinning out from the mouth, dark inside while it is far away. */
+    /** Dark inside while it's far away. */
     private static void tail(Batch batch, Matrix4f pose, float frame, float mouth, float size, float[][] tunnel) {
         float open = RideOpening.smooth(RideOpening.HOLE_OPENS, 185f, frame), near = RideOpening.smooth(160f, 187f, frame);
         float lit = RideOpening.smooth(166f, 188f, frame);
@@ -292,13 +279,11 @@ public final class RideOpeningRenderer {
         batch.end(vc);
     }
 
-    /** One step of the tail as a cone of its own, from where it starts (0) to where it ends (1). */
     private static Cone step(Matrix4f pose, int i, float mouth, float size) {
         return new Cone(pose, mouth + TAIL[i][0], TAIL[i + 1][0] - TAIL[i][0], TAIL[i][1] * size,
                 (TAIL[i + 1][1] - TAIL[i][1]) * size);
     }
 
-    /** Coloured bars of light coming down the corridor, gone before its mouth. */
     private static void streaks(Batch batch, Matrix4f pose, float frame, float mouth, float eye) {
         float shown = RideOpening.smooth(30f, 60f, frame) * (1 - RideOpening.smooth(172f, 184f, frame));
         if (shown <= 0) return;
@@ -326,7 +311,6 @@ public final class RideOpeningRenderer {
         batch.end(vc);
     }
 
-    /** How much further than at their first speed the lights have run by this frame, once the corridor stretches. */
     private static float faster(float frame) {
         float x = Math.max(0f, frame - 84f);
         return x < FASTER_OVER ? FASTER * x * x / (2 * FASTER_OVER) : FASTER * (x - FASTER_OVER / 2);
@@ -347,16 +331,12 @@ public final class RideOpeningRenderer {
         }
     }
 
-    /** A stretch of the round cone: where its mouth is, how far on its end is, and its radius and how much that grows. */
     private record Cone(Matrix4f pose, float mouth, float end, float mouthRadius, float slope) {
         float radius(float z) {
             return mouthRadius + slope * (z - mouth) / end;
         }
 
-        /**
-         * The wall from z0 to z1 at this share of the radius, with a texture once round it, turned by this many pixels, and
-         * vWraps times along the cone.
-         */
+        /** turn is in pixels. The texture goes once round and vWraps times along. */
         void pixels(VertexConsumer vc, float z0, float z1, float share, int turn, float vShift, float vWraps, float[] rgb,
                     float a) {
             if (a <= 0.004f || z0 == z1) return;
@@ -387,17 +367,14 @@ public final class RideOpeningRenderer {
             }
         }
 
-        /** A texture that is the same all the way round, vWraps times along the cone. */
         void rings(VertexConsumer vc, float z0, float z1, float share, float vShift, float vWraps, float[] rgb, float a) {
             piece(vc, z0, z1, share, 0f, 0.5f, row(z0, vShift, vWraps), row(z1, vShift, vWraps), rgb, a);
         }
 
-        /** One flat colour all the way round, from z0 to z1. */
         void ring(VertexConsumer vc, float z0, float z1, float share, float[] rgb, float a) {
             if (a > 0.004f) piece(vc, z0, z1, share, 0f, 0.5f, 0.5f, 0.5f, rgb, a);
         }
 
-        /** Half a column of pixels from z0 to z1, in one flat colour. */
         void strip(VertexConsumer vc, int half, float z0, float z1, float share, float[] rgb, float a) {
             if (a <= 0.004f) return;
             float r0 = radius(z0) * share, r1 = radius(z1) * share;
@@ -407,7 +384,7 @@ public final class RideOpeningRenderer {
             vertex(vc, pose, HALF_COS[half] * r1, HALF_SIN[half] * r1, z1, 0.5f, 0.5f, rgb, a);
         }
 
-        /** A strip on its edge, standing in from the middle of the flat one, so the two make a bar. */
+        /** Stands on its edge in the middle of the flat strip, so the two make a bar. */
         void fin(VertexConsumer vc, int half, float z0, float z1, float share, float[] rgb, float a) {
             float x = (HALF_COS[half] + HALF_COS[half + 1]) / 2, y = (HALF_SIN[half] + HALF_SIN[half + 1]) / 2;
             float in = share - 2f / COLUMNS, r0 = radius(z0), r1 = radius(z1);
@@ -427,7 +404,6 @@ public final class RideOpeningRenderer {
         return Mth.floor(s * ROWS) / (float) ROWS;
     }
 
-    /** The wall's colour this far back from its mouth. */
     static float[] wall(float s) {
         float x = s - Mth.floor(s);
         int i = 1;

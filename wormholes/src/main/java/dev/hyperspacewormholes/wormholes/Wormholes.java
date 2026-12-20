@@ -106,13 +106,12 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 /**
- * Entry point for the wormholes half: registers the dimensions, world features, entities, attachments, sounds, packets
- * and commands, plus the built-in Necrozma riding pack and a full mipmaps pack (Cobblemon's disc shelf and tag textures
- * scaled up to multiples of 16, which distant blocks need to get all four mipmap levels).
+ * Also adds two built-in resource packs: Necrozma's riding pack, and one that scales Cobblemon's odd-sized
+ * textures up to multiples of 16 so distant blocks get all their mipmaps.
  */
 public class Wormholes implements ModInitializer {
     public static final String MOD_ID = "hyperspace_wormholes";
-    /** Whether the test-only /boss and /hyperspace subcommands are registered (set by a JVM flag). */
+    /** Adds the test-only /boss and /hyperspace subcommands. */
     public static final boolean TEST_COMMANDS = Boolean.getBoolean("horizons.autotest");
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
@@ -159,56 +158,54 @@ public class Wormholes implements ModInitializer {
     public static final AttachmentType<HomePoint> RETURN_POINT = attachment("return_point", HomePoint.CODEC);
     public static final AttachmentType<HomePoint> ULTRA_HOME = attachment("deep_sea_home", HomePoint.CODEC);
     public static final AttachmentType<Long> NEXT_RUN = attachment("next_run", Codec.LONG);
-    /** Seconds between a player's Ultra Warp Rides; 0 turns it off. */
+    /** In seconds; 0 turns it off. */
     public static final GameRules.Key<GameRules.IntegerValue> WORMHOLE_COOLDOWN = GameRuleRegistry.register(
             "wormholeCooldown", GameRules.Category.PLAYER, GameRuleFactory.createIntRule(150, 0));
-    /** Distortions a player keeps around them where the world has most, half that in quieter areas. */
+    /** Where the world has most. Quieter areas get half as many. */
     public static final GameRules.Key<GameRules.IntegerValue> MAX_DISTORTIONS_PER_PLAYER = GameRuleRegistry.register(
             "maxDistortionsPerPlayer", GameRules.Category.SPAWNING, GameRuleFactory.createIntRule(2, 0, 16));
-    /** Minutes a new distortion stays. */
+    /** In minutes. */
     public static final GameRules.Key<GameRules.IntegerValue> DISTORTION_LIFE_TIME = GameRuleRegistry.register(
             "distortionLifeTime", GameRules.Category.SPAWNING, GameRuleFactory.createIntRule(60, 1, 10080));
-    /** Keeps new distortions away from online players' respawn points and lived-in chunks. */
+    /** Away from online players' respawn points and lived-in chunks. */
     public static final GameRules.Key<GameRules.BooleanValue> DISTORTION_AVOID_BASES = GameRuleRegistry.register(
             "distortionAvoidBases", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(false));
-    /** Blocks from a respawn point that distortionAvoidBases keeps new distortions. */
+    /** In blocks, for distortionAvoidBases. */
     public static final GameRules.Key<GameRules.IntegerValue> DISTORTION_BASE_DISTANCE = GameRuleRegistry.register(
             "distortionBaseDistance", GameRules.Category.SPAWNING, GameRuleFactory.createIntRule(128, 0, 1000));
     /** Hoopa and Necrozma fight in hard mode even the first time. */
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_HARD_BOSS_MODE = GameRuleRegistry.register(
             "enableHardBossMode", GameRules.Category.MOBS, GameRuleFactory.createBooleanRule(false));
-    /** Legendaries can appear on Hyperspace trips. */
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_HYPERSPACE = GameRuleRegistry.register(
             "enableLegendaryHyperspace", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
-    /** Legendaries can wait past wormholes, gold ones included; riders get it in RideStartPayload. */
+    /** Riders are told this in RideStartPayload. */
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_WORMHOLE = GameRuleRegistry.register(
             "enableLegendaryWormhole", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
-    /** Legendaries and mythicals from Hyperspace or a wormhole can be alphas; off, they never are. Ultra Beasts aren't affected. */
+    /** Ultra Beasts aren't affected. */
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_ALPHA = GameRuleRegistry.register(
             "enableLegendaryAlpha", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
-    /** Pokemon's moves can break Data Monitors; off, none does. */
     public static final GameRules.Key<GameRules.BooleanValue> MOVE_BREAKS_MONITOR = GameRuleRegistry.register(
             "moveBreaksMonitor", GameRules.Category.MOBS, GameRuleFactory.createBooleanRule(true));
-    /** Everyone plays Progression and the mode screen isn't shown; off, players' own picks come back (HwModes). */
+    /** Turned off, players get their own pick back. */
     public static final GameRules.Key<GameRules.BooleanValue> FORCE_PROGRESSION_MODE = GameRuleRegistry.register(
             "forceProgressionMode", GameRules.Category.PLAYER, GameRuleFactory.createBooleanRule(false,
                     (server, rule) -> HwModes.forceChanged(server, rule.get())));
-    /** Wild legendaries and mythicals from other mods' spawn files don't spawn; off, they can (NaturalLegendaries). */
+    /** For other mods' spawn files (NaturalLegendaries). */
     public static final GameRules.Key<GameRules.BooleanValue> DISABLE_NATURAL_LEGENDARIES = GameRuleRegistry.register(
             "disableNaturalLegendaries", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
     public static final AttachmentType<Integer> WHITE_WITHOUT_NECROZMA = attachment("white_without_necrozma", Codec.INT);
-    /** Whether this player has beaten the bosses: they fight in hard mode from then on and pity is off. */
+    /** They fight in hard mode from then on, and pity is off. */
     public static final AttachmentType<Boolean> NECROZMA_BEATEN = attachment("necrozma_beaten", Codec.BOOL);
     public static final AttachmentType<Boolean> HOOPA_BEATEN = attachment("hoopa_beaten", Codec.BOOL);
-    /** Distortion Splicer entries since this player last met Hoopa Unbound (pity at 12, like Necrozma's). */
+    /** For Hoopa's pity. */
     public static final AttachmentType<Integer> SPLICES_WITHOUT_HOOPA = attachment("splices_without_hoopa", Codec.INT);
-    /** Whether this player has picked up the Hoopa event's Prison Bottle (one copy ever). */
+    /** Each player only gets one. */
     public static final AttachmentType<Boolean> PRISON_BOTTLE_TAKEN = attachment("prison_bottle_taken", Codec.BOOL);
 
-    /** The H&W mode this player picked ("standard" or "progression"); missing until they pick (modes.HwModes). */
+    /** "standard" or "progression"; missing until they pick. */
     public static final AttachmentType<String> HW_MODE = attachment("hw_mode", Codec.STRING);
 
-    /** Whose own an encounter (and what belongs to it) is; nobody else can see or touch it (ride/OwnEncounters). */
+    /** Whose encounter this is. Nobody else can see or touch it (OwnEncounters). */
     public static final AttachmentType<UUID> OWN_PLAYER = attachment("own_player", UUIDUtil.CODEC);
 
     public static final EntityType<WormholeEntity> WORMHOLE = Registry.register(BuiltInRegistries.ENTITY_TYPE,

@@ -14,10 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * The battle camera's client entry point: BattleCamera's tick and its toggle, "battleCamera" in
- * config/horizons_movefx_camera.json (on by default), written with its default when missing.
- */
+/** "battleCamera" in config/horizons_movefx_camera.json turns the boss fight camera off. */
 public final class BattleCameraClient implements ClientModInitializer {
     private static final String FILE = "horizons_movefx_camera.json";
     private static boolean enabled = true;

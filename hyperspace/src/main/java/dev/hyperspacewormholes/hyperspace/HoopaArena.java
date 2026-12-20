@@ -14,11 +14,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import java.util.List;
 
-/**
- * The island the Hoopa Unbound event is fought on: rolling plains hills on every side with copses on top (natural blocks
- * only), and a level floor in the valley out to FLOOR_REACH for Hoopa, the seats and the legendaries. The way home stands
- * HOME blocks out along +z on a rock face where the hill slips away.
- */
+/** Builds the island for the Hoopa Unbound fight: low hills round a level floor. */
 public final class HoopaArena {
     private static final int GROUND = 64, FLOOR_REACH = 24, HOME = 30, REACH = 48, DEEP = 20, SCARP = 5, MELT = 13;
     private static final int OAKS = 16, FALLEN_ROCKS = 6, FLOWER_PATCHES = 7;
@@ -75,7 +71,7 @@ public final class HoopaArena {
         return Math.abs(x) <= REACH && Math.abs(z) <= REACH && distance(x, z) <= edge(x, z);
     }
 
-    // soft rolling noise, about -1 to 1
+    // about -1 to 1
     private double wave(int x, int z) {
         return (Math.sin(x * 0.19 + seeds[0]) + Math.sin(z * 0.23 + seeds[1]) + Math.sin((x + z) * 0.13 + seeds[2])
                 + Math.sin((x - z) * 0.31 + seeds[3])) / 2.5;
@@ -85,7 +81,7 @@ public final class HoopaArena {
         return random.nextDouble() * Mth.TWO_PI;
     }
 
-    // behind the seats, where the battle camera stands and looks back over; nothing tall grows here
+    // behind the seats, where the battle camera looks back over, so nothing tall grows here
     private boolean shot(int x, int z) {
         return z > 8 && Math.abs(x) < z * 0.8;
     }
@@ -120,7 +116,7 @@ public final class HoopaArena {
         return HOME + Math.min(side(x) / 3.0, 1) * 2.2 * Math.sin(x * 0.5 + seeds[6]);
     }
 
-    // the hill slips away in front of the rock face and stands proud behind it, fading out to MELT blocks each side
+    // a rock face for the way home, with the hill cut away in front of it
     private double height(int x, int z) {
         if (Math.abs(x) <= 2 && z >= HOME - 3 && z < HOME) return floor;
         double hill = hill(x, z), melt = Math.min(1, side(x) / (double) MELT), stands = 1 - melt * melt * (3 - 2 * melt);
@@ -140,7 +136,7 @@ public final class HoopaArena {
         });
     }
 
-    // where the ground stands three or more blocks over a neighbour the soil falls away, leaving bands of bare rock
+    // bare rock where the ground drops three or more blocks
     private void rockFaces() {
         each((x, z) -> {
             int low = top(x, z);
@@ -191,7 +187,7 @@ public final class HoopaArena {
         }
     }
 
-    // short and tall grass on open ground; the floor stays short so feet can be seen
+    // the floor stays short so feet can be seen
     private void cover(double grass, double tall) {
         each((x, z) -> {
             int y = top(x, z);

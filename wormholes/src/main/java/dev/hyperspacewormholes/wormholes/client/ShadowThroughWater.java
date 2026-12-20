@@ -28,9 +28,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Draws a waiting Wilds shadow (WildsShadows) again over the water between it and the camera, faintly (ALPHA), so it reads as a dark shape behind Water World's waterfall, whose front and back faces leave next to nothing of a black shape behind them. Only when water lies on a sight line to the middle, top or one of four sides of the inner part of its box (INSET of the way out).
- * The solid terrain's depth is saved before entities are drawn and at the end of the frame stands in for the depth buffer (which by then holds the water) while the model goes down twice through its own render types: first into depth only, then in colour only where that depth matches, so each spot is shaded once and rock in front hides that part. The frame's depth is put back after.
- * Under a shaderpack the same happens after its last pass (ShaderPacks.onFinished). Shadows are never culled (noCulling, set at the start of each frame) so a mod like Entity Culling doesn't drop one in the grotto.
+ * Water World's waterfall hides nearly all of the black shape waiting behind it, so this draws it again,
+ * faintly, over the water. It's tested against the depth from before the water, so rock in front still covers
+ * it.
  */
 public final class ShadowThroughWater {
     private static final float ALPHA = 0.3f;

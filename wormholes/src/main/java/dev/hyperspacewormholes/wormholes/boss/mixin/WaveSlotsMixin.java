@@ -9,9 +9,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Gives a lopsided boss battle its one slot a side between Cobblemon making them and Showdown starting. It has to be
- * here: Graal runs the battle's opening inside the startBattle call, on this thread, so the first switch-ins have been
- * interpreted by the time BattleRegistry.startBattle returns to Boss.join.
+ * This has to run between Cobblemon making the slots and Showdown starting: the battle's opening runs inside
+ * startBattle, so it's too late afterwards.
  */
 @Mixin(value = BattleRegistry.class, remap = false)
 public abstract class WaveSlotsMixin {

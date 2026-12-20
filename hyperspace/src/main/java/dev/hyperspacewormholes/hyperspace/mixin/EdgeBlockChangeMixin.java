@@ -8,10 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Tells HyperspaceEdge a block changed on the client, so it traces an island's edge again only when there's something
- * new to trace.
- */
+/** So an island's edge is only traced again after a block changes. */
 @Mixin(LevelChunk.class)
 public abstract class EdgeBlockChangeMixin {
     @Inject(method = "setBlockState", at = @At("RETURN"))

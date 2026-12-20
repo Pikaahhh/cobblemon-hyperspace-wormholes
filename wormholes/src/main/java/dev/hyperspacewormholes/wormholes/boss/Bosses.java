@@ -43,13 +43,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Keeps track of every boss Pokemon (Boss) on the server: spawns them (/boss spawn, or spawn and adopt from other code,
- * each from a BossDef), ticks them, restores them after a restart and answers the battle mixins.
- * A successful catch swaps the Poke Ball's target for a fresh catchable copy, so the real boss stays for everyone else.
- * Every line one trainer's battle shows is forwarded to the boss's other battles (forward, from BossLogMixin), apart
- * from turn numbers and lines every battle already gets.
- */
+/** Every boss on the server. A catch takes a copy of the boss, so the real one stays for everyone else. */
 public final class Bosses {
     private static final Map<UUID, Boss> BOSSES = new LinkedHashMap<>();
     private static final Map<Pokemon, Boss> POKEMON = Collections.synchronizedMap(new WeakHashMap<>());
@@ -151,7 +145,7 @@ public final class Bosses {
         BATTLES.remove(battle);
     }
 
-    /** Boss.sendHealth's own HP packets, which healthChange leaves alone. */
+    /** Marks our own HP packets, which healthChange leaves alone. */
     static void ownHealth(Runnable send) {
         boolean was = ownHealth;
         ownHealth = true;
@@ -162,10 +156,7 @@ public final class Bosses {
         }
     }
 
-    /**
-     * A battle sent an HP change both sides see (BossHealthTimingMixin): Cobblemon playing out a hit on or a heal of the
-     * boss, once its animation reached it, goes to that trainer's boss HP bar (Boss.bars).
-     */
+    /** Cobblemon has played a hit on the boss, so that trainer's bar can drop. */
     public static void healthChange(PokemonBattle battle, BattleActor source, Object allyPacket, Object opponentPacket) {
         if (ownHealth || BATTLES.isEmpty() || !(allyPacket instanceof BattleHealthChangePacket)) return;
         Boss boss = BATTLES.get(battle);
@@ -260,7 +251,7 @@ public final class Bosses {
         return boss;
     }
 
-    /** Held item that boosts each type's moves, for hard mode. */
+    /** For hard mode. */
     private static final Map<String, String> TYPE_BOOSTERS = Map.ofEntries(
             Map.entry("normal", "silk_scarf"), Map.entry("fire", "charcoal_stick"), Map.entry("water", "mystic_water"),
             Map.entry("grass", "miracle_seed"), Map.entry("electric", "magnet"), Map.entry("ice", "never_melt_ice"),
@@ -269,11 +260,7 @@ public final class Bosses {
             Map.entry("rock", "hard_stone"), Map.entry("ghost", "spell_tag"), Map.entry("dragon", "dragon_fang"),
             Map.entry("dark", "black_glasses"), Map.entry("steel", "metal_coat"), Map.entry("fairy", "fairy_feather"));
 
-    /**
-     * Hard mode for a boss someone is fighting again: level at least 100, holding its primary type's power item, and
-     * its 'highest' boosts go to every stat (Boss.setHard).
-     * Call it before anyone joins. A form with its own held item (Ultra Necrozma's Ultranecrozium Z) still swaps it in.
-     */
+    /** Raises its level to at least 100 and gives it its type's item. Call this before anyone joins. */
     public static void harden(Boss boss) {
         Pokemon pokemon = boss.entity().getPokemon();
         if (pokemon.getLevel() < 100) pokemon.setLevel(100);

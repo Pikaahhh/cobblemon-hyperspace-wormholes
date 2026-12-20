@@ -10,9 +10,8 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 
 /**
- * The boss fight's screen transitions (BossTransitionPayload), drawn after everything else on screen (BossTransitionMixin) with the HUD and the battle screen hidden while one plays.
- * Like Emerald's slice transition: two white flashes, then BARS black bars sliding in together, every other one from the opposite edge, until the screen is black; it stays black for the hold and the bars slide back out. The opening one slides rows across, the one before Necrozma's transformation columns up and down.
- * The HUD and battle screen stay hidden for the payload's ui ticks after the bars have gone (the cutscene that follows). Times are client ticks from the payload's arrival.
+ * The boss fights' screen transitions, after the slices in Pokemon Emerald. The HUD and battle screen stay
+ * hidden until the cutscene that follows is over.
  */
 public final class BossTransition {
     private static final int BARS = 16;
@@ -42,7 +41,7 @@ public final class BossTransition {
         float t = age + delta.getGameTimeDeltaPartialTick(false);
         if (t >= p.length()) return;
         int w = graphics.guiWidth(), h = graphics.guiHeight();
-        // Whatever was drawn before sits at some depth; these go over all of it.
+        // go over anything already drawn, whatever its depth
         graphics.flush();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         if (t < p.flash()) {

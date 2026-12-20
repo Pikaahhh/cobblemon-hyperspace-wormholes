@@ -8,10 +8,7 @@ import dev.hyperspacewormholes.wormholes.client.SolgaleoSeats;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * Gives a Solgaleo model the passenger seats it lacks as Cobblemon makes it (client.SolgaleoSeats). Optional (require 0):
- * without it the model keeps its own seats.
- */
+/** Optional: without it Solgaleo just keeps the seat it has. */
 @Mixin(value = VaryingRenderableResolver.class, remap = false)
 public abstract class VaryingRenderableResolverMixin {
     @WrapOperation(method = "getPoser", require = 0, at = @At(value = "INVOKE",

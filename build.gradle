@@ -30,14 +30,12 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
-    // Cobblemon and CobbleNav are only needed at compile time; we only compile against them.
     modCompileOnly("com.cobblemon:fabric:${project.cobblemon_version}") { transitive = false }
     modCompileOnly("maven.modrinth:cobblemon-pokenav:BV5KiAcY") { transitive = false }  // CobbleNav 2.4.1
     modCompileOnly("maven.modrinth:modmenu:11.0.3") { transitive = false }
     compileOnly "org.jetbrains.kotlin:kotlin-stdlib:${project.kotlin_stdlib_version}"
 
-    // Radical Cobblemon Trainers API (optional, never bundled): the Ultra worlds' trainers (wormholes/trainers/rct)
-    // compile against it. A copy of the jar in libs/ (git-ignored) is used when there; otherwise Modrinth's maven.
+    // Radical Cobblemon Trainers API, for the Ultra world trainers. Uses a jar in libs/ if there is one.
     def rctapiJar = file("libs/rctapi-fabric-${project.rctapi_version}.jar")
     if (rctapiJar.exists()) {
         modCompileOnly files(rctapiJar)
@@ -45,17 +43,15 @@ dependencies {
         modCompileOnly("maven.modrinth:CBfM2yw7:${project.rctapi_modrinth_version}") { transitive = false }
     }
 
-    // MixinSquared (MIT) lets VeilShaderFix skip a broken Veil mixin; bundled inside our jar.
+    // MixinSquared (MIT), for VeilShaderFix. Bundled in our jar.
     include(implementation("com.github.bawnorton.mixinsquared:mixinsquared-fabric:${project.mixinsquared_version}"))
 
-    // Dev-only runtime so runServer/runClient boot with Cobblemon; never bundled.
+    // For runServer and runClient
     modLocalRuntime("com.cobblemon:fabric:${project.cobblemon_version}") { transitive = false }
     modLocalRuntime 'net.fabricmc:fabric-language-kotlin:1.14.1+kotlin.2.4.20'
 }
 
-// usum/'s textures/particle/usum/ and the horizons_movefx_usum namespace hold files taken from Ultra Sun (textures, move
-// sounds and the imported model motions), for local testing only. They go into the jar only with -PwithUsum, so a plain
-// build never carries them.
+// Files taken from Ultra Sun, for local testing. They only go into the jar with -PwithUsum.
 def withUsum = project.hasProperty('withUsum')
 processResources {
     inputs.property 'version', project.version
@@ -69,7 +65,7 @@ processResources {
     }
 }
 
-// remapJar writes into an existing jar in place, so files since deleted from the sources would stay in it.
+// remapJar writes into the existing jar, so deleted files would stay in it.
 remapJar {
     doFirst { delete archiveFile }
 }
@@ -83,15 +79,14 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
-// The mod is two halves (hyperspace, wormholes) plus usum (the Solgaleo / Lunala / Necrozma signature move animations
-// and the boss turning), each with its own code and resources; only fabric.mod.json (in src/main/resources) is shared.
+// hyperspace and wormholes are the mod's two halves, and usum has the signature move animations.
 sourceSets {
     main {
         java.srcDirs = ['hyperspace/src/main/java', 'wormholes/src/main/java', 'usum/src/main/java']
         resources.srcDirs = ['src/main/resources', 'hyperspace/src/main/resources', 'wormholes/src/main/resources',
                              'usum/src/main/resources']
     }
-    // Stand-ins for the few Jade API types the wormholes half's Jade plugin names; compiled against, never packaged.
+    // Compile-time stand-ins for Jade's API, for JadePlugin. Not packaged.
     jadeApi {
         java.srcDirs = ['wormholes/src/jadeApi/java']
         resources.srcDirs = []

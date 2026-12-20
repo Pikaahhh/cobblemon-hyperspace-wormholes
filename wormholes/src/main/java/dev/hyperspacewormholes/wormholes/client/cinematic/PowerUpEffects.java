@@ -18,10 +18,7 @@ import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.smooth;
 import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.tint;
 import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.window;
 
-/**
- * The light of Ultra Necrozma's power-up (NecrozmaSceneCinematic POWER_UP), timed to the frames of Ultra Sun's battle sequence a/0/8/8 1221 and drawn after the game's own: the body turning white-hot under the aura model with coloured bokeh and gold streaks, a yellow-white screen flash over a rainbow wheel, a black screen with a cross flare, teal and cyan screens with growing lights, white rays as the camera pulls back, gold streams circling the body to the end, sparkles, the game's two camera shakes and its sounds on their cues (played flat, from Move FX's render of them).
- * The aura that stays on Ultra Necrozma is UltraAura's.
- */
+/** The light and sounds of Ultra Necrozma's power-up, on the game's own frames. */
 final class PowerUpEffects {
     static final int AURA_ON = 266;
     private static final int BOKEH = 46, RAYS = 40, STREAMS = 10, SPARKLES = 40;

@@ -11,21 +11,16 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 
 /**
- * The Ultra Beasts come from another mod, either AllTheMons x Mega Showdown or the mod version of Complete Cobblemon
- * Collection. fabric.mod.json can't ask for "one of these", so this preLaunch entrypoint stops the game when neither is
- * loaded, with Fabric Loader's error window on a client and the same text in the log. A datapack can't be seen this early,
- * so that version of Complete Cobblemon Collection doesn't count. No Minecraft classes here: preLaunch runs before they
- * load. ride.UltraBeasts checks which Ultra Beasts there really are at server start.
+ * The Ultra Beasts come from AllTheMons x Mega Showdown or the mod version of Complete Cobblemon Collection.
+ * fabric.mod.json can't ask for "one of these", so this stops the game when neither is loaded. No Minecraft
+ * classes here, as preLaunch runs before they load.
  */
 public final class UltraBeastProviders implements PreLaunchEntrypoint {
     private static final Logger LOGGER = LoggerFactory.getLogger("hyperspace_wormholes");
     private static final String ATM_URL = "https://modrinth.com/mod/allthemons-x-mega-showdown-legacy";
     private static final String CCC_URL = "https://modrinth.com/mod/complete-cobblemon-collection-myths-and-legends-compat";
     private static final String ATM = "z_atm_x_msd";
-    /**
-     * Complete Cobblemon Collection's mod ids: modccc, modcccwlegends (its "w Legendary Spawns" edition) and the id Modrinth
-     * gave its older builds (2.21 and before).
-     */
+    /** The last one is the id Modrinth gave its older builds. */
     private static final List<String> CCC = List.of("modccc", "modcccwlegends", "mr_complete_cobblemoncollectionmythsandlegendscompat");
     private static final String TITLE = "Hyperspace & Wormholes needs another mod";
     private static final List<String> LINES = List.of(
@@ -39,7 +34,6 @@ public final class UltraBeastProviders implements PreLaunchEntrypoint {
         return FabricLoader.getInstance().isModLoaded(ATM) || cccLoaded();
     }
 
-    /** Whether a Complete Cobblemon Collection mod is loaded. */
     public static boolean cccLoaded() {
         return CCC.stream().anyMatch(FabricLoader.getInstance()::isModLoaded);
     }
@@ -61,7 +55,7 @@ public final class UltraBeastProviders implements PreLaunchEntrypoint {
         }
     }
 
-    /** In its own class because the window is internal to Fabric Loader: if a version doesn't have it, only showWindow fails. */
+    /** This window is internal to Fabric Loader. In its own class, a loader without it only breaks showWindow. */
     private static final class ErrorWindow {
         static void show() {
             FabricGuiEntry.displayError(TITLE, null, tree -> {

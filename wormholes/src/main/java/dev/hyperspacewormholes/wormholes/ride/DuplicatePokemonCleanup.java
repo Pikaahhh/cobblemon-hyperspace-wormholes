@@ -12,9 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Cleans up stray duplicate copies of riders' Pokemon that Cobblemon lost track of.
- */
+/** Removes copies of riders' Pokemon that Cobblemon lost track of. */
 public final class DuplicatePokemonCleanup {
     private static final int CHECK_AFTER_TICKS = 40;
 

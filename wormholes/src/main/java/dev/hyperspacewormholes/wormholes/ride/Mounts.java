@@ -27,24 +27,21 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Cobblemon helpers for ride mounts: sending them out, putting them away and telling which one's which. Command rides
- * can pick a random mount (randomMount) or lend a ride-only legend owned by nobody (temporaryMount).
+ * Sends out, puts away and identifies ride mounts. Command rides can lend a legend that nobody owns
+ * (temporaryMount).
  */
 public final class Mounts {
     private static final double COPY_SEARCH_RADIUS = 128;
-    /** Entity tag of a ride-only mount (temporaryMount); saved with it, so one left by a crash is known on load. */
+    /** Saved with a lent mount, so one left behind by a crash is recognised when it loads. */
     static final String TEMPORARY = "hyperspace_wormholes.ride_mount";
     private static final int TEMPORARY_LEVEL = 70;
-    /** Each allowed ride legend as a Cobblemon property string, matched against allowedMounts by species. */
+    /** As Cobblemon property strings. */
     private static final String[] TEMPORARY_FORMS = {"solgaleo", "lunala", "necrozma prism_fusion=dusk", "necrozma prism_fusion=dawn"};
     static boolean allowDismount;
 
     private Mounts() {}
 
-    /**
-     * Both sides: an unowned Pokemon in the Ultra Warp (only ride-only mounts may stay there) is steered by its first
-     * passenger.
-     */
+    /** On both sides: lets the first passenger steer a mount nobody owns. */
     public static void register() {
         CobblemonEvents.SELECT_DRIVER.subscribe(Priority.NORMAL, event -> {
             for (LivingEntity option : event.getOptions()) {
@@ -58,7 +55,7 @@ public final class Mounts {
         });
     }
 
-    /** A new ride-only mount, a random one of the allowed ride legends, or null if the config allows none. */
+    /** Null if the config allows none of them. */
     static @Nullable Pokemon temporaryMount(ServerPlayer player) {
         List<Pokemon> forms = new ArrayList<>();
         for (String form : TEMPORARY_FORMS) {

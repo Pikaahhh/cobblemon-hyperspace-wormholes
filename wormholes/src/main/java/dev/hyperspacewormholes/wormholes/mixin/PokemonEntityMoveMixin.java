@@ -17,11 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Holds the mount still through Cobblemon's own movement too during the ride and always poses it as flying. Also poses
- * the Ultra Space Wilds' hidden Pokemon (WildsShadows), which have no AI for Cobblemon to pose them by: Cliff World's
- * flying while it circles and swoops, the others standing (their idle) while they wait and walking while they run and
- * leap. Keeps the Megalopolis Necrozma (NecrozmaFight) and Pokemon met past a wormhole (WormholeDestinations.held) from
- * being pushed off their spot by anything bumping them.
+ * Holds the mount still in a ride, as Cobblemon moves it too, and stops wormhole Pokemon being pushed off their
+ * spot. The hidden ones have no AI for Cobblemon to pick a pose by, so they're posed here.
  */
 @Mixin(PokemonEntity.class)
 public abstract class PokemonEntityMoveMixin {

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Applies whatever came for an entity before it was added on the client (LateSpawns) once it is. */
+/** Applies what LateSpawns kept once the entity is there. */
 @Mixin(ClientLevel.class)
 public abstract class LateSpawnLevelMixin {
     @Inject(method = "addEntity", at = @At("TAIL"))

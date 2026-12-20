@@ -16,7 +16,6 @@ import net.minecraft.world.item.Rarity;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Registers the Hyperspace items (Distortion Splicer, donut, display items, berries) and the creative tab. */
 public class ModItems {
     public static final Item DISTORTION_SPLICER = register("distortion_splicer", new DistortionSplicer(new Item.Properties()));
     public static final DonutItem DONUT = register("donut", new DonutItem());

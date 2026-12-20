@@ -23,10 +23,6 @@ import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
-/**
- * Draws floating balls using Cobblemon's Poke Ball model, with a coloured glow and the targeting brackets when you're
- * aiming at one.
- */
 public class FloatingBallRenderer extends EntityRenderer<FloatingBall> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/poke_balls/poke_ball.png");
     private static final ResourceLocation GOLDEN_TEXTURE = Hyperspace.id("textures/entity/golden_poke_ball.png");

@@ -32,9 +32,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The wide shot of boss fights (ArenaShot) and nothing else. Any far battler drawn by a boss entity (BossClient's link: Necrozma, Hoopa Unbound, the legendaries Hoopa summons, which LegendWave links the same way) starts the shot, and every other battle keeps the normal view.
- * While a shot is on and the battle isn't minimised the view leaves the player's eyes for it, stepping aside while Ultra Burst cutscene plays.
- * Other entities, the player included, aren't drawn within 3.5 blocks of the camera (4 to come back; more at narrow fields of view, up to 2.5 times at 28 degrees and below) or when they stand between it and the battlers, except Pokemon, which are only hidden up close. Blocks are always drawn.
+ * Moves the view out to ArenaShot in boss fights. Anything right by the camera or between it and the battlers
+ * isn't drawn.
  */
 public final class BattleCamera {
     private static final double MAX_PITCH = 89, CULL_FOV = 70, CULL_GROW = 2.5, CULL_RADIUS = 3.5, CULL_KEEP = 4.0;
@@ -76,10 +75,7 @@ public final class BattleCamera {
         return clock;
     }
 
-    /**
-     * A Progression Ultra Beast miniboss's fixed camera (MinibossCameraPayload, modes.MinibossStages), held for the
-     * battle that starts next, through to its end; dropped if no battle opens within FIXED_WAIT ticks.
-     */
+    /** For a Progression miniboss. Dropped if no battle opens within FIXED_WAIT ticks. */
     public static void fixedShot(Vec3 position, Vec3 look, float fov) {
         fixed = new Pose(position, look, new Vec3(0, 1, 0), fov);
         fixedWait = FIXED_WAIT;
@@ -152,7 +148,7 @@ public final class BattleCamera {
             if (boss == null || boss.isRemoved()) continue;
             ENTITIES.put(id, boss);
             BATTLER_IDS.add(boss.getId());
-            // a Progression Ultra Beast miniboss keeps Cobblemon's own view: no wide shot (modes.Progression.minibossBattle)
+            // Progression's minibosses keep Cobblemon's own view
             if (boss instanceof PokemonEntity pokemon && pokemon.getEntityData().get(PokemonEntity.getASPECTS())
                     .contains(dev.hyperspacewormholes.wormholes.modes.Progression.MINIBOSS_ASPECT)) continue;
             if (!ARENA.contains(boss)) ARENA.add(boss);
@@ -208,7 +204,7 @@ public final class BattleCamera {
         double grow = Mth.clamp(CULL_FOV / Math.max(1, shot.fov()), 1, CULL_GROW);
         double radius = (hiddenBefore.contains(entity.getId()) ? CULL_KEEP : CULL_RADIUS) * grow;
         boolean hide = box.distanceToSqr(shot.position()) < radius * radius;
-        // a Pokemon in the way stays: Hoopa's summons wait in front of it
+        // Pokemon stay, as Hoopa's summons wait in front of it
         if (!hide && !(entity instanceof PokemonEntity)) {
             AABB wide = box.inflate(0.1);
             for (Vec3 subject : SUBJECTS) {

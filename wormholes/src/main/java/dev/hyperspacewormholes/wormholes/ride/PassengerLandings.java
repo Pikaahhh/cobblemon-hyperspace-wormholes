@@ -24,14 +24,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Where everyone who comes out of a wormhole stands, far enough off that nobody is pushed back in: the driver first,
- * then each passenger, on ground that can be walked to from the arrival (STEP up or down at a time, up to RANGE out),
- * out of any hazard, drop and deeper water than the arrival's, inside the zone's walls and out of MegaloKeepOut. Each
- * stands MOUTH_CLEAR from every wormhole's mouth and in front of the one they came out of, no passenger nearer it than
- * the driver, APART from each other and from anyone already there, off any Pokemon, and no nearer the zone's spot than
- * SPOT_CLEAR (or than the arrival, if that is nearer), so nothing waiting there is set off. Where a place has no such
- * spot the mouth's distance gives way first, then the players', then keeping off a ledge's edge; the last resort is the
- * spot furthest from both. Somewhere with no floor (flying, on water) the same goes at the arrival's height.
+ * Finds each player a spot to stand when they come out of a wormhole. They're kept clear of its mouth, so nobody
+ * is pushed back in, and of the zone's spot, so they don't set off what's waiting there. The rules are dropped
+ * one at a time if it's too tight.
  */
 final class PassengerLandings {
     private static final int RANGE = 18;
@@ -65,7 +60,6 @@ final class PassengerLandings {
 
     private PassengerLandings() {}
 
-    /** Whether at is the arrival of the Ultra world zone it is in (the copy nearest it). */
     static boolean atZoneArrival(ServerLevel level, Vec3 at) {
         Zone zone = UltraZones.of(level);
         if (zone == null) return false;
@@ -73,8 +67,8 @@ final class PassengerLandings {
     }
 
     /**
-     * Spots for count players: the driver's first. ours are the ones landing, who are no obstacle; exit is the wormhole
-     * they come out of, if there is one; hold keeps the driver on the arrival (a legend flying to it).
+     * The driver's comes first. ours are the players landing, who don't count as obstacles. hold keeps the
+     * driver on the arrival, for a legend flying to it.
      */
     static List<Vec3> around(ServerLevel level, Vec3 arrival, float yaw, int count, Collection<ServerPlayer> ours,
                              @Nullable WormholeEntity exit, boolean hold) {
@@ -161,7 +155,7 @@ final class PassengerLandings {
         return least;
     }
 
-    /** Every column that can be walked (or, with no floor, flown level) to from the arrival, and may be landed on. */
+    /** With no floor, everything level with the arrival. */
     private static List<Cell> walk(ServerLevel level, Vec3 arrival, Vec3 from, boolean floor) {
         Zone zone = UltraZones.of(level);
         if (zone != null) zone = zone.near(from.x, from.z);
@@ -207,7 +201,7 @@ final class PassengerLandings {
         return out;
     }
 
-    /** The floor a player at x z comes to rest on within STEP of y, with room to stand, or null. */
+    /** Within STEP of y and with room to stand, or null. */
     private static @Nullable Vec3 feet(ServerLevel level, double x, double y, double z) {
         for (double up : new double[]{STEP, 0.51, 0.01}) {
             AABB box = box(x, y + up, z);
@@ -237,7 +231,7 @@ final class PassengerLandings {
                 || WormholeDestinations.isHazard(level.getBlockState(under));
     }
 
-    /** How deep the feet are in water or lava there. */
+    /** In water or lava. */
     private static double depth(ServerLevel level, Vec3 at) {
         double top = at.y;
         BlockPos.MutableBlockPos pos = BlockPos.containing(at.x, at.y + 0.01, at.z).mutable();

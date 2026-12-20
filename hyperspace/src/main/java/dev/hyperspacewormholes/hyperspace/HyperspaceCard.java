@@ -20,29 +20,26 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A spatial distortion's hover card on the maps: its name, types and stars on the left, and past the slash the wild
- * Pokemon in its Hyperspace as silhouettes, common to rare. Pokemon the player has seen in their Pokedex are in colour,
- * and anything the server doesn't name is a "?".
- * It's drawn beside the mouse like a tooltip, but at its own scale: the GUI scale rounded to a multiple of 4, or less if
- * the window is too narrow. That keeps the type orbs sharp.
+ * The card shown when you hover a spatial distortion on a map. It has its own scale, a multiple of 4 where it
+ * fits, so the type orbs stay sharp.
  */
 final class HyperspaceCard {
     private static final int WIDTH = 244, HEIGHT = 74, RADIUS = 6;
-    /** The slash's x on the top row. It goes down to the left at 45 degrees. */
+    /** Goes down to the left at 45 degrees. */
     private static final int SLASH_TOP = 130;
     private static final int TEXT_X = 7, TITLE_Y = 6, TYPES_Y = 19, STARS_Y = HEIGHT - 13;
-    /** Each row of silhouettes ends at CELLS_RIGHT. The slash leaves room for one more in the bottom row. */
+    /** The slash leaves room for one more in the bottom row. */
     private static final int CELLS_RIGHT = WIDTH - 3, CELL = 27, TOP = 4, BOTTOM = 5, POKEMON_W = 25, POKEMON_H = 29;
     private static final int TOP_FEET = 35, BOTTOM_FEET = HEIGHT - 5, ONE_ROW_FEET = 52;
     private static final int MOUSE_DX = 12, MOUSE_DY = -12, EDGE = 4;
-    /** The depth vanilla draws tooltips at. */
+    /** Vanilla's tooltip depth. */
     private static final int TOOLTIP_Z = 400;
     private static final int ORB = 36, ORB_GAP = 2, BIG_ORBS = 4, ORBS_PER_ROW = 8;
     private static final int QUESTION_SCALE = 3;
 
     private static final int CREAM = 0xFFF6E7C5, RIM = 0xFFB4A487, SILHOUETTE = 0xFF263448, STARS = 0xFFFFC83C;
     private static final ResourceLocation BACKGROUND = Hyperspace.id("textures/map/card.png");
-    /** Cobblemon's 36 px type orbs, 18 in a row. */
+    /** 36 px each, 18 in a row. */
     private static final ResourceLocation ORBS = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/gui/types.png");
     private static final int ORBS_W = ORB * 18;
     private static final int[] INSETS = insets();
@@ -85,7 +82,7 @@ final class HyperspaceCard {
         }
     }
 
-    /** Window pixels per card pixel, with the card no wider than room. */
+    /** Window pixels per card pixel. */
     private static int scale(int guiScale, int room) {
         int scale = 4 * Math.max(1, Math.round(guiScale / 4f));
         while (scale > 2 && WIDTH * scale > room) scale -= 2;
@@ -103,7 +100,6 @@ final class HyperspaceCard {
         }
     }
 
-    /** The types as Cobblemon's orbs, smaller when there are too many for one row. */
     private static void drawTypes(GuiGraphics graphics, List<String> types, int scale) {
         boolean small = types.size() > BIG_ORBS;
         int texel = Math.max(1, small ? scale / 4 : scale / 2);
@@ -129,7 +125,7 @@ final class HyperspaceCard {
         List<String> shown = pokemon.isEmpty() ? List.of("") : pokemon.subList(0, Math.min(pokemon.size(), TOP + BOTTOM));
         int top = Math.min(shown.size(), TOP), bottom = shown.size() - top;
         if (bottom == 0) {
-            // a short row on its own is centred in the top row's cells
+            // a short row on its own is centred
             drawRow(graphics, font, shown, CELLS_RIGHT - (TOP - top) * CELL / 2f, ONE_ROW_FEET);
         } else {
             drawRow(graphics, font, shown.subList(0, top), CELLS_RIGHT, TOP_FEET);

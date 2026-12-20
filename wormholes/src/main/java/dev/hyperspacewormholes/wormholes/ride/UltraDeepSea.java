@@ -24,7 +24,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 
-/** The Ultra Deep Sea: no drowning, walking on the sea floor with lighter gravity, nothing hostile, and dead coral. */
+/** The Ultra Deep Sea: no drowning, light gravity, and walking along the sea floor. */
 public final class UltraDeepSea {
     private static final double GRAVITY = 0.055;
     private static final ResourceLocation LIGHT_GRAVITY = Wormholes.id("deep_sea_gravity");

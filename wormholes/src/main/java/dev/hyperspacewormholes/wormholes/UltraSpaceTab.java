@@ -9,7 +9,7 @@ import net.minecraft.world.item.Item;
 
 import java.util.List;
 
-/** The Ultra Space creative tab with every wormholes item; it also loads the item classes so they get registered. */
+/** The Ultra Space creative tab. Building it also loads the item classes, so they get registered. */
 public final class UltraSpaceTab {
     public static void register() {
         Item jar = CosmicJar.ITEM;

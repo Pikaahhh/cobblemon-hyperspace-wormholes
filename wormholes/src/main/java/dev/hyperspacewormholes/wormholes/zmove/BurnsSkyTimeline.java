@@ -4,10 +4,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Light That Burns the Sky's timeline: the ball's size and path and Necrozma's retreat, shared by the server
- * (LightThatBurnsTheSky) and the client (BurnsSkyClient, BurnsSkyEffects). Times are Ultra Sun's own battle sequence
- * (30 fps) as at(game frame), starting after the Z-power activation since Mega Showdown shows its own; PACE squeezes
- * the whole timeline. The ball is held in Necrozma's mouth while it forms, eased out forward as it grows, then thrown at the target.
+ * The timing of Light That Burns the Sky, shared by both sides. Times are at(frame) of Ultra Sun's 30 fps
+ * sequence, without its Z-power activation, as Mega Showdown shows its own.
  */
 public final class BurnsSkyTimeline {
     public static final float PACE = 1f;
@@ -35,7 +33,7 @@ public final class BurnsSkyTimeline {
     public static final int BALL_SMALL = at(186);
     public static final int RETREAT_FROM = at(175);
     public static final int RETREAT_RISE_FROM = RETREAT_FROM;
-    public static final int RETREAT_TO = at(271); // back before the ball leaves the mouth
+    public static final int RETREAT_TO = at(271);
     public static final int HELICES = at(241);
     public static final int HELICES_FADE_IN = at(291);
     public static final int GROW_3_FROM = at(271);

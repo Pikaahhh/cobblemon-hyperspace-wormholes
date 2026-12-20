@@ -5,11 +5,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Which wormholes a ride's tunnel has: an endless run from the seed (in the game's colours or the difficulty ones, as
- * the server's config says, gold ones only while the enableLegendaryWormhole gamerule is on), or a fixed list on a
- * waystone ride. A ride to one destination (a /wormhole create
- * order with ride=true) keeps the seeded run but every wormhole in it is the destination's colour with the order's
- * rings (only, onlyRings).
+ * The wormholes in a ride's tunnel: endless from the seed, or a fixed list for waystones. On a ride to one
+ * destination they all have its colour and rings.
  */
 public final class TunnelLayout {
     private static final double UNCHARTED_GAP = 400;

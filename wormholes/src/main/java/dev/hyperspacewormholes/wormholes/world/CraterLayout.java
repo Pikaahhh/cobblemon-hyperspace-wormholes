@@ -17,11 +17,8 @@ import static dev.hyperspacewormholes.wormholes.world.CellFeature.mix;
 import static dev.hyperspacewormholes.wormholes.world.CellFeature.unit;
 
 /**
- * Where the Ultra Crater's plateaus and the craters between them stand, from the world seed: one plateau (the game's
- * crater cluster) per BIG_CELL square, BIG_CHANCE of the time, and one smaller crater (piece_1..16) per CRATER_CELL
- * square at a hashed spot, trying up to CRATER_ATTEMPTS spots to stay CLEAR of a plateau. The playable plateau is the
- * zone crater_283, repeated every ZONE_REPEAT from ZONE_X, ZONE_Z (keep in step with the zone file), and no other
- * plateau stands within ZONE_ROOM of it. giants picks the craters near it where CraterGiants stands a giant Celesteela.
+ * Where the Ultra Crater's plateaus and small craters stand, from the world seed. The playable plateau repeats
+ * every ZONE_REPEAT from ZONE_X, ZONE_Z, which have to match the zone's file.
  */
 public final class CraterLayout {
     static final int BIG_CELL = 576, BIG_MARGIN = 160, BIG_CHANCE = 50, SMALL_PLATEAU_CHANCE = 30;

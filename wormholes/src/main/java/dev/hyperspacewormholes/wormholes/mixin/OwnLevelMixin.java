@@ -12,10 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 import java.util.function.Predicate;
 
-/**
- * Leaves another player's own Pokemon out of an entity's searches round it, and everyone but its player's side out of that
- * Pokemon's (OwnEncounters.apart): what it can collide with, push, hit, pick, pick up, ride or sweep.
- */
+/** Leaves another player's own Pokemon out of entity searches, so nothing collides with it or hits it. */
 @Mixin(Level.class)
 public abstract class OwnLevelMixin {
     @Inject(method = "getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;",

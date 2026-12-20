@@ -8,7 +8,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphics;
 import org.spongepowered.asm.mixin.Mixin;
 
-/** Fixes Cobblemon's battle overlay crashing if it gets drawn right after a battle ends. */
+/** Stops Cobblemon's battle overlay crashing when it's drawn just after a battle ends. */
 @Mixin(value = BattleOverlay.class, remap = false)
 public class BattleOverlayMixin {
     @WrapMethod(method = {"method_1753", "render"})

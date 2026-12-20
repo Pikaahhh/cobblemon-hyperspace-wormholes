@@ -13,10 +13,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 
 /**
- * Turns the Ultra Desert's sand white: the top DEPTH sand blocks of every column, the world's and the zone's alike (it
- * runs after the zone and the formations), become the mod's white sand (DesertBlocks), with soft drifts of Chipped's
- * white sand (a touch warmer) and pearl sand (a touch pinker) laid over it by two octaves of noise, WARM and PEARL of
- * the ground each, at SCALE. Without Chipped it stays the one white sand.
+ * Turns the top of the Ultra Desert's sand white, with soft drifts of two of Chipped's sands if it's installed.
+ * Runs after the zone and the rock formations.
  */
 public class UltraDesertSandFeature extends CellFeature {
     private static final String WARM_SAND = "chipped:white_sand", PEARL_SAND = "chipped:pearl_sand";

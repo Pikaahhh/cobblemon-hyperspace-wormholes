@@ -22,11 +22,8 @@ import net.minecraft.world.level.material.MapColor;
 import java.util.List;
 
 /**
- * The Ultra Deep Sea's oil-slick crystals: blue ice's hardness, slipperiness and sound (it drops itself only with Silk
- * Touch), but translucent like ice and glowing at LIGHT, which fades out 4 blocks away. Its texture is vanilla ice in
- * greyscale, tinted by height through WormholesClient's colour providers: GRADIENT runs up over RUN blocks from FROM_Y
- * and back down over the next RUN. It also grows in lumps out of cave walls, floors and roofs under tundra biomes
- * (world/LuminescentIceFeature), and registers before NaturalShapes, which makes its shapes from it.
+ * The Ultra Deep Sea's glowing crystals, tinted by height. This has to register before NaturalShapes, which
+ * makes slabs and stairs of it.
  */
 public final class LuminescentIce {
     private static final int LIGHT = 5;

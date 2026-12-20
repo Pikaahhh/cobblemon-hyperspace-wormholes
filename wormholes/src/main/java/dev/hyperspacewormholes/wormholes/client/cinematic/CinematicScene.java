@@ -14,12 +14,11 @@ import java.io.Reader;
 import java.util.Optional;
 
 /**
- * One cutscene camera taken from the game (assets/hyperspace_wormholes/cinematics/<name>.json, baked from the USUM
- * cutscene's camera track). Per 30 fps frame: the camera's place in game units, its yaw, pitch and roll, its vertical field
- * of view, and which way the on-screen Pokemon faces and where it is. Each shot says what its camera is framed on (the
- * Pokemon's floor spot, +Z its facing, or the player's feet, +Z looking at the Pokemon) and how many blocks a game unit is.
- * An 11th field, when there, is how high Ultra Necrozma hovers over the floor. sample blends frame to frame in straight
- * lines; smoothSample runs a Catmull-Rom curve through the frames instead (never across a cut).
+ * A cutscene camera from the game, in assets/hyperspace_wormholes/cinematics/. A frame is its place in game
+ * units, yaw, pitch, roll and vertical field of view, then the Pokemon's facing and place, and sometimes how
+ * high it hovers.
+ * <p>Everything is relative to the Pokemon's floor spot (+Z its facing) or the player's feet (+Z towards the
+ * Pokemon).
  */
 public final class CinematicScene {
     public final int frames;

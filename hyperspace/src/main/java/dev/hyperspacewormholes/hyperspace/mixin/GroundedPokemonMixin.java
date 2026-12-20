@@ -7,9 +7,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Keeps Pokemon that can't fly on the ground. Cobblemon would flip any Pokemon to flying when its path hit open air
- * (like walking back up a ledge after a contact move), which turned off gravity and had it sliding through the air.
- * Ridden ones are left alone.
+ * Cobblemon flips any Pokemon to flying when its path hits open air, which turns its gravity off and leaves it
+ * sliding through the air. This keeps the ones that can't fly on the ground.
  */
 @Mixin(value = PokemonEntity.class, remap = false)
 public abstract class GroundedPokemonMixin {

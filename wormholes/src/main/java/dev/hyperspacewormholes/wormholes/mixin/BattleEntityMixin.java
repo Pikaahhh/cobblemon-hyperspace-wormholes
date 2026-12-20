@@ -9,11 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Leaves out the entities the battle camera wants out of its shot (BattleCamera.hidden: anything but the battlers
- * within 3.5 blocks of the camera or standing between it and the battlers or what it looks at, the player included),
- * by counting them as not to be drawn when the level renderer asks. Optional (require 0).
- */
+/** Hides whatever BattleCamera wants out of its shot. */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class BattleEntityMixin {
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true, require = 0)

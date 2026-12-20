@@ -38,11 +38,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/**
- * The floating Poke Balls on Hyperspace islands, plus the golden one you get for finishing every task. They bob
- * around, only pop when a Pokemon's quick-battle move hits them (you can't just punch them), and drop loot and
- * money based on your ring's stars.
- */
+/** The Poke Balls floating round Hyperspace islands. Only a Pokemon's quick battle move pops one. */
 public class FloatingBall extends Entity implements PosableEntity {
     private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(FloatingBall.class, EntityDataSerializers.OPTIONAL_UUID);
     public static Function<FloatingBall, EntitySideDelegate<FloatingBall>> clientDelegate;
@@ -133,14 +129,12 @@ public class FloatingBall extends Entity implements PosableEntity {
         }
     }
 
-    /** CobbleDollars for popping it, scaled by the payer's trip stars (only golden balls have an owner, so a normal ball
-     *  used to count as 5 stars for everyone). */
+    /** CobbleDollars for popping it, by the payer's trip stars. */
     public long money(ServerPlayer payer) {
         return Math.round((golden() ? GOLDEN_MONEY : MONEY) * HoopaStarsCount.factor(HoopaStars.of(payer != null ? payer : onlineOwner())));
     }
 
-    /** Whose trip stars the loot uses: the player popping it, else the golden ball's owner. Normal balls have no owner, so
-     *  without the popper their loot always counted as 5 stars. */
+    /** Whose trip stars the loot uses. Only golden balls have an owner, so the player popping it comes first. */
     private ServerPlayer looter() {
         ServerPlayer popper = FloatingBalls.popper();
         return popper != null ? popper : onlineOwner();

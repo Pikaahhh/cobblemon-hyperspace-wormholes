@@ -19,11 +19,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
-/**
- * Builds CobbleNav's spawn list from your trip's pool while you're in Hyperspace: each rarity's Pokemon and chance,
- * plus everything in the boss bucket at the alpha chance. A boss that can bring a herd shows up as a herd row with its
- * followers either side, like Cobblemon's own herds do.
- */
+/** Shows your trip's pool in CobbleNav's spawn list while you're in Hyperspace. */
 public class CobbleNavSpawns {
     private static final List<String> BUCKETS = List.of("common", "uncommon", "rare", "ultra-rare");
     private static final String ALPHA_BUCKET = "boss";

@@ -12,11 +12,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
-/**
- * The Ultra Plant's sky, drawn in place of vanilla's: a stormy navy, darkest overhead and paling to blue down to the
- * horizon where it meets the biome's fog colour, with no sun, moon, stars or clouds. A lightning flash lights the sky
- * above the horizon for its two ticks.
- */
+/** The Ultra Plant's stormy sky. */
 public final class UltraPlantSky {
     private static final float RADIUS = 100, FLASH_MIX = 0.35f;
     private static final int SEGMENTS = 32;

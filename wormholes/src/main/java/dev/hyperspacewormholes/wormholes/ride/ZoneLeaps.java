@@ -26,13 +26,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * An Ultra Beast waiting down in the world that leaps up to its zone's spot. In WORLDS it stands OUT blocks past the
- * spot, on the far side from the arrival, with no AI; when a player comes within REVEAL the ground rumbles, then it
- * cries, crouches, jumps along an arc and lands BACK blocks short of the spot (centred between the blocks either side
- * within ARMS_SEARCH), facing that player.
- * The group species + GROUP's JUMP, AIR and LAND animations are sent as primary animations at full strength from the
- * first frame (q.curve('one')), since Cobblemon's default fade-in hides the landing's impact. TAG keeps it waiting
- * after a reload.
+ * An Ultra Beast that waits down in its world and leaps up to the zone's spot when a player comes close. Its
+ * animations are sent at full strength from the first frame, as Cobblemon's fade-in hides the landing.
  */
 public final class ZoneLeaps {
     private static final String TAG = "hyperspace_wormholes.leap";

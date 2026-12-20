@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * The name under a tile in the target picker is its actor's, which says Hoopa under every legendary of a wave
- * (LegendWave). A wild tile names its own Pokemon instead.
+ * Tiles are named after their actor, which is Hoopa for every legendary in a wave. Wild tiles use their
+ * Pokemon's name.
  */
 @Mixin(targets = "com.cobblemon.mod.common.client.gui.battle.subscreen.BattleTargetSelection$TargetTile", remap = false)
 public abstract class WaveTileNameMixin {

@@ -37,19 +37,9 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The Ultra Plant's Xurkitrees, real Pokemon standing in the statue pose (the aspect STATUE, which Cobblemon's resolver maps
- * to the poser cobblemon:xurkitree_statue). Scenery in two layers, one per chance square with its spot, size and turn from
- * the world seed: SMALL (heights up to 35, in 60% of squares) and GIANT (as tall as the towers), no two closer than their
- * legs' reach (FOOTPRINT of their height) plus GAP. Every EVERY ticks the squares within REACH of each player get theirs
- * once loaded (no AI, unhurtable, unbattleable, tagged SCENERY).
- * <p>
- * The zone's own Xurkitree (WormholeDestinations.spawnWild) stands posed until a non-spectator comes within WAKE: show
- * lightning strikes it and BOLT_TICKS later it drops the pose and cries. Statues never despawn or turn (Cobblemon turns a
- * body to its spawn direction for a client's first second, so that is set too) and are tracked to the whole view distance
- * (StatueTrackingMixin).
- * <p>
- * None of them can be caught: a thrown ball is cancelled on hitting a statue or the zone's Xurkitree while it still sleeps
- * (WAKE_TAG), so that one only becomes catchable once the lightning has woken it.
+ * The Ultra Plant's Xurkitrees: real Pokemon in a statue pose, placed from the world seed. Only the zone's own
+ * can be caught, once a player gets close and lightning wakes it. Cobblemon turns a body to its spawn direction
+ * for the first second, so that's set too.
  */
 public final class PlantXurkitrees {
     public static final String STATUE = "hyperspace_statue";

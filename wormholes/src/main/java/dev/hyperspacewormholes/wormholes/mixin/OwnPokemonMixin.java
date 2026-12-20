@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** A player's own Pokemon only battles them, and drops for them (OwnEncounters). */
+/** A player's own Pokemon only battles them and drops for them. */
 @Mixin(PokemonEntity.class)
 public abstract class OwnPokemonMixin {
     @Inject(method = "canBattle", at = @At("HEAD"), cancellable = true, remap = false)

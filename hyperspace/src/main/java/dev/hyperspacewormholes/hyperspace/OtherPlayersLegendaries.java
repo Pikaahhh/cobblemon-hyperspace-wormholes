@@ -20,10 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Hides other people's bosses from you in Hyperspace. The server tells each client which bosses aren't theirs, and
- * those don't get drawn and can't be clicked.
- */
+/** Hides other players' bosses from you in Hyperspace. */
 public class OtherPlayersLegendaries {
     public static final Set<Integer> hidden = ConcurrentHashMap.newKeySet();
 

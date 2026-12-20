@@ -7,10 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Pokemon met through a wormhole take no knockback in Ultra Space, so they can't be pushed out of reach;
- * PokemonEntityMoveMixin keeps anything else from moving them sideways.
- */
+/** Pokemon from a wormhole can't be knocked out of reach in Ultra Space. */
 @Mixin(LivingEntity.class)
 public abstract class WormholeKnockbackMixin {
     @Inject(method = "knockback(DDD)V", at = @At("HEAD"), cancellable = true)

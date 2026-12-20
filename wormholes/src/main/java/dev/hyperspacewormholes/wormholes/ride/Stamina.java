@@ -1,9 +1,6 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-/**
- * Ride stamina. Drains over time, golden rings give some back and speed the legend up, and when it hits zero the
- * legend gets dragged into the next wormhole.
- */
+/** Golden rings give some back. At zero the legend is dragged into the next wormhole. */
 public final class Stamina {
     public static final int SECTIONS = 18;
     private static final int MAX_HALVES = SECTIONS * 2;

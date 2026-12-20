@@ -13,9 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A run of draws of our own at a chosen point of the frame (Light That Burns the Sky, after the world): batches are
- * filled first, each with its render type and view matrix and any number of them at once, then drawn in the order they
- * were begun. Each batch has a buffer of its own, kept across frames so they aren't allocated again.
+ * Draws our own batches at a chosen point of the frame. Each has its own buffer that's kept between frames, so
+ * several can be filled at once.
  */
 public final class OwnPass {
     private record Batch(RenderType type, BufferBuilder builder, Matrix4f modelView) {}
@@ -33,7 +32,7 @@ public final class OwnPass {
 
     public void draw() {
         Matrix4fStack stack = RenderSystem.getModelViewStack();
-        // A render type with no depth test leaves it as it found it, so it's off between batches.
+        // a render type with no depth test leaves it as it was
         RenderSystem.disableDepthTest();
         stack.pushMatrix();
         for (Batch batch : batches) {

@@ -34,10 +34,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The donut maths, Legends Z-A style: berry flavour points set the stars (120/240/350/700/960 total), the stars
- * multiply the calories, and the calories buy trip time at the drain rate for those stars. The strongest flavour picks
- * the kind of donut (Meringue, Curry, Jam, Chocolate, Cream, or Rainbow on a tie). At a spatial distortion its rank
- * sets the drain rate, and a donut with fewer stars burns 1.5x (one under) or 2.5x (two or more under) as fast.
+ * What a donut's berries do to a trip, with the numbers from Legends Z-A. Flavour points make stars, and stars
+ * decide how far the calories go.
  */
 public class DonutBoosts {
     public static final ResourceLocation DONUT_SEASONINGS = Hyperspace.id("donut_seasonings");
@@ -230,8 +228,8 @@ public class DonutBoosts {
         return total;
     }
 
-    /** One berry's flavours: Cobblemon's numbers, made stronger for a Hyperspace berry. */
-    /** What a berry gives a donut, for the list Cobblemon shows while Shift is held. */
+    /** Cobblemon's numbers, made stronger for a Hyperspace berry. */
+    /** For the berry info Cobblemon shows while Shift is held. */
     public static List<Component> berryInfo(String id) {
         Berry berry = BERRIES.get(id);
         if (berry == null) return null;
@@ -493,10 +491,7 @@ public class DonutBoosts {
         return (int) ids.stream().filter(MINT_LEAVES::contains).count();
     }
 
-    /**
-     * The chance that a portal holds a legendary: a flat {@link #LEGENDARY_CHANCE} on a 5 star trip, else none. Rolled
-     * once when the portal opens and shared by everyone who enters.
-     */
+    /** Rolled once when the portal opens, so everyone who enters shares it. */
     public static float legendaryChance(int stars) {
         return stars >= LEGENDARY_STARS ? LEGENDARY_CHANCE : 0f;
     }
@@ -505,10 +500,7 @@ public class DonutBoosts {
         return legendaryChance(stars);
     }
 
-    /**
-     * The chance that a trip gets a Mega boss: a flat {@link #MEGA_CHANCE} on exactly 4 stars, else none. Rolled once
-     * per player on entry.
-     */
+    /** Rolled once per player on entry. */
     public static float megaChance(int stars) {
         return stars == MEGA_STARS ? MEGA_CHANCE : 0f;
     }

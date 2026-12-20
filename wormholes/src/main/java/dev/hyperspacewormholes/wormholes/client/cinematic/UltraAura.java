@@ -30,10 +30,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The stat-boosting aura Ultra Necrozma carries through its battle in Ultra Sun and Ultra Moon: gold sparks rising off
- * its whole body as flat square pixels in three hard colour steps. It switches on at the power-up's frame AURA_ON and
- * stays while its stats are raised. Sparks start from points spread over the posed model (PosableModelCinematicMixin)
- * and climb RISE times the model's size, so the aura follows its pose.
+ * The gold sparks round a powered-up Ultra Necrozma. They start from points on its posed model, so they follow
+ * its pose.
  */
 public final class UltraAura {
     private static final int SPARKS = 110, CUBE_STEP = 2, STEPS = 7;

@@ -16,13 +16,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Plays HoopaFeed's motions on this client: the clip from hoopa_confined_hyperspace.animation.json goes on Hoopa as a
- * Cobblemon primary animation, fading in and out so it starts from and returns to the idle. If something else takes its
- * place it is put back at the time it had reached. While it plays, Hoopa's yaw, body yaw and head yaw are pinned every tick
- * to the yaw the server sends: a client only swings a standing mob's body round once its head is 50-75 degrees off, so
- * otherwise Hoopa would stay half facing the player through the throw.
- */
+/** Plays HoopaFeed's clips on Hoopa, and starts one again where it was if another animation replaces it. */
 public class HoopaFeedClient {
     private static final float FADE_IN = 0.25f, FADE_OUT = 0.4f, TURN = 30f;
     private static final int LATE = 40;
@@ -74,7 +68,7 @@ public class HoopaFeedClient {
             Map.Entry<Integer, Run> entry = it.next();
             Run run = entry.getValue();
             float elapsed = (now - run.start) / 20f;
-            // "group/name" plays from another animation file (Hoopa Unbound's), a bare name from Confined Hoopa's
+            // "group/name" is from another animation file, a bare name from Confined Hoopa's
             int slash = run.motion.indexOf('/');
             String group = slash < 0 ? HoopaFeed.GROUP : run.motion.substring(0, slash);
             String name = run.motion.substring(slash + 1);
@@ -91,9 +85,8 @@ public class HoopaFeedClient {
             face(pokemon, run);
             if (run.playing != null && state.getPrimaryAnimation() == run.playing) continue;
             float length = (float) animation.getAnimationLength();
-            // Unbound's summon, hold and catch (and the boss fight's summon2/3, hold2/3, catch2/3) follow one another
-            // pose to pose, so they only fade where they meet the idle: summon in, catch out (a fade between them would
-            // dip toward the idle and back); descend and ascend never fade (they start and end far up in the sky)
+            // Unbound's clips run on from each other, so they only fade where they meet the idle. A fade between
+            // two of them would dip towards the idle and back
             boolean chained = slash >= 0;
             float in = chained && !name.startsWith("summon") ? 0 : FADE_IN;
             float out = chained && !name.startsWith("catch") ? 0 : FADE_OUT;

@@ -13,11 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Hands entity data, riders and removals for an entity the client doesn't have yet to LateSpawns, so they still apply
- * when its spawn packet runs a moment later (on the game thread only: a packet first seen on the network thread is run
- * again there).
- */
+/** Only on the game thread, as a packet first seen on the network thread is run again there. */
 @Mixin(ClientPacketListener.class)
 public abstract class LateSpawnPacketsMixin {
     @Shadow

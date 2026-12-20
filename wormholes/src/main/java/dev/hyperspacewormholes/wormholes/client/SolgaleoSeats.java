@@ -17,11 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The seats a Solgaleo model lacks. Mega Showdown's has seat_1 only, and Cobblemon leaves a rider whose seat has no
- * locator where they got on, so a missing seat_2, seat_3 or seat_4 is added to the model's locators as it is made
- * (VaryingRenderableResolverMixin), in line behind seat_1: seat_2 on seat_1's own bone, seat_3 and seat_4 on the
- * haunches' so they follow their animation. Each Spot is from seat_1 with the model at rest, in model pixels. A seat
- * the model has is left as it is, and so is a model without seat_1.
+ * Mega Showdown's Solgaleo only has seat_1, and Cobblemon leaves a rider without a seat where they got on. This
+ * adds seats 2 to 4 behind it. Each Spot is an offset from seat_1 in model pixels.
  */
 public final class SolgaleoSeats {
     private record Spot(String seat, boolean haunches, float up, float back) {}
@@ -75,7 +72,7 @@ public final class SolgaleoSeats {
         });
     }
 
-    /** LocatorAccess.resolve, with the extra seats on their joints. */
+    /** LocatorAccess.resolve, with the extra seats. */
     private static LocatorAccess resolve(Bone bone, Map<Bone, Map<String, Bone>> extra) {
         Map<String, Bone> locators = new LinkedHashMap<>();
         List<LocatorAccess> children = new ArrayList<>();

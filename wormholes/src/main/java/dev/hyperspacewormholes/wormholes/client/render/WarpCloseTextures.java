@@ -10,8 +10,8 @@ import net.minecraft.util.Mth;
 import java.util.Random;
 
 /**
- * The pixel art WarpCloseLook draws a closing wormhole's light with, painted in code the first time it's needed on one
- * sheet, white with the shape in alpha so it can be tinted.
+ * The pixel art for WarpCloseLook, painted in code the first time it's needed. White with the shape in alpha, so
+ * it can be tinted.
  */
 final class WarpCloseTextures {
     record Sprite(float u0, float v0, float u1, float v1) {}
@@ -28,7 +28,7 @@ final class WarpCloseTextures {
     static final float RING_AT = 0.82f;
     static final float REACH = 4.6f;
     private static final int SPIRAL = 144;
-    /** One pixel of the spirals, in the close's units. */
+    /** One pixel of the spirals. */
     static final float PIXEL = 2 * REACH / SPIRAL;
     static final int ARMS = 12;
     static final Sprite[] SPIKES = new Sprite[3], LUMPS = new Sprite[4];
@@ -96,7 +96,7 @@ final class WarpCloseTextures {
         });
     }
 
-    /** ARMS arms that wind anticlockwise outwards, 1.45 radians for every time the radius grows by e. */
+    /** The arms wind anticlockwise outwards, 1.45 radians for every e-fold of the radius. */
     private static Sprite spiral(boolean core) {
         return round(SPIRAL, (r, angle) -> {
             float d = r * REACH;

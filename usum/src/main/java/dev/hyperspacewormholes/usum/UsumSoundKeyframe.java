@@ -20,13 +20,10 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Action effect keyframe {@value #TYPE}: one sound cue of the move's Ultra Sun sequence, the game's own sound effect from
- * the {@value UsumSounds#NAMESPACE} namespace, played "delay" seconds after the keyframe at every battler matching
- * "entityCondition", at "volume" and "pitch", and sent to players within HEARING blocks. It doesn't hold the animation,
- * and in a build without those sounds the stand-in sounds play instead (StandInKeyframe).
- * Example:
- * {"type": "horizons_movefx:usum_sound", "sound": "se.c003b", "delay": 0.2, "volume": 1.0, "pitch": 1.76,
- * "entityCondition": "q.entity.is_user == false"}.
+ * Plays a sound from the {@value UsumSounds#NAMESPACE} namespace at every battler matching entityCondition, if
+ * the jar has those sounds.
+ * {"type": "horizons_movefx:usum_sound", "sound": "se.c003b", "delay": 0.2,
+ *   "volume": 1.0, "pitch": 1.76, "entityCondition": "q.entity.is_user == false"}
  */
 public class UsumSoundKeyframe implements ActionEffectKeyframe, EntityConditionalActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:usum_sound";

@@ -11,11 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Lets a projectile (a thrown Poke Ball above all) pass through another player's own Pokemon: their weakened Necrozma
- * after the Megalopolis fight or their wormhole Pokemon (OwnEncounters). One that hits its own player's becomes theirs
- * alone too.
- */
+/** Lets projectiles pass through another player's own Pokemon (OwnEncounters). */
 @Mixin(Projectile.class)
 public abstract class BossPrizeHitMixin {
     @Inject(method = "canHitEntity", at = @At("HEAD"), cancellable = true)

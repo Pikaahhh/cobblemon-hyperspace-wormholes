@@ -13,10 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Map;
 
 /**
- * 1.21.1 keeps one key mapping per key, so the quick battle move keys (1 to 4 by default, the same as hotbar slots 1 to
- * 4) would take those keys from the hotbar. After the key table is rebuilt, any key a move key shares goes back to the
- * other mapping on it; the move keys are read straight off the keyboard (QuickBattleTargeting.pressed), so they still
- * work.
+ * 1.21.1 only keeps one mapping per key, so the move keys would take 1 to 4 from the hotbar. This gives shared
+ * keys back to the other mapping, and the move keys are read off the keyboard instead (QuickBattleTargeting).
  */
 @Mixin(KeyMapping.class)
 public abstract class KeyMappingMixin {

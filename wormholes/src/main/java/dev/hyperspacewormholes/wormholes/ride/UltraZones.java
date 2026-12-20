@@ -23,10 +23,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The Ultra worlds that are playable zones (see Zone): the four Ultra Space Wilds, the Ultra Jungle, Deep Sea, Crater,
- * Plant, Desert, Megalopolis, Ruin and Forest. An invisible wall keeps everyone but spectators inside a zone's walk mask
- * and below its ceiling (UltraZoneWallMixin), and the way home is the only way out. Arrivals land at the copy nearest
- * where the rider set off.
+ * The Ultra worlds made from zones. An invisible wall keeps everyone but spectators inside, and the way home is
+ * the only way out.
  */
 public final class UltraZones {
     private static final Map<ResourceKey<Level>, String> ZONES = Map.ofEntries(Map.entry(Wormholes.WILDS_CLIFF, "wilds_289"),
@@ -59,7 +57,7 @@ public final class UltraZones {
         return ZONES.containsKey(level.dimension());
     }
 
-    /** The Ultra worlds and the ride between them. */
+    /** These worlds and the ride between them. */
     public static boolean isUltraSpace(Level level) {
         return isZone(level) || level.dimension() == Wormholes.ULTRA_WARP;
     }
@@ -75,9 +73,8 @@ public final class UltraZones {
     }
 
     /**
-     * Whether x, z is where nobody may fly in the Ultra Ruin: the street round the fallen beam, and the stair and ledge up
-     * to it, with room enough that nobody can jump off in the air and drift onto them. The walk mask already leaves the
-     * beam as the only way over to Guzzlord.
+     * The street round the Ultra Ruin's fallen beam and the way up to it, with enough room that nobody can jump
+     * off in the air and drift onto them. The beam is meant to be the only way over to Guzzlord.
      */
     public static boolean noFlying(Level level, double x, double z) {
         if (level.dimension() != Wormholes.ULTRA_RUIN) return false;
@@ -86,7 +83,7 @@ public final class UltraZones {
         return beamZ >= 104 && beamZ < (beamX >= 51 ? 177 : 123);
     }
 
-    /** Zone.allows, and a Pokemon that is being flown is kept out of noFlying too. */
+    /** Zone.allows, plus noFlying for a Pokemon that's being flown. */
     public static boolean allows(Zone zone, Entity entity, double x, double y, double z) {
         return zone.allows(x, y, z) && !(flown(entity) && noFlying(entity.level(), x, z));
     }
@@ -113,10 +110,7 @@ public final class UltraZones {
         }
     }
 
-    /**
-     * Puts the player, or what they ride (body), back where they last stood, or at the nearest copy of the zone's
-     * arrival if that was in another dimension or nowhere yet.
-     */
+    /** Where they last stood, or the zone's arrival if that was in another dimension. */
     static void putBack(ServerLevel level, ServerPlayer player, Entity body, Zone zone, @Nullable Stood last) {
         Vec3 pos = body.position();
         Zone copy = zone.near(pos.x, pos.z);

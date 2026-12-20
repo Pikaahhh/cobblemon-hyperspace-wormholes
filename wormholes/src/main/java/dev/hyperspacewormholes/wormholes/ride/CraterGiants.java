@@ -41,16 +41,9 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * The Ultra Crater's Celesteela, when a model pack has implemented it (none ships here): scenery giants in the big craters (CraterLayout.giants, BIG_PIECES ones only), all holding
- * still, plus the catchable one at the plateau crater's wild spot, which fitCrater scales up to CRATER_SCALE.
- * <p>
- * Every EVERY ticks, per player's zone copy, missing giants are made once their chunk is loaded (unhurtable, unbattleable,
- * tagged TAG, on the crater floor, held in the first pose of their idle: the aspect PlantXurkitrees.STATUE); moving or
- * removing one as it loads waits for the next tick (SETTLE, DROP), since the game is walking that chunk's entities.
- * <p>
- * The catchable one faces the walk's nearest end (walkEnd) and gets a hitbox round its body (CraterGiantHitboxMixin) so a
- * Poke Ball hits it, and a Pokemon sent out while the player looks at it within REACH challenges it (CraterGiantReachMixin).
- * Cobblemon turns a body to its SPAWN_DIRECTION for 20 ticks after it is made or loaded, so that is set to its facing.
+ * The Ultra Crater's giant Celesteela, for when a model pack adds one. Most are scenery; the one at the plateau
+ * can be caught.
+ * <p>Moving or removing one as it loads waits a tick, because the game is still walking that chunk's entities.
  */
 public final class CraterGiants {
     private static final String TAG = "hyperspace_wormholes.crater_giant";

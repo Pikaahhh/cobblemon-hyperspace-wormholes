@@ -7,9 +7,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 
-/**
- * The sounds, particles and drops of a player's blows at their own Pokemon are only theirs (OwnEncounters.only).
- */
+/** Only the player hears and sees their hits on their own Pokemon. */
 @Mixin(Player.class)
 public abstract class OwnAttackMixin {
     @WrapMethod(method = "attack")

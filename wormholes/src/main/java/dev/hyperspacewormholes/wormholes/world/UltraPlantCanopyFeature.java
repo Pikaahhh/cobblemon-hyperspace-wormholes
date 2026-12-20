@@ -11,10 +11,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 
 /**
- * The Ultra Plant's canopy, balls of persistent dark oak leaves (tinted navy by the biome's foliage colour) on the floor's
- * top block, one to each SPACING square of a grid jittered by the world seed, RADIUS_MIN to RADIUS_MAX round, FLAT as tall
- * as wide and sunk SINK of their height into the floor. Leaves go into air only, so the domes wrap round the towers' feet
- * and the Xurkitrees' legs; each chunk builds its own part of every dome that reaches it.
+ * The domes of leaves on the Ultra Plant's floor. They only replace air, so they wrap round the towers and the
+ * Xurkitrees' legs.
  */
 import java.util.Map;
 public class UltraPlantCanopyFeature extends CellFeature {

@@ -10,8 +10,8 @@ import net.minecraft.util.Mth;
 import java.util.Random;
 
 /**
- * The pixel art UltraTunnel draws with beside WarpTextures', painted in code the first time it's needed: SMOKE is opaque
- * (what's painted is brightness), ARCS has its shape in alpha and PLAIN is plain white.
+ * Pixel art for UltraTunnel, painted in code the first time it's needed. SMOKE is opaque and ARCS keeps its
+ * shape in alpha.
  */
 final class UltraTunnelTextures {
     static final ResourceLocation SMOKE = Wormholes.id("dynamic/tunnel_smoke");

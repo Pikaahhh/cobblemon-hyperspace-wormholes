@@ -7,9 +7,7 @@ import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * Lets you jump off the sea floor in the Ultra Deep Sea like you would on land.
- */
+/** Jumping off the sea floor works like on land. */
 @Mixin(LivingEntity.class)
 public abstract class DeepSeaJumpMixin {
     @ModifyExpressionValue(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;isAffectedByFluids()Z"))

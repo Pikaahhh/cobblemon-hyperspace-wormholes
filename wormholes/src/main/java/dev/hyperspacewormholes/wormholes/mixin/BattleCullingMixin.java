@@ -9,10 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Keeps the battlers drawn while the battle camera films them from a spot away from the player's own view: within the
- * entity's own render distance their renderers skip the game's frustum test. Optional (require 0).
- */
+/** The battle camera isn't at the player's eyes, so battlers would fail the frustum test. */
 @Mixin(EntityRenderer.class)
 public abstract class BattleCullingMixin {
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true, require = 0)

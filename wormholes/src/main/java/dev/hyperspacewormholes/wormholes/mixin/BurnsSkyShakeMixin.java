@@ -11,9 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Shakes the camera of players near a Light That Burns the Sky on the game's own shake cues (BurnsSkyClient.shake), by
- * turning it a little once it has been lined up with the player each frame. Optional (require 0), so a camera mod
- * that changes the method only loses the shake.
+ * Shakes the camera during Light That Burns the Sky. Optional, so a camera mod that changes this method just
+ * loses the shake.
  */
 @Mixin(Camera.class)
 public abstract class BurnsSkyShakeMixin {

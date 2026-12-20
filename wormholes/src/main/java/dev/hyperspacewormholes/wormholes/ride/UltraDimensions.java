@@ -32,8 +32,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
- * Rules for our Ultra dimensions. They get wiped every world load, anyone who logged out in one gets sent home when
- * they come back, and no waystones in there (and no building, UltraNoBuilding).
+ * Our Ultra dimensions are wiped on every world load. Anyone who logged out in one is sent home when they come
+ * back, and waystones aren't allowed.
  */
 public final class UltraDimensions {
     private static final String WAYSTONES = "waystones";

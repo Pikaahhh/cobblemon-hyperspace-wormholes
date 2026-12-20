@@ -14,16 +14,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Set;
 
 /**
- * Stops wild legendaries from other mods' spawn files (AllTheMons x Mega Showdown adds most of them). Only Cobblemon's
- * spawners fire SpawnEvent, so fossils, items, commands, eggs and H&W's own encounters aren't affected.
- * Hoopa, Cosmog and Necrozma never spawn from a file, as H&W has its own events for them. While the
- * disableNaturalLegendaries gamerule is on (the default), nothing labelled legendary or mythical spawns around players or
- * from fishing either, except the Zygarde Cores that the Zygarde Cube picks up.
+ * Stops wild legendaries from other mods' spawn files. Hoopa, Cosmog and Necrozma never spawn from one; the rest
+ * depend on the disableNaturalLegendaries gamerule. Only Cobblemon's spawners fire SpawnEvent, so fossils,
+ * items, commands and eggs still work.
  */
 public final class NaturalLegendaries {
     private static final Set<String> ONLY_THROUGH_HW = Set.of("hoopa", "cosmog", "necrozma");
     private static final Set<String> LEGENDARY = Set.of("legendary", "mythical");
-    /** The aspect Mega Showdown's Zygarde Cube recognises a Zygarde Core by. */
+    /** Mega Showdown's Zygarde Cube recognises a Core by this aspect. */
     private static final String ZYGARDE_CORE = "core-percent";
 
     private NaturalLegendaries() {}
@@ -47,7 +45,7 @@ public final class NaturalLegendaries {
         }
     }
 
-    /** Whether it came from the spawner around a player (/spawnpokemonfrompool uses it too) or from fishing. */
+    /** From the spawner around a player, which /spawnpokemonfrompool uses too, or from fishing. */
     private static boolean wild(SpawnEvent<PokemonEntity> event) {
         return event.getSpawner() instanceof PlayerSpawner || event.getCause() instanceof FishingSpawnCause;
     }

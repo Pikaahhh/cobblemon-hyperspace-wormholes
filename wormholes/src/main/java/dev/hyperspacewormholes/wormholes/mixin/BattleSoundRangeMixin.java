@@ -8,10 +8,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Sends Cobblemon's own battle sounds (its move.*, impact.*, status.* and pokemon.*.cry events) to every player
- * within HEARING blocks instead of vanilla's 16, matching the hearing range our assets/cobblemon/sounds.json gives
- * them. The server picks who gets a sound by SoundEvent.getRange, so a player further than 16 blocks from a Pokemon
- * in battle wouldn't get its move sounds at all, however far the client could hear them.
+ * The server only sends a sound to players within the event's range, 16 blocks by default, so anyone further
+ * away from a battle would hear nothing.
  */
 @Mixin(SoundEvent.class)
 public abstract class BattleSoundRangeMixin {

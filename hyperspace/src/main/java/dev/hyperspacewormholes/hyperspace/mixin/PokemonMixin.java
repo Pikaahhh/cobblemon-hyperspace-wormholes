@@ -7,9 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Doubles boss health.
- */
+/** Doubles boss health. */
 @Mixin(value = Pokemon.class, remap = false)
 public abstract class PokemonMixin {
     @Inject(method = "getMaxHealth", at = @At("RETURN"), cancellable = true)

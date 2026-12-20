@@ -19,14 +19,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Shows the trip's task list on screen in Hyperspace; the Hoopa event glitches its characters (HoopaGlitch).
- *
- * <p>It sits in the top left, every line on one left edge: in the corner above Cobblemon's party icons, or at the top
- * beside them when a big GUI scale leaves too little room over the party. It stays at the top and never runs past the
- * screen's middle, so it never gets near the hotbar, and shrinks to fit, down to SMALLEST_SCALE.
- *
- * <p>Hidden with F1, the debug screen and Cobblemon battles, and for LINGER ticks after any of those so it doesn't
- * flash on the way into or out of a battle.
+ * The trip's task list, above Cobblemon's party icons, or beside them if a big GUI scale leaves no room. It
+ * stays hidden for a moment after a battle so it doesn't flash on the way in or out.
  */
 public class TasksHud {
     private static final int BOX = 7;
@@ -34,14 +28,12 @@ public class TasksHud {
     private static final int LINE = 11;
     private static final int GAP = 4;
     private static final int ENTRY = 20;
-    /** Its usual scale (the corner always gets it when the list fits there at it); never past SMALLEST_SCALE. */
     private static final float SCALE = 0.9f, SMALLEST_SCALE = 0.5f;
-    /** Left and top margin, and the gap kept round anything else. */
+    /** Margins and gaps. */
     private static final int LEFT = 4, TOP = 4, CLEAR = 4;
-    /** Cobblemon's party icons (PartyOverlay): a slot's height, and where the column ends on the right (a 62 wide slot,
-     *  the selected one drawn 6 further right). */
+    /** Cobblemon's party slots are 62 wide, and the selected one sticks out 6 more. */
     private static final int PARTY_SLOT = 30, PARTY_RIGHT = 68;
-    /** Kept clear of the bottom (chat box and hotbar row) beside the party. */
+    /** Room for the chat box and hotbar. */
     private static final int BOTTOM_KEEP = 48;
     private static final int LINGER = 20;
     private static final int WHITE = 0xFFFFFFFF;
@@ -123,7 +115,7 @@ public class TasksHud {
         total = counted;
     }
 
-    /** The list's size before scaling: widest (the longest line, a task with its box) and tall. */
+    /** Before scaling. */
     private static void measure(Font font, boolean all) {
         widest = 0;
         tall = 0;
@@ -150,26 +142,23 @@ public class TasksHud {
         }
     }
 
-    /** atX, atY and shown: the top left corner over the party if it fits there at SCALE, else the corner or the top
-     *  beside the party, whichever shows it bigger. */
+    /** The corner above the party icons if the list fits there, else whichever spot shows it bigger. */
     private static void place(int width, int height) {
         if (widest <= 0 || tall <= 0) return;
-        // Both spots are at the top, so both can run up to the screen's middle: the hotbar is far below them.
+        // either spot can run up to the middle of the screen, as the hotbar is far below
         int right = width / 2 - CLEAR;
         List<Pokemon> party = CobblemonClient.INSTANCE.getStorage().getParty().getSlots();
-        // Cobblemon draws nothing for an empty party, else every slot (empty ones collapsed) down from the same top.
+        // Cobblemon draws nothing for an empty party, and otherwise every slot, empty or not
         boolean drawn = party.stream().anyMatch(Objects::nonNull);
         int partyTop = drawn ? height / 2 - party.size() * PARTY_SLOT / 2 - 10 - CLEAR : height - BOTTOM_KEEP;
         float corner = fit(partyTop - TOP, right - LEFT);
         int besideX = PARTY_RIGHT + CLEAR;
         float beside = fit(height - BOTTOM_KEEP - TOP, right - besideX);
-        // Beside the party when that shows it bigger; never the corner below SMALLEST_SCALE, where it would run into the party.
         if (!drawn || corner >= SMALLEST_SCALE && (corner >= SCALE || corner >= beside))
             set(LEFT, TOP, Math.max(corner, SMALLEST_SCALE));
         else set(besideX, TOP, Math.max(beside, SMALLEST_SCALE));
     }
 
-    /** The scale (at most SCALE) that fits the list in room tall and wide GUI pixels. */
     private static float fit(int room, int wide) {
         return Math.min(SCALE, Math.min(Math.max(0, room) / (float) tall, Math.max(0, wide) / (float) widest));
     }
@@ -188,7 +177,6 @@ public class TasksHud {
         graphics.pose().popPose();
     }
 
-    /** This text, with as much of it as the glitch has reached so far gone to glitch text. */
     private static MutableComponent chars(String text) {
         int gone = Math.min(eaten, text.length());
         eaten -= gone;
@@ -212,7 +200,6 @@ public class TasksHud {
         graphics.drawString(font, text, 0, y, WHITE, true);
     }
 
-    /** A task: its box, then its text with its reward under it. */
     private static void line(GuiGraphics graphics, Font font, Tasks.Line line, int y, boolean faded) {
         int left = 0;
         graphics.renderOutline(left, y, BOX, BOX, faded ? DARK : WHITE);

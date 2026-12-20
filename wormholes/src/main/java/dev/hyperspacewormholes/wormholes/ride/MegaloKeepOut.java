@@ -15,10 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Keeps players off the round floor under the Megalo Tower's summit stage (zones/megalo_281). A player within RADIUS of
- * the spot's block centre and between FLOOR and UNDERSIDE below it is put back each tick where they last stood outside
- * it (or at the zone's arrival), with their mount. Spectators, creative players, Pokemon and a fight's party during its
- * scenes (NecrozmaFight.inScene) are left alone; each copy of the zone has its own floor.
+ * Keeps players off the round floor under the Megalo Tower's summit stage, by putting them back where they last
+ * stood outside it.
  */
 public final class MegaloKeepOut {
     private static final double RADIUS = 12.5, FLOOR = 11.25, UNDERSIDE = 3;

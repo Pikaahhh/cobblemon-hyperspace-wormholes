@@ -17,10 +17,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/**
- * Pokemon coming through their own little wormhole. It tears open over their spot, they drop out and settle, then it
- * closes. The Pokemon has no AI until it lands, so it comes straight down.
- */
+/** A Pokemon dropping out of its own little wormhole. It has no AI until it lands, so it comes straight down. */
 public final class PokemonArrivals {
     private static final int PAUSE_TICKS = 40;
     private static final int OPEN_TICKS = 15;

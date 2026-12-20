@@ -36,20 +36,9 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * A Pokemon past a wormhole that is one player's alone: in the Ultra worlds every player on a trip gets their own
- * (WormholeDestinations.spawnWild), and whose it is is saved on it (Wormholes.OWN_PLAYER). The same goes for what
- * belongs to it: its little wormhole, the lightning that wakes it, a ball or arrow once it hits it, what it drops.
- * <p>
- * Only its player's client is sent it (hiddenFrom, BossPrizeTrackingMixin, which keeps the Megalopolis and Prison
- * Bottle catch copies to their players too, NecrozmaFight.prizeOwner). On the server two things are apart when one is a
- * player's own and the other isn't on that player's side: the player, what they own, threw, lit or ride, and their
- * other own things (side). Apart things are left out of each other's entity searches, collisions, sight and targeting,
- * can't push, hurt or affect each other, and no packet from or to another client can name one (the Own* mixins). A
- * battle with it is its player's alone, and nobody can watch it.
- * <p>
- * While its scope is open (only: round its tick, its sounds, its death drops, its player's blows, and what the mod
- * plays for it) sounds and particles the server would send to everyone near go only to its player (heard), and the
- * items and experience that appear are its player's own. Nothing is filtered while none is loaded (any).
+ * A wormhole Pokemon that belongs to one player. Other players can't see, hear, touch or battle it, and the same
+ * goes for its drops and any ball that hits it. While its scope is open (only), sounds and particles go to its
+ * player alone.
  */
 public final class OwnEncounters {
     private static final Set<Entity> LOADED = ConcurrentHashMap.newKeySet();
@@ -57,7 +46,7 @@ public final class OwnEncounters {
     private static @Nullable Thread scopeThread;
     private static boolean ticking;
 
-    /** ChunkMap's record of who is sent an entity (OwnTrackedEntityMixin). */
+    /** ChunkMap's record of who is sent an entity. */
     public interface Tracked {
         void hyperspace_wormholes$retrack(List<ServerPlayer> players);
     }
@@ -96,7 +85,6 @@ public final class OwnEncounters {
         }
     }
 
-    /** Makes entity the same player's own as of is, if of is anyone's. */
     static void share(Entity entity, Entity of) {
         UUID owner = owner(of);
         if (owner != null) give(entity, owner);
@@ -118,7 +106,7 @@ public final class OwnEncounters {
         return pokemon;
     }
 
-    /** Whose side entity is on: the player it is, is the own of, belongs to, came from or carries, or null. */
+    /** The player entity is, belongs to, came from or carries, or null. */
     private static @Nullable UUID side(Entity entity) {
         if (entity instanceof Player) return entity.getUUID();
         UUID owner = owner(entity);
@@ -132,14 +120,14 @@ public final class OwnEncounters {
         return from instanceof Player ? from.getUUID() : null;
     }
 
-    /** Whether entity is kept from viewer's client and throws: another player's own, or another player's catch copy. */
+    /** Another player's own, or their copy to catch. */
     public static boolean hiddenFrom(Entity entity, @Nullable Entity viewer) {
         UUID owner = owner(entity);
         if (owner == null) owner = NecrozmaFight.prizeOwner(entity);
         return owner != null && (viewer == null || !owner.equals(side(viewer)));
     }
 
-    /** Whether one of the two is a player's own and the other isn't on that player's side. */
+    /** One is a player's own and the other isn't on that player's side. */
     public static boolean apart(@Nullable Entity a, @Nullable Entity b) {
         if (a == null || b == null || a == b || !any()) return false;
         UUID ownerA = owner(a), ownerB = owner(b);
@@ -152,7 +140,6 @@ public final class OwnEncounters {
         return from != null ? apart(entity, from) : owner(entity) != null && source.is(DamageTypeTags.IS_EXPLOSION);
     }
 
-    /** The list without what is apart from viewer. */
     public static <T extends Entity> List<T> without(@Nullable Entity viewer, List<T> entities) {
         if (viewer == null || !any() || viewer.level().isClientSide()) return entities;
         for (T entity : entities) {
@@ -164,7 +151,7 @@ public final class OwnEncounters {
         return entities;
     }
 
-    /** The player within range (negative for anywhere) whose own entity is, or the nearest to at if it is nobody's. */
+    /** A negative range means anywhere. */
     static @Nullable Player nearest(Entity entity, ServerLevel level, Vec3 at, double range) {
         UUID owner = owner(entity);
         if (owner == null) return level.getNearestPlayer(at.x, at.y, at.z, range, false);
@@ -187,7 +174,6 @@ public final class OwnEncounters {
         return battle == null || mayJoin(battle, watcher.getUUID());
     }
 
-    /** Runs with entity's scope open, if it is anyone's own. */
     public static void only(@Nullable Entity entity, Runnable run) {
         UUID owner = entity == null || entity.level().isClientSide() ? null : owner(entity);
         if (owner == null) {
@@ -229,7 +215,7 @@ public final class OwnEncounters {
         scope = null;
     }
 
-    /** A projectile hits someone's own: from then on it is theirs too. */
+    /** A projectile that hits someone's own becomes theirs too. */
     public static void join(Entity projectile, Entity target) {
         UUID owner = owner(target);
         if (owner == null || target.level().isClientSide() || owner.equals(owner(projectile))) return;
@@ -237,13 +223,12 @@ public final class OwnEncounters {
         if (ticking) open(owner);
     }
 
-    /** What appears while a scope is open. */
     public static void appears(Entity entity) {
         UUID only = scope();
         if (only != null && (entity instanceof ItemEntity || entity instanceof ExperienceOrb) && owner(entity) == null) give(entity, only);
     }
 
-    /** Whether a Cobblemon packet is about something hidden from player, or is sent while another player's scope is open. */
+    /** About something this player can't see, or sent while another player's scope is open. */
     public static boolean withheld(ServerPlayer player, Object packet) {
         if (!any()) return false;
         if (packet instanceof PlayPosableAnimationPacket p) return hidden(player, p.getEntityId());

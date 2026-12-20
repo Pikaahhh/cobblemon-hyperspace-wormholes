@@ -11,14 +11,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Draws what a trainer's locked menu in a boss fight is waiting for (BossClient.waitHint: the others' picks) one line
- * under Cobblemon's "Press ` to move around." hint on the battle screen, in the same place, size and opacity as that
- * hint.
- */
+/** Draws our hint under Cobblemon's "Press ` to move around." */
 @Mixin(BattleGUI.class)
 public abstract class BossWaitHintMixin {
-    // render is Screen's method, so this mixin goes through the refmap
+    // render is Screen's method, so this goes through the refmap
     @Inject(method = "render", at = @At("TAIL"))
     private void hyperspace_wormholes$waitHint(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         MutableComponent hint = BossClient.waitHint();

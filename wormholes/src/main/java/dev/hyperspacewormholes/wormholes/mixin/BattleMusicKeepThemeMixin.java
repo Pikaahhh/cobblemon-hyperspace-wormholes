@@ -8,11 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Skips Cobblemon's battle music for a normal battle in an Ultra world with a theme of its own, so the world's theme
- * carries on through it (UltraWorldMusic.keepsThemeOver). The mod's own battle music (a boss fight's) still plays, and
- * the theme holds off under it.
- */
+/** Lets an Ultra world's own theme play on through normal battles. */
 @Mixin(value = BattleMusicController.class, remap = false)
 public abstract class BattleMusicKeepThemeMixin {
     @Inject(method = "initializeMusic", at = @At("HEAD"), cancellable = true)

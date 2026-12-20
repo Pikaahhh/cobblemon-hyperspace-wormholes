@@ -39,13 +39,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Client entry point for the wormholes half. Hooks up renderers, dimension effects, keybinds, packet receivers, the HUD and
- * render hooks, the Ultra worlds' own music and skies, and Luminescent Ice's tint and gradient. The Ultra Jungle keeps the
- * overworld's sky with the clouds at y 260, over the tallest swole trees; the warp, Deep Sea, Cliff World, Plant, Desert,
- * Megalopolis, Ruin and Forest have none of vanilla's. Also the Megalopolis fight's scenes (Cinematics), Light That Burns the
- * Sky's animation (BurnsSkyClient) and the mode screen (ModeScreen).
- */
 public class WormholesClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
@@ -95,7 +88,7 @@ public class WormholesClient implements ClientModInitializer {
         WorldRenderEvents.BEFORE_ENTITIES.register(ShadowThroughWater::saveTerrainDepth);
         WorldRenderEvents.LAST.register(ShadowThroughWater::drawLast);
         WorldRenderEvents.AFTER_ENTITIES.register(LandingShadow::renderInWorld);
-        // for shader packs, back to front; the light shafts and battle effects add theirs after these
+        // for shader packs, back to front. The light shafts and battle effects add theirs after these
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_PLANT, UltraPlantSky::render);
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_FOREST, UltraForestSky::render);
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_MEGALOPOLIS, UltraMegalopolisSky::renderFinished);
@@ -168,7 +161,7 @@ public class WormholesClient implements ClientModInitializer {
         }
     }
 
-    /** The Ultra Ruin's and Ultra Forest's haze: the sky is nothing but the biome's fog colour, which no hour dims and no sunset tints. */
+    /** Nothing but the biome's fog colour, whatever the time of day. */
     private static final class UltraRuinEffects extends DimensionSpecialEffects {
         UltraRuinEffects() {
             super(Float.NaN, true, SkyType.NONE, false, false);

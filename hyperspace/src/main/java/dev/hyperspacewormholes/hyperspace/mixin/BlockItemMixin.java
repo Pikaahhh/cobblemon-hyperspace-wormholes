@@ -9,9 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * No placing blocks in Hyperspace.
- */
+/** No placing blocks in Hyperspace. */
 @Mixin(BlockItem.class)
 public class BlockItemMixin {
     @Inject(method = "place", at = @At("HEAD"), cancellable = true)

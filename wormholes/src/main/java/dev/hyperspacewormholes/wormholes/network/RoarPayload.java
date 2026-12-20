@@ -6,9 +6,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/**
- * Server to nearby clients: this legend is roaring.
- */
 public record RoarPayload(int entityId) implements CustomPacketPayload {
     public static final Type<RoarPayload> TYPE = new Type<>(Wormholes.id("roar"));
     public static final StreamCodec<ByteBuf, RoarPayload> CODEC = StreamCodec.composite(

@@ -23,11 +23,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Keeps move effects on the Pokemon's bodies. ensureBodyLocators gives a model without a "middle" or "target" locator one
- * at the centre of its hitbox (its root locator raised by half the hitbox height, or just under "head" when that is
- * higher, so a hovering Pokemon such as Mew gets it on its body), so effects aimed there reach the body instead of
- * Cobblemon's fallback, the feet. prepare gives every effect v.emitter_scale, which travel() needs to turn
- * v.target_distance into blocks.
+ * Gives models without a "middle" or "target" locator one at body height. Effects aimed at them would land on
+ * the feet otherwise.
  */
 public final class HitCheck {
     private static final Logger LOG = LoggerFactory.getLogger("horizons_movefx");

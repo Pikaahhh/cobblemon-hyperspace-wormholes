@@ -11,10 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Before Cobblemon places an entity particle effect, gives the user and the target a body-centre "middle" and "target"
- * locator when their model has none (HitCheck.ensureBodyLocators), so nothing aimed at the body lands on the feet.
- * handle is the class's first method of that name (the other is its bridge), so the bare name finds it with no
- * Minecraft types in the selector. Optional (require 0).
+ * Runs HitCheck before an effect is placed. handle is the first method of that name (the other is its bridge),
+ * so the bare name works in dev and in the intermediary jar.
  */
 @Mixin(value = SpawnSnowstormEntityParticleHandler.class, remap = false)
 public abstract class LocatorFallbackMixin {

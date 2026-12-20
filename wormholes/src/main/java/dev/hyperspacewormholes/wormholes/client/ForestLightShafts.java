@@ -26,10 +26,8 @@ import java.io.IOException;
 import java.io.Reader;
 
 /**
- * The Ultra Forest's light shafts: the beams and glows that shine in through the roof, from
- * assets/hyperspace_wormholes/ultra_forest/light_shafts.json, added onto the scene with the forest_light shader. Shafts
- * and glows turn to face the camera, and a beam fades out near the camera so you can walk through it. Only drawn in the
- * Ultra Forest, round the zone copy nearest the camera.
+ * The beams of light and glows under the Ultra Forest's roof. Beams fade out near the camera so you can walk
+ * through them.
  */
 public final class ForestLightShafts {
     private static final ResourceLocation DATA = Wormholes.id("ultra_forest/light_shafts.json");
@@ -47,9 +45,9 @@ public final class ForestLightShafts {
                     .createCompositeState(false));
     private static final int GLOW_SIDES = 20;
     private static float[] mesh;
-    /** Per glow: x, y, z, r, g, b, ring count, then radius and alpha per ring. */
+    /** Each is x, y, z, r, g, b, ring count, then radius and alpha per ring. */
     private static float[][] glows = new float[0][];
-    /** Per shaft: from x y z, to x y z, radius, r g b, alpha at the opening, at three quarters down, at the ground. */
+    /** Each is from x y z, to x y z, radius, r g b, then alpha at the top, three quarters down and at the ground. */
     private static float[][] shafts = new float[0][];
     private static final float[] ACROSS = {-1f, -0.55f, 0f, 0.55f, 1f};
     private static final float[] PROFILE = {0f, 0.6f, 1f, 0.6f, 0f};
@@ -101,7 +99,6 @@ public final class ForestLightShafts {
         });
     }
 
-    /** One glow as rings round its centre in the camera's own plane, each band two triangles a side. */
     private static void glow(VertexConsumer buffer, float[] g, float x, float y, float z, Vector3f left, Vector3f up) {
         int rings = (int) g[6];
         for (int r = 0; r + 1 < rings; r++) {
@@ -119,11 +116,11 @@ public final class ForestLightShafts {
         }
     }
 
-    /** One shaft as a ribbon facing the camera (at the origin here): ACROSS columns by ALONG rows, two triangles a cell. */
+    /** Relative to the camera. */
     private static void shaft(VertexConsumer buffer, float[] s, float dx, float dy, float dz, float width, float bright) {
         float ax = s[0] + dx, ay = s[1] + dy, az = s[2] + dz, bx = s[3] + dx, by = s[4] + dy, bz = s[5] + dz;
         Vector3f axis = new Vector3f(bx - ax, by - ay, bz - az);
-        // each row faces the camera on its own, so a long shaft beside the camera doesn't show as a flat sheet
+        // each row faces the camera on its own, or a long shaft beside you shows as a flat sheet
         Vector3f[] sides = new Vector3f[ALONG.length];
         for (int r = 0; r < ALONG.length; r++) {
             float t = ALONG[r];

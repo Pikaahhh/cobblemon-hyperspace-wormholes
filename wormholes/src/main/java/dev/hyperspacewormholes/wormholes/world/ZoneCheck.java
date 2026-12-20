@@ -14,8 +14,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
- * With -Dhyperspace_wormholes.zoneCheck=true, logs a SHA-256 hash and load time for each zone and crater formation as it
- * loads, so two builds can be compared, and what placing zone tiles has cost every PLACED_EVERY tiles.
+ * For comparing two builds: -Dhyperspace_wormholes.zoneCheck=true logs a hash and load time for each zone, and
+ * how long placing its tiles took.
  */
 final class ZoneCheck {
     private static final boolean ON = Boolean.getBoolean("hyperspace_wormholes.zoneCheck");

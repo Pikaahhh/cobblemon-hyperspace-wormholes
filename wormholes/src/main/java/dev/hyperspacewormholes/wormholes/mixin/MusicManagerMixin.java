@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Keeps vanilla music quiet while the Ultra Wormhole theme or an Ultra world's own theme (UltraWorldMusic) is on. */
+/** Keeps vanilla's music quiet while ours plays. */
 @Mixin(MusicManager.class)
 public abstract class MusicManagerMixin {
     @Inject(method = "startPlaying", at = @At("HEAD"), cancellable = true)

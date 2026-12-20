@@ -12,12 +12,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Puts the way back out of Hyperspace flat against a wall on the island, using the Overworld spatial distortions' wall
- * rule: a sturdy 3x3 face (no leaves) with a clear 3 wide, 2 deep, 3 high space in front of it on solid dry ground.
- * Every column at least INSET blocks from the edge is tried facing all four ways; faces with at least ROOMY blocks of
- * island floor ahead (a strip 3 wide and AHEAD long, within STEP blocks of the spot's height) win, then more floor,
- * then nearest Zones' arrival. If none fits, a small earth bank of natural ground is raised behind Zones' edge portal
- * spot, else Zones' free-standing spot stays. You arrive just inside the portal's plane (Trips.STEP_IN), facing out.
+ * Finds a wall on the island for the way back, the same way spatial distortions pick theirs. If there isn't one
+ * it raises a small earth bank.
  */
 public class IslandWall {
     private static final int HEIGHT = 3;

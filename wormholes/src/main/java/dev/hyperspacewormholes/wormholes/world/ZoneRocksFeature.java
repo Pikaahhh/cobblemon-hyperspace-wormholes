@@ -20,9 +20,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * A zone's own rocks (Zone files NAME_rockN, cut from the zone by tools/zones/rocks.py) spread thick across its world: one in every CELL-block square, at a hashed spot with a hashed rock and quarter turn, standing on none of the zone's own columns (Zone.clearOf).
- * A square whose rock would land on the zone tries up to ATTEMPTS other spots, rocks and turns, so they crowd in round the playable area too.
- * Each sits in a pit like the playable area's rocks: its plain level goes a block under the lowest ground of five points across it, the land within 2 or 3 blocks (hashed) is dug down to that, and beyond it the ground climbs back a block every STEP blocks. Every chunk a rock or pit reaches builds its own part, all pits before any rock, and each square's pick is kept (picked) since some 50 chunks ask for it.
+ * Crag World's rocks, spread over the rest of its world, one per cell. Each sits in a pit like the rocks in the
+ * playable area, and every pit is dug before any rock is placed. Picks are cached, as some 50 chunks ask for
+ * each one.
  */
 public class ZoneRocksFeature extends CellFeature {
     private static final int CELL = 18, REACH = 24, ATTEMPTS = 6, STEP = 2, PIT = 22, SKIN = 4, SCAN_FROM = 76;

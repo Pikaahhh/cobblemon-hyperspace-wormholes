@@ -11,11 +11,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Draws every other player within entity render distance in any of the mod's worlds (UltraDimensions.isUltra), even where
- * the game thinks their section isn't built yet; in an empty world built round a zone that check can lag or miss the
- * section another player arrives in. The mod's still Pokemon (StaticPokemon) are drawn the same way, with
- * mixin/EntityCullingMixin keeping the frustum test and culling mods off them. Anything a Necrozma cutscene hides
- * (mixin/CinematicHideMixin) never gets this far.
+ * The game's check that a section has been built can lag in these empty worlds, which hides other players as
+ * they arrive.
  */
 @Mixin(LevelRenderer.class)
 public abstract class ZonePlayerVisibleMixin {

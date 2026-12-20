@@ -6,7 +6,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.phys.Vec3;
 
-/** Server to nearby clients: shake the camera (CameraShakeKeyframe), fading with distance from the battle's centre. */
 public record CameraShakePayload(Vec3 centre, float delay, float duration, float from, float to, float rate)
         implements CustomPacketPayload {
     public static final Type<CameraShakePayload> TYPE = new Type<>(MoveFx.id("camera_shake"));

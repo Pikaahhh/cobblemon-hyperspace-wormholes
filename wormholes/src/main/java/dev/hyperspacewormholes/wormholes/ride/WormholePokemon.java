@@ -34,18 +34,15 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.ToDoubleFunction;
 
 /**
- * Picks the wild Pokemon waiting past each tunnel wormhole from its colour, plus its level and its shiny and alpha odds from its rings.
- * Normal wormholes use the level tags, legendaries and Ultra Beasts have their own pools (Ultra Beasts' from their files, UltraBeasts), and the Ultra Space Wilds use each colour's pool file (WormholePools), some legendaries needing certain legendaries in the party as in the game.
- * Odds follow the wormhole's rings and the light-years flown (WarpTunnel.band); legendaries and Ultra Beasts use the shiny odds from the settings. Necrozma is only ever had by beating it (NecrozmaFight), and species Cobblemon hasn't implemented are skipped.
- * wormholeLegendaryChanceMultiplier and ultraBeastWorldWeights from the settings scale the legendary chance and each
- * Ultra Beast world's share.
+ * Picks the Pokemon past each wormhole from its colour, rings and how far the ride has gone. Species Cobblemon
+ * hasn't implemented are skipped. Necrozma never comes from here; you have to beat it.
  */
 public final class WormholePokemon {
     public static final List<String> CATEGORIES = List.of("regular", "legendary", "mythical", "ultra_beast", "paradox");
     private static final String ULTRA_BEAST = "ultra_beast";
     private static final Set<String> SPECIAL = Set.of("legendary", "mythical", ULTRA_BEAST, "paradox");
     private static final int SHINY_BOOST_PER_RING = 3;
-    /** The game's shiny percent for each ring count at the top light-year band (b = 10). */
+    /** In percent for each ring count, at the furthest band (b = 10). */
     private static final double[] GAME_TOP_PERCENT = {1, 10, 19, 36};
     private static final float ALPHA_BASE = 0.02f;
     private static final float ALPHA_BOOST_PER_RING = 1.5f;
@@ -69,8 +66,7 @@ public final class WormholePokemon {
         return chosen == null ? null : spawn(chosen, LEGENDARY_LEVEL, wildShiny(chosen, random));
     }
 
-    /** The Item Analyser's regular Pokemon: every Wilds colour's pokemon list together, by their weights and levels,
-     *  ones of the gem's type when there are any, else any of them. */
+    /** From all four Wilds pools together. Any type will do if none match the gem's. */
     public static @Nullable String regularOfType(String type, RandomSource random) {
         String wanted = type.toLowerCase(Locale.ROOT);
         List<Pooled> all = new ArrayList<>();
@@ -95,8 +91,7 @@ public final class WormholePokemon {
         return random.nextFloat() < 1 / shinyRate(find(speciesOf(c)));
     }
 
-    /** "1 in N" for this species past a wormhole: the settings' Ultra Beast odds for an Ultra Beast, their legendary odds for
-     *  a legendary, mythical or paradox Pokemon (0 in either is Cobblemon's own rate), and Cobblemon's rate for the rest. */
+    /** "1 in N". Regular Pokemon use Cobblemon's own rate, and so does a 0 in the settings. */
     private static float shinyRate(@Nullable Species species) {
         Set<String> labels = labels(species);
         GameplayConfig config = GameplayConfig.get();
@@ -157,8 +152,7 @@ public final class WormholePokemon {
         return spawn(chosen.candidate(), chosen.entry().level(level, random), ringShiny(chosen.candidate(), rings, random));
     }
 
-    /** A pool entry with its species found; species Cobblemon hasn't implemented, and ones that never come from a
-     *  wormhole (Ultra Beasts, which keep their own worlds, Cosmog's line and Necrozma), are left out. */
+    /** Leaves out what never comes from a Wilds wormhole: Ultra Beasts, Cosmog's line and Necrozma. */
     private record Pooled(Candidate candidate, WormholePools.Entry entry) {}
 
     private static List<Pooled> pooled(List<WormholePools.Entry> entries) {
@@ -171,7 +165,7 @@ public final class WormholePokemon {
         return found;
     }
 
-    /** Whether a wormhole Pokemon's properties are a legendary, mythical, paradox Pokemon or Ultra Beast. */
+    /** Mythical and paradox Pokemon count too. */
     public static boolean isLegendOrUltraBeast(String properties) {
         for (String part : properties.trim().split("\\s+")) {
             if (!part.startsWith("species=")) continue;
@@ -181,7 +175,6 @@ public final class WormholePokemon {
         return false;
     }
 
-    /** Whether a wormhole Pokemon's properties are an Ultra Beast. */
     public static boolean isUltraBeast(String properties) {
         for (String part : properties.trim().split("\\s+")) {
             if (!part.startsWith("species=")) continue;
@@ -198,7 +191,7 @@ public final class WormholePokemon {
         return s != null && isUltraBeast(s);
     }
 
-    /** By the entries' weights; with a player, a legendary they already own counts OWNED_LEGEND_WEIGHT as much (unless they own them all). */
+    /** A legendary the player already owns is less likely, unless they own them all. */
     private static Pooled weighted(List<Pooled> pool, @Nullable ServerPlayer player, RandomSource random) {
         double[] weights = new double[pool.size()];
         double total = 0;
@@ -270,8 +263,7 @@ public final class WormholePokemon {
         return ultraBeastWorld(rings, random, species -> 1);
     }
 
-    /** The Ultra Beasts (Necrozma left out) a white wormhole can lead to: implemented, and not weighted out by their odds or
-     *  ultraBeastWorldWeights. */
+    /** The ones with any chance, leaving out Necrozma. */
     public static List<String> ultraBeastWorldSpecies() {
         List<String> out = new ArrayList<>();
         GameplayConfig config = GameplayConfig.get();
@@ -283,7 +275,7 @@ public final class WormholePokemon {
         return out;
     }
 
-    /** ultraBeastWorld with each world's odds also multiplied by factor (given the species, e.g. "nihilego"). */
+    /** factor is given the species, e.g. "nihilego". */
     public static @Nullable String ultraBeastWorld(int rings, RandomSource random, ToDoubleFunction<String> factor) {
         int tier = Math.min(WarpTunnel.GAME_TOP_RINGS, rings);
         List<Candidate> found = new ArrayList<>();
@@ -332,10 +324,9 @@ public final class WormholePokemon {
     }
 
     /**
-     * The game's chance for this many rings and light-year band, with the settings' four "1 in N" values standing for
-     * the no-ring chance and each ring count's chance at the top band: a shorter ride gets the same share of the way
-     * from the no-ring chance to its ring count's as the game's own numbers do (b% with one ring, 2b - 1% with two,
-     * 4b - 4% with three, never under the no-ring chance), so the defaults roll as the game's.
+     * The game's shiny chance at band b is b% with one ring, 2b - 1% with two and 4b - 4% with three. The
+     * settings give the chances with no rings and at b = 10, and shorter rides land the same share of the way
+     * between them as in the game.
      */
     private static double shinyChance(int rings, int band) {
         GameplayConfig.ShinyOdds odds = GameplayConfig.get().wormholeShinyOneIn;
@@ -373,7 +364,7 @@ public final class WormholePokemon {
         return party.containsAll(species);
     }
 
-    /** Whether this Pokemon may be an alpha: legendaries and mythicals can't be while enableLegendaryAlpha is off. */
+    /** Legendaries and mythicals only with enableLegendaryAlpha on. */
     public static boolean mayBeAlpha(@Nullable MinecraftServer server, Species species) {
         if (server == null || server.getGameRules().getBoolean(Wormholes.ENABLE_LEGENDARY_ALPHA)) return true;
         return species.getLabels().stream().noneMatch(label -> label.equals("legendary") || label.equals("mythical"));
@@ -408,8 +399,7 @@ public final class WormholePokemon {
         return c.properties().substring(c.properties().indexOf(':') + 1).split(" ")[0];
     }
 
-    /** A white wormhole's pool without the game's colours: every implemented Ultra Beast, unless its file disables it or
-     *  keeps it from wormholes. */
+    /** For the difficulty colours. */
     private static List<Candidate> ultraBeasts() {
         List<Candidate> pool = new ArrayList<>();
         for (Species s : PokemonSpecies.getSpecies()) {
@@ -421,12 +411,12 @@ public final class WormholePokemon {
         return pool;
     }
 
-    /** Whether this species has Cobblemon's ultra_beast label or an Ultra Beast file (UltraBeasts). */
+    /** By Cobblemon's label or by having an Ultra Beast file. */
     public static boolean isUltraBeast(Species species) {
         return species.getLabels().contains(ULTRA_BEAST) || UltraBeasts.listed(species.getResourceIdentifier().getPath());
     }
 
-    /** The species' labels, with ultra_beast added if it only has an Ultra Beast file. */
+    /** With ultra_beast added for one that only has a file. */
     private static Set<String> labels(@Nullable Species species) {
         if (species == null) return Set.of();
         Set<String> labels = species.getLabels();

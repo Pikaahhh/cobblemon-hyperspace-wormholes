@@ -11,10 +11,8 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import org.spongepowered.asm.mixin.Mixin;
 
 /**
- * Tells HoopaClip which Pokemon Cobblemon is drawing (and from where the camera looks) and hands the rest of the draw its
- * clipping buffers, so a Pokemon coming out of a Hoopa ring has its part behind the ring cut away. render keeps its own
- * name in the intermediary jar (only its bridges are remapped) and it's the class's first render, so the bare name finds
- * it with no MC types in the selector.
+ * Draws a Pokemon coming out of Hoopa's ring through HoopaClip. render isn't remapped in the intermediary jar
+ * and is the first method of that name, so the bare name works in both.
  */
 @Mixin(value = PokemonRenderer.class, remap = false)
 public abstract class PokemonRendererClipMixin {

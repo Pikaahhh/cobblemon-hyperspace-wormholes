@@ -14,12 +14,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * One place for the cinematic mixins to ask about whichever of Necrozma's cutscenes is on: the Ultra Burst
- * (UltraBurstCinematic) or the power-up and defeat scenes (NecrozmaSceneCinematic). Each hides the HUD and battle UI,
- * holds the player still, drives the camera and hides what its rules hide; the NecrozmaScenePayload receiver lives here
- * too. Test games also get /necrozmascene, which plays a scene on the nearest Necrozma.
- */
+/** Whichever of Necrozma's cutscenes is playing, for the mixins to ask about. */
 public final class Cinematics {
     private Cinematics() {}
 

@@ -22,8 +22,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The ways home left where wormholes come out. Walk into one and you go back to where you started. Each one closes
- * after a while or when nobody's around. Several players' ways home on one spot share one wormhole.
+ * The wormholes home. Each closes after a while or when nobody's around. Players landing on the same spot share
+ * one.
  */
 public final class WaysHome {
     private static final int FLASH_TICKS = 15;
@@ -33,8 +33,8 @@ public final class WaysHome {
     private record Pending(HomePoint home, int ticksLeft) {}
 
     /**
-     * kept means its chunk is held loaded. group is the rider and their passengers, or empty for someone who came alone. In
-     * our dimensions a group's way home stays open until the last of them has left, however old or far away it is.
+     * kept means its chunk is held loaded. group is the rider and passengers, or empty for someone alone. In our
+     * dimensions a group's one stays open until the last of them has left.
      */
     private record Open(ServerLevel level, WormholeEntity entity, long closesAt, UUID owner, boolean untilEmpty, boolean kept, ChunkPos chunk,
                         Set<UUID> group) {}
@@ -84,7 +84,7 @@ public final class WaysHome {
         if (!kept) open.level().getChunkSource().removeRegionTicket(KEEP_OPEN, open.chunk(), 2, open.chunk());
     }
 
-    /** Whether anyone from this one's group is still there, apart from the player leaving and whoever rides with them. */
+    /** Apart from the player leaving and whoever rides with them. */
     private static boolean othersHere(Open open, @Nullable ServerPlayer leaving) {
         for (ServerPlayer p : open.level().players()) {
             if (p == leaving || !open.group().contains(p.getUUID()) || PENDING.containsKey(p.getUUID())) continue;
@@ -93,24 +93,23 @@ public final class WaysHome {
         return false;
     }
 
-    /** Whether someone else from the same trip still needs this way home after this player goes through. */
     public static boolean othersStay(WormholeEntity wormhole, ServerPlayer leaving) {
         return OPEN.stream().anyMatch(open -> open.entity() == wormhole && othersHere(open, leaving));
     }
 
-    /** Whether this player came as a passenger and their rider has left, so they can go home without a mount. */
+    /** They can go home without a mount once their rider has left. */
     public static boolean leftBehind(WormholeEntity wormhole, ServerPlayer player) {
         return OPEN.stream().anyMatch(open -> open.entity() == wormhole && open.group().contains(player.getUUID())
                 && !open.owner().equals(player.getUUID()) && open.level().getPlayerByUUID(open.owner()) == null);
     }
 
-    /** Whether this one's wormhole is also the way home of a group that's still there. */
+    /** Several groups can share one wormhole. */
     private static boolean neededByOthers(Open open) {
         return OPEN.stream().anyMatch(other -> other != open && other.entity() == open.entity() && other.kept()
                 && (other.untilEmpty() ? !other.level().players().isEmpty() : othersHere(other, null)));
     }
 
-    /** Closes the ways home this player opened, unless someone who came with them is still there. */
+    /** Unless someone who came with them is still there. */
     public static void closeFor(ServerPlayer player) {
         for (Iterator<Open> it = OPEN.iterator(); it.hasNext(); ) {
             Open open = it.next();

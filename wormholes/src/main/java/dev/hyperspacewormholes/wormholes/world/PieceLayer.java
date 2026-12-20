@@ -11,10 +11,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * One layer of a world's Zone pieces (UltraPlantFeature's towers, UltraDesertFeature's formations): at most one piece
- * per cell from the world seed, chance in 100, picked by weight and turned at random, at a spot that keeps its reach
- * inside the cell, standing a block into the lowest ground of nine points across it, wherever fits lets it. Each chunk
- * builds its own part of every piece that reaches it.
+ * One layer of big pieces, such as the Ultra Plant's towers: at most one per cell, placed from the world seed.
+ * Each chunk builds its own part of every piece that reaches it.
  */
 final class PieceLayer {
     record Kind(Zone shape, int weight) {}
@@ -67,7 +65,7 @@ final class PieceLayer {
         }
     }
 
-    /** Whether a piece in the cells round x, z covers it within pad. */
+    /** pad is extra room around it. */
     boolean covered(CellFeature.Ground ground, int x, int z, int pad) {
         for (int cx = Math.floorDiv(x, cell) - 1; cx <= Math.floorDiv(x, cell) + 1; cx++) {
             for (int cz = Math.floorDiv(z, cell) - 1; cz <= Math.floorDiv(z, cell) + 1; cz++) {
@@ -110,7 +108,7 @@ final class PieceLayer {
         return kinds.get(0);
     }
 
-    /** The middle, four sides and four diagonals of a circle of radius r. */
+    /** The middle, four sides and four diagonals of a circle. */
     static int[][] spread(int r) {
         int h = r * 7 / 10;
         return new int[][]{{0, 0}, {-r, 0}, {r, 0}, {0, -r}, {0, r}, {-h, -h}, {h, -h}, {-h, h}, {h, h}};

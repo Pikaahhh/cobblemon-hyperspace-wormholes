@@ -3,10 +3,7 @@ package dev.hyperspacewormholes.wormholes.client;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.fabricmc.loader.api.FabricLoader;
 
-/**
- * Hides Jade's tooltip during an Ultra Warp Ride and brings it back after. Done with reflection so Jade stays
- * optional.
- */
+/** Hides Jade's tooltip during a ride. By reflection, so Jade stays optional. */
 final class JadeCompat {
     private static boolean hiddenByUs;
     private static boolean failed;

@@ -7,9 +7,8 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * Whether the world a ride comes out in is there to be seen, so the white doesn't clear over one still loading: the
- * chunks within CHUNKS of you have come and what's in front of you has been built (DRAWN of the ground's sections in
- * view, or all there is), or BUILD_TICKS have passed since. At most MOST_TICKS after the loading screen.
+ * Holds the white until the world a ride comes out in has been drawn, or MOST_TICKS after the loading screen at
+ * the latest.
  */
 final class ArrivalView {
     private static final int CHUNKS = 4, DRAWN_CHUNKS = 3;
@@ -25,7 +24,7 @@ final class ArrivalView {
         waited = loaded = 0;
     }
 
-    /** Once a tick with the loading screen gone. */
+    /** Call once a tick after the loading screen. */
     static boolean ready(Minecraft mc) {
         if (++waited >= MOST_TICKS) return true;
         if (mc.level == null || mc.player == null || !chunksCame(mc)) {

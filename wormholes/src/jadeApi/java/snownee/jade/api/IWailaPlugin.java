@@ -1,6 +1,6 @@
 package snownee.jade.api;
 
-/** Compile-time stand-in for Jade's plugin interface (the parts compat.JadePlugin overrides); never packaged. */
+/** Compile-time stand-in for the parts of Jade's interface that JadePlugin overrides. Not packaged. */
 public interface IWailaPlugin {
     default void register(IWailaCommonRegistration registration) {
     }

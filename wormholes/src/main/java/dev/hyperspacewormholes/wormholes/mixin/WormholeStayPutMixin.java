@@ -10,11 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Pokemon met through a wormhole never pathfind: a mob tagged WormholeDestinations.STAYS_PUT drops any path it is given
- * and never follows one, so nothing Cobblemon's brain asks of its navigation moves it. It still turns, looks round,
- * battles and falls.
- */
+/** Pokemon from a wormhole never walk off. They still turn, look round, battle and fall. */
 @Mixin(PathNavigation.class)
 public abstract class WormholeStayPutMixin {
     @Shadow

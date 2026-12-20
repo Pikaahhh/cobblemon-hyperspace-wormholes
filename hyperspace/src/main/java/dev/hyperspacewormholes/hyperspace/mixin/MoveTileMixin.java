@@ -16,9 +16,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/**
- * Shrinks and wraps long move names on Cobblemon's battle move tiles so they fit and don't run into the PP.
- */
+/** Shrinks and wraps long move names on Cobblemon's move tiles so they don't run into the PP. */
 @Mixin(targets = "com.cobblemon.mod.common.client.gui.battle.subscreen.BattleMoveSelection$MoveTile")
 public class MoveTileMixin {
     private static final int NAME_X = 17;

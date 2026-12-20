@@ -13,11 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * While one of Necrozma's cutscenes plays (Cinematics), the world is drawn through the scene's own projection only: its
- * field of view replaces what GameRenderer.getFov works out, and this drops what GameRenderer.renderLevel adds on top
- * (view bobbing, hurt tilt, nausea and portal warp), so the shots frame the same at any FOV setting and in any state.
- */
+/** Drops view bobbing, hurt tilt and nausea during a cutscene, so its shots are always framed the same. */
 @Mixin(GameRenderer.class)
 public abstract class CinematicProjectionMixin {
     @Inject(method = "getFov", at = @At("HEAD"), cancellable = true)

@@ -10,9 +10,8 @@ import snownee.jade.api.IWailaPlugin;
 import java.lang.reflect.Method;
 
 /**
- * Jade plugin (loaded only when Jade is installed) that hides the tooltip of blocks players aren't meant to have: every
- * block of ours with no item, which are the ones only world generation and /setblock place. Jade's API is compiled
- * against stand-ins (src/jadeApi) and hideTarget is called by reflection, so building or running needs no Jade.
+ * Hides Jade's tooltip on our blocks that have no item, as players aren't meant to have them. hideTarget is
+ * called by reflection, so Jade isn't needed to build or run.
  */
 public final class JadePlugin implements IWailaPlugin {
     @Override

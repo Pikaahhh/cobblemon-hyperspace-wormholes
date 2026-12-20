@@ -7,7 +7,10 @@ import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.levelgen.DensityFunction;
 
-/** A density function (hyperspace_wormholes:zone_clearing) that is 1 within inner blocks of a copy of a zone (every one of the zone's repeat, Zone), easing to 0 by outer, for a world's noise to keep things away from its zone: the Ultra Jungle's noise settings fill in the river craters there and keep the river biome off it. */
+/**
+ * Density function that's 1 within inner blocks of a zone and eases to 0 by outer. The Ultra Jungle uses it to
+ * keep rivers off its zone.
+ */
 public record ZoneClearing(String zone, double inner, double outer) implements DensityFunction.SimpleFunction {
     public static final MapCodec<ZoneClearing> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             Codec.STRING.fieldOf("zone").forGetter(ZoneClearing::zone),

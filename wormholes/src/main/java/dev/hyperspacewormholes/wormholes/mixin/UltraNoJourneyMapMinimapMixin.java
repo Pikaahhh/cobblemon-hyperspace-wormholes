@@ -8,10 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Hides JourneyMap's minimap on the Ultra Warp Ride and in the Ultra worlds, as UltraNoXaeroMinimapMixin does Xaero's. Its
- * settings and full map are left alone.
- */
+/** Hides JourneyMap's minimap in Ultra Space, for the same reason as Xaero's. */
 @Pseudo
 @Mixin(targets = "journeymap.client.ui.minimap.MiniMap", remap = false)
 public class UltraNoJourneyMapMinimapMixin {

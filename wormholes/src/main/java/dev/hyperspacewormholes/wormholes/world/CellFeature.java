@@ -15,8 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Base for the mod's world features (no configuration), with the helpers they share to lay big shapes out one per cell
- * from the world seed, each chunk building only its own slice of every nearby shape.
+ * For shapes bigger than a feature may write. They're laid out one per cell from the world seed, and each chunk
+ * builds its own slice.
  */
 public abstract class CellFeature extends Feature<NoneFeatureConfiguration> {
 
@@ -80,7 +80,7 @@ public abstract class CellFeature extends Feature<NoneFeatureConfiguration> {
         return h ^ (h >>> 33);
     }
 
-    /** A hash's top 24 bits as a number in [0, 1). */
+    /** The hash's top 24 bits, as a number in [0, 1). */
     static double unit(long h) {
         return (h >>> 40) / (double) (1L << 24);
     }

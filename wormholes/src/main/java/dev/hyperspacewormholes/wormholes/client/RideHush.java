@@ -6,10 +6,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SoundInstance;
 
 /**
- * Quietens the world under the white of a ride: every sound but the ride's theme is turned down by as much as the
- * picture is white (SoundEngineMixin), and the worlds' own themes too once the white after the ride has cleared, as
- * they fade into each other by themselves until then. It's never turned down to nothing, as the game doesn't play a
- * sound that starts with no volume.
+ * Turns the world's sounds down as a ride whites the screen out. Never down to 0, because the game won't start a
+ * sound that has no volume.
  */
 public final class RideHush {
     private static final float LEAST = 0.0005f;
@@ -32,7 +30,7 @@ public final class RideHush {
         });
     }
 
-    /** How much of this sound is heard. */
+    /** From 0 to 1. */
     public static float of(SoundInstance sound) {
         return sound instanceof UltraWormholeMusic || ride && sound instanceof UltraWorldMusic ? 1f : others;
     }

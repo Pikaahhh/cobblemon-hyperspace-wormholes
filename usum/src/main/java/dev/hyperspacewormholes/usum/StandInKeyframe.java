@@ -8,10 +8,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Action effect keyframe {@value #TYPE}: plays its "keyframes" (a move's stand-in Cobblemon or vanilla sounds) in
- * order, but only when the jar has no extra move sounds; with them (UsumSounds.available()) the
- * move's horizons_movefx:usum_sound cues take over and this is skipped. Example: {"type": "horizons_movefx:stand_in",
- * "keyframes": [{"type": "entity_sound", "sound": "cobblemon:impact.flying"}]}.
+ * Plays its keyframes only when the jar has no extra move sounds (UsumSounds).
+ * {"type": "horizons_movefx:stand_in", "keyframes": [{"type": "entity_sound", "sound": "cobblemon:impact.flying"}]}
  */
 public class StandInKeyframe implements ActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:stand_in";

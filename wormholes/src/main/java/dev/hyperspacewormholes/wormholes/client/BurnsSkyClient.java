@@ -44,12 +44,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The client side of Light That Burns the Sky (zmove/LightThatBurnsTheSky), on Ultra Sun's timeline (BurnsSkyTimeline).
- * Necrozma plays a retargeted copy of the game's animation as a Cobblemon primary animation, and PosableModelRoarMixin
- * hands over the posed model each frame so the light ball follows its mouth and is pushed clear of its cubes.
- * Once the world is drawn, the darkness spheres and then the effects (BurnsSkyEffects) go down in a pass of our own;
- * the screen fills are a HUD element and the camera shakes on the game's cues. It reaches players within 160 blocks of
- * the battle, fading from 128.
+ * Plays Light That Burns the Sky, timed like Ultra Sun's (BurnsSkyTimeline). Necrozma's light ball follows the
+ * mouth of its posed model.
  */
 public final class BurnsSkyClient {
     private static final double DARK_RANGE = 160;

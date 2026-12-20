@@ -12,10 +12,8 @@ import net.minecraft.util.RandomSource;
 import java.util.List;
 
 /**
- * The Legends Z-A Flavor Powers past Sparkling and Alpha, decided by the berries instead of rolled at random, so a recipe
- * always gives the same donut. The strongest flavour (a tie gives both) at 120/200/300 points is Lv. 1/2/3: Sweet gives
- * Humungo with 5 or more berries and Teensy with fewer, Sour gives Item Power and Big Haul, Dry gives Encounter and
- * Catching Power. The trip holds them, so everyone through the portal shares them; a Splice has no donut and no powers.
+ * Legends Z-A's Flavor Powers, except that the berries decide them instead of a roll, so a recipe always gives
+ * the same donut.
  */
 public record DonutPowers(int humungo, int teensy, int sour, int dry) {
     public static final DonutPowers NONE = new DonutPowers(0, 0, 0, 0);

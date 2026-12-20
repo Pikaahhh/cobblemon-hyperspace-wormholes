@@ -19,10 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The structure processors a zone's processor list (worldgen/processor_list) names. Shading is Blends' ladder, dark at the
- * floor to light at the top, from a zone's corner height to 10 over its ceiling (the Ultra Jungle is shaded as if its
- * ceiling were 184). Waterlogging lets blocks that can hold water replace water, and carving clears depth blocks over
- * the top of each zone column so the world's own ground can't cover it.
+ * Structure processors for the zones: shading (Blends), waterlogging, and clearing the world's ground off the
+ * top of them.
  */
 public final class ZoneProcessors {
     public static final StructureProcessorType<Shading> SHADING = () -> Shading.CODEC;

@@ -9,9 +9,7 @@ import net.minecraft.client.sounds.SoundEngine;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * Turns sounds down under the white of a ride (RideHush), those already playing and those that start in it.
- */
+/** For both the sounds already playing and the ones that start under the white (RideHush). */
 @Mixin(SoundEngine.class)
 public abstract class SoundEngineMixin {
     @ModifyReturnValue(method = "calculateVolume(Lnet/minecraft/client/resources/sounds/SoundInstance;)F", at = @At("RETURN"))

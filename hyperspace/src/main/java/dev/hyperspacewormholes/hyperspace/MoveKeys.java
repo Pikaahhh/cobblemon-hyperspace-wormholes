@@ -3,8 +3,8 @@ package dev.hyperspacewormholes.hyperspace;
 import net.minecraft.client.KeyMapping;
 
 /**
- * The four quick battle move keys once QuickBattleTargeting has registered them (empty before), kept apart from it so a
- * mixin can look at them without loading QuickBattleTargeting early.
+ * The quick battle move keys, kept apart so a mixin can look at them without loading QuickBattleTargeting too
+ * early.
  */
 public final class MoveKeys {
     public static KeyMapping[] keys = new KeyMapping[0];

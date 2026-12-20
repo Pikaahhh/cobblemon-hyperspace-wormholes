@@ -1,8 +1,6 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-/**
- * Which legend you're riding, which tints the tunnel: Solgaleo warm, Lunala violet, Necrozma rainbow.
- */
+/** The legend being ridden, which tints the tunnel. */
 public enum RideLegend {
     NONE, SOLGALEO, LUNALA, NECROZMA;
 

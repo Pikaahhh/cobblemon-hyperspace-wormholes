@@ -9,9 +9,6 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Server to client: a rider (and their passengers) is coming out of a wormhole onto a landing spot, plus the timings.
- */
 public record RiderEmergePayload(int riderId, List<Integer> passengerIds, Vec3 mouth, Vec3 landing, int emergeTicks, int settleTicks, boolean airborne)
         implements CustomPacketPayload {
     public static final Type<RiderEmergePayload> TYPE = new Type<>(Wormholes.id("rider_emerge"));

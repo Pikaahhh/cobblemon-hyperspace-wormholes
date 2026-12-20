@@ -11,7 +11,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Gives the Ultra Crater's giant catchable Celesteela a hitbox round its body (CraterGiants.body), so a Poke Ball or a sent-out Pokemon thrown at it from the end of the walk starts the battle; Cobblemon's hitbox for Celesteela is a block wide and tall, a speck at the feet of the giant. The hitbox is remade whenever its synced aspects change, since on the client they can arrive after its size. */
+/**
+ * Cobblemon's hitbox for Celesteela is one block, a speck at the giant's feet. It's remade when the synced
+ * aspects change, since they can reach the client after its size.
+ */
 @Mixin(PokemonEntity.class)
 public abstract class CraterGiantHitboxMixin {
     @Inject(method = "getDimensions", at = @At("HEAD"), cancellable = true)

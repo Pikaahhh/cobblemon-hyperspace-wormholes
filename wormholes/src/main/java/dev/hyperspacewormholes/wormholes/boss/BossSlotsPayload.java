@@ -7,8 +7,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
- * Server to a trainer in a boss battle: how many active slots the wild side has now (LegendWave). Cobblemon fixes these
- * when a battle starts; BossClient grows or shrinks them before the BattleSwitchPokemonPackets that fill them arrive.
+ * Cobblemon fixes the number of slots when a battle starts, so this has to arrive before the packets that fill
+ * the new ones.
  */
 public record BossSlotsPayload(int count) implements CustomPacketPayload {
     public static final Type<BossSlotsPayload> TYPE = new Type<>(Wormholes.id("boss_slots"));

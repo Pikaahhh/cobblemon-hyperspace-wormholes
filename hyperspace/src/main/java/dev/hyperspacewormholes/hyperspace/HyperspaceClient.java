@@ -20,10 +20,6 @@ import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 
-/**
- * Client entry point for the Hyperspace half. Hooks up renderers, the sky, the greyscale effect, music, HUDs,
- * quick-battle targeting, the donut model and tooltips, Hoopa's donut-feeding motions and the map icons.
- */
 public class HyperspaceClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
@@ -50,9 +46,8 @@ public class HyperspaceClient implements ClientModInitializer {
             OtherPlayersLegendaries.hidden.addAll(payload.ids());
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> OtherPlayersLegendaries.hidden.clear());
-        // Cobblemon sends the party on join before its server settings, which carry the level cap Hyperspace raises to
-        // LevelScaling.maxLevel. A client that just started still checks party levels against its own cap of 100 then, so
-        // rejoining in Hyperspace with boosted Pokemon failed to decode. The client's own cap is raised too, or the boosted levels it is sent are dropped.
+        // Cobblemon sends the party on join before its server settings, so a new client still has its own level
+        // cap of 100 and boosted Pokemon fail to decode. Raise it here
         ClientPlayConnectionEvents.INIT.register((handler, client) -> {
             if (ServerSettings.INSTANCE.getMaxPokemonLevel() < LevelScaling.maxLevel) ServerSettings.INSTANCE.setMaxPokemonLevel(LevelScaling.maxLevel);
             if (Cobblemon.INSTANCE.getConfig().getMaxPokemonLevel() < LevelScaling.maxLevel) Cobblemon.INSTANCE.getConfig().setMaxPokemonLevel(LevelScaling.maxLevel);

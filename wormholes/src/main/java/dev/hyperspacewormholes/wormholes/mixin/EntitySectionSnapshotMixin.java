@@ -12,10 +12,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.util.stream.Stream;
 
 /**
- * Walks a copy of a section's entities when a chunk's status changes, skipping any removed along the way. The game starts
- * and stops ticking and tracking each entity while walking the live list, and those steps call out to mods (Fabric's
- * entity load and unload events, among them this mod's clean-ups that remove a stale Pokemon), so an entity removed,
- * added or moved there threw a ConcurrentModificationException.
+ * The game walks a live list of entities here while it calls out to mods, so one removing an entity throws a
+ * ConcurrentModificationException. This walks a copy.
  */
 @Mixin(PersistentEntitySectionManager.class)
 public abstract class EntitySectionSnapshotMixin {

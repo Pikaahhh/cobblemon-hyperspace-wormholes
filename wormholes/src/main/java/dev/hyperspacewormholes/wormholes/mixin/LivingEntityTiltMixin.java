@@ -9,9 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Tilts the legend and you into turns when you steer sideways during the ride (RideClient.bank).
- */
+/** Tilts the legend and its rider into turns during a ride. */
 @Mixin(LivingEntityRenderer.class)
 public abstract class LivingEntityTiltMixin {
     @Inject(method = "setupRotations", at = @At("HEAD"))

@@ -6,7 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** Client to server: the H&W mode picked on the mode screen, by name. Only taken from a player who hasn't picked yet. */
+/** Only taken from a player who hasn't picked yet. */
 public record ModeChoicePayload(String mode) implements CustomPacketPayload {
     public static final Type<ModeChoicePayload> TYPE = new Type<>(Wormholes.id("mode_choice"));
     public static final StreamCodec<ByteBuf, ModeChoicePayload> CODEC =

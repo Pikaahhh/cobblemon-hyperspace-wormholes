@@ -6,11 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/**
- * Server to a trainer fighting a boss: whether their locked battle menu is waiting for the others' picks (Boss.round),
- * shown under Cobblemon's "Press ` to move around." hint (BossWaitHintMixin). PICKS only while they have picked and
- * another trainer hasn't, else NONE.
- */
+/** Whether a trainer's locked menu is waiting for the others to pick. */
 public record BossWaitPayload(int state) implements CustomPacketPayload {
     public static final int NONE = 0, PICKS = 1;
     public static final Type<BossWaitPayload> TYPE = new Type<>(Wormholes.id("boss_wait"));

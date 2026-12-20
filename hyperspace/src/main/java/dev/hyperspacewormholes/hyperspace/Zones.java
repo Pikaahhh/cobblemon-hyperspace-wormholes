@@ -46,9 +46,8 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * Hyperspace islands, copied from your own world. Copies the terrain around you into one of Hyperspace's island
- * slots with a blobby edge, works out where you arrive and where the way back is, and wipes leftover islands when
- * the server starts.
+ * The Hyperspace islands, copied from the terrain around you into one of a row of slots. Leftover ones are wiped
+ * when the server starts.
  */
 public class Zones {
     public static final int BASE = 1000;
@@ -253,7 +252,7 @@ public class Zones {
                 + 1.9 * Math.sin(5 * angle + slot * 2.3);
     }
 
-    /** The island's blocks swapped for the Hoopa arena where it stands, with the way home on it (/hyperspace arena). */
+    /** For /hyperspace arena. */
     public static void arena(ServerLevel hyperspace, int island) {
         BlockPos centre = centre(island - BASE);
         clear(hyperspace, centre);
@@ -490,7 +489,7 @@ public class Zones {
                 int bottom = inside[i][j] ? floor - 4 - (int) Math.round(DEEP * Math.sqrt(Math.max(0, 1 - (d / r) * (d / r)))) : ground + 1;
                 int tx = centre.getX() + dx, tz = centre.getZ() + dz;
                 bottoms.put(BlockPos.asLong(tx, 0, tz), bottom);
-                // a filled dip wears its own ground and snow, not plain grass
+                // a filled dip gets its own ground and snow back, not plain grass
                 BlockState own = chunk.getBlockState(read.set(sx, ground, sz)), lying = chunk.getBlockState(read.set(sx, ground + 1, sz));
                 for (int y = Math.max(bottom, lowest); y <= Math.min(Math.max(tops[i][j], fill), highest); y++) {
                     BlockState state = chunk.getBlockState(read.set(sx, y, sz));

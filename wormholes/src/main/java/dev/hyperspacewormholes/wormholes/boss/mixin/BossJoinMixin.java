@@ -16,13 +16,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.UUID;
 
-/**
- * Turns a player's usual wild battle with a boss Pokemon (the battle key, or their Pokemon sent out at it) into joining
- * that boss's fight: their own battle against a copy of it that shares its HP (Boss.join).
- */
+/** Starting a battle with a boss joins its fight instead. */
 @Mixin(BattleBuilder.class)
 public abstract class BossJoinMixin {
-    // the bare name is the full overload, first in the class, which the others end up in
+    // the other overloads end up in this one, the first in the class
     @Inject(method = "pve", at = @At("HEAD"), cancellable = true, remap = false)
     private void hyperspace_wormholes$joinBoss(ServerPlayer player, PokemonEntity entity, UUID lead, BattleFormat format, boolean clone,
             boolean heal, float flee, PartyStore party, CallbackInfoReturnable<BattleStartResult> cir) {

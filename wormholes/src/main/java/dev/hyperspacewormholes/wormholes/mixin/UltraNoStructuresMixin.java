@@ -13,9 +13,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import java.util.List;
 
 /**
- * Keeps other structures out of the Ultra Beast worlds, leaving only the mod's own zones (ZoneStructure). They're only
- * tagged ocean and jungle so Cobblemon spawns the right things. The flat worlds do this with structure_overrides in
- * their dimension files; a noise generator has no such field.
+ * These worlds are tagged ocean and jungle so Cobblemon spawns the right things, which brings other structures
+ * with it. Flat worlds have structure_overrides for that, but a noise generator doesn't.
  */
 @Mixin(ChunkGenerator.class)
 public abstract class UltraNoStructuresMixin {

@@ -10,10 +10,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Server to client: what the boss HP bar shows for the boss entity entityId (the real entity, not a battle copy): name
- * (translation key or literal text), level, HP as a fraction of max (the bar shows only the percentage), the shared stat
- * stages (-6..6, zeroes left out), shown (false takes the bar away) and the major status as Showdown's id ("par", "brn",
- * "psn", "tox", "slp", "frz"; empty for none). Sent to each trainer fighting it whenever any of it changes.
+ * What a trainer's boss bar shows. entityId is the real entity, not a battle copy. name is a translation key or
+ * plain text, hp is a fraction, stages leaves out zeroes, and status is Showdown's id ("par", "brn", "tox"...)
+ * or empty.
  */
 public record BossHudPayload(int entityId, String name, int level, float hp, Map<String, Integer> stages, boolean shown,
                              String status)

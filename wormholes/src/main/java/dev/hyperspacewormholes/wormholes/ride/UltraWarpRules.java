@@ -13,7 +13,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 
-/** Rules about the Ultra Warp dimension and Hyperspace shared by both sides and the mixins. */
+/** Rules for the Ultra Warp and Hyperspace dimensions that both sides need. */
 public final class UltraWarpRules {
     private static final ResourceLocation HYPERSPACE = ResourceLocation.fromNamespaceAndPath("hyperspace_wormholes", "hyperspace");
     private static final Set<Entity> HELD = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
@@ -21,12 +21,12 @@ public final class UltraWarpRules {
     private static volatile boolean anyHeld;
     private UltraWarpRules() {}
 
-    /** The server's floating check on a player's connection (RideFloatingMixin). */
+    /** On a player's connection. */
     public interface FloatingCheck {
         void hyperspace_wormholes$notFloating();
     }
 
-    /** Restarts the server's floating check on this player, for when the mod moves them through the air. */
+    /** For when the mod moves a player through the air, or the server kicks them for floating. */
     public static void notFloating(ServerPlayer player) {
         if (player.connection instanceof FloatingCheck check) check.hyperspace_wormholes$notFloating();
     }

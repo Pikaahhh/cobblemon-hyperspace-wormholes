@@ -25,12 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
-/**
- * The Wormholes advancements tab (data/hyperspace_wormholes/advancement/wormholes/). One trigger, hyperspace_wormholes:wormholes,
- * whose conditions name an "event" fired through the static methods here; it is kept apart from HyperspaceAdvancements so
- * either half builds alone. It also decides what the tab shows: the line up to Ride Of Your Life always, the rest once
- * the one before is done, and hidden ones only once done themselves.
- */
+/** The trigger for the Wormholes advancements. Kept apart from HyperspaceAdvancements so either half builds alone. */
 public class WormholesAdvancements extends SimpleCriterionTrigger<WormholesAdvancements.Event> {
     public static final ResourceLocation ROOT = Wormholes.id("wormholes/root");
     // shown from the first join, before they're done
@@ -41,7 +36,7 @@ public class WormholesAdvancements extends SimpleCriterionTrigger<WormholesAdvan
             Wormholes.ULTRA_JUNGLE, Wormholes.ULTRA_PLANT, Wormholes.ULTRA_DESERT, Wormholes.ULTRA_CRATER,
             Wormholes.ULTRA_MEGALOPOLIS, Wormholes.ULTRA_RUIN, Wormholes.ULTRA_FOREST, Wormholes.WILDS_CLIFF, Wormholes.WILDS_CRAG, Wormholes.WILDS_CAVE,
             Wormholes.WILDS_WATER);
-    // rarity rings it takes for "Maximum Rings"; 3 is the game's top tier
+    // the game's top tier
     public static final int MAXIMUM_RINGS = 3;
 
     public static final AttachmentType<List<ResourceLocation>> VISITED = AttachmentRegistry.create(Wormholes.id("ultra_worlds_visited"),
@@ -66,37 +61,37 @@ public class WormholesAdvancements extends SimpleCriterionTrigger<WormholesAdvan
         return Event.CODEC;
     }
 
-    /** Makeshift Teleportation: an Item Analyser with a recipe loaded, powered by an Electric move. */
+    /** Makeshift Teleportation */
     public static void machine(ServerPlayer player) {
         fire(player, "machine");
     }
 
-    /** Magical Summoner: a Pokemon pulled through by the Analyser's type gem + Blaze Powder recipe. */
+    /** Magical Summoner */
     public static void summoned(ServerPlayer player) {
         fire(player, "summoned");
     }
 
-    /** Cosmic Filling: a Cosmic Jar taking a charge (its first stage counts). */
+    /** Cosmic Filling. The jar's first charge counts. */
     public static void jarCharged(ServerPlayer player) {
         fire(player, "jar");
     }
 
-    /** Sun & Moon: the Analyser's full Cosmic Jar + golden apple recipe calling a Cosmog. */
+    /** Sun & Moon */
     public static void cosmog(ServerPlayer player) {
         fire(player, "cosmog");
     }
 
-    /** Ride Of Your Life: an Ultra Warp Ride starting for its rider. */
+    /** Ride Of Your Life */
     public static void ride(ServerPlayer player) {
         fire(player, "ride");
     }
 
-    /** Maximum Rings: going through a wormhole on a ride with at least MAXIMUM_RINGS rarity rings. */
+    /** Maximum Rings */
     public static void wormholeEntered(ServerPlayer player, int rings) {
         if (rings >= MAXIMUM_RINGS) fire(player, "rings");
     }
 
-    /** Light Recaptured: the Megalopolis Necrozma (Ultra Necrozma) beaten. */
+    /** Light Recaptured */
     public static void ultraNecrozma(ServerPlayer player) {
         fire(player, "ultra_necrozma");
     }

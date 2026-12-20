@@ -22,11 +22,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * A main zone as a data-driven structure (worldgen/structure, type hyperspace_wormholes:zone): one ZoneTilePiece per
- * template tile of the zone, at the copy nearest its start, unturned, with its processor list. It takes the place of
- * minecraft:jigsaw, which turns its start at random. A start only reaches 8 chunks, so the Ultra Crater and Ultra Desert
- * are two structures each, split by tiles, each with its own structure set (ZoneSpotPlacement). The no_op placed feature
- * zone_slot holds the first zone's index, since a feature's seed comes from its index (Cobblemon's come after it).
+ * A zone as a structure, one piece per template tile. A structure only reaches 8 chunks, so the Ultra Crater and
+ * Ultra Desert are two each. The no_op placed feature zone_slot only holds an index, because a feature's seed
+ * comes from its index.
  */
 public class ZoneStructure extends Structure {
     public static final MapCodec<ZoneStructure> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(settingsCodec(i),

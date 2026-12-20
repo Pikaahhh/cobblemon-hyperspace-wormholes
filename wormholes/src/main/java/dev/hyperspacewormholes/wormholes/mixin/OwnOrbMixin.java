@@ -12,10 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Experience from a player's own Pokemon only goes to them and only joins their own (OwnEncounters; an orb's scope is its
- * owner's while it ticks).
- */
+/** Experience from a player's own Pokemon only goes to them. */
 @Mixin(ExperienceOrb.class)
 public abstract class OwnOrbMixin {
     @Inject(method = "canMerge(Lnet/minecraft/world/entity/ExperienceOrb;II)Z", at = @At("HEAD"), cancellable = true)

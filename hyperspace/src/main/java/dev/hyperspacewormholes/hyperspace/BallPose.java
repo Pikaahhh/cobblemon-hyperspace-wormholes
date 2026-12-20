@@ -8,10 +8,7 @@ import net.minecraft.world.entity.Entity;
 
 import java.util.List;
 
-/**
- * Pose state for a floating ball on the client, so Cobblemon's Poke Ball model can animate it like any other posable
- * thing.
- */
+/** Lets Cobblemon's Poke Ball model animate a floating ball. */
 public class BallPose extends PosableState implements EntitySideDelegate<FloatingBall> {
     private static final List<String> LOCATORS = List.of("root", "middle", "target", "special", "physical", "head");
 

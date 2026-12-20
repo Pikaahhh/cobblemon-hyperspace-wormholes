@@ -19,12 +19,7 @@ import java.util.function.DoubleUnaryOperator;
 
 import static dev.hyperspacewormholes.wormholes.zmove.BurnsSkyTimeline.*;
 
-/**
- * Draws one frame of the Light That Burns the Sky effects for BurnsSkyClient, on Ultra Sun's timeline
- * (BurnsSkyTimeline) at half a block per game metre.
- * Everything is pixel-textured meshes (stepped shades, flipbooks, sampled nearest) in Minecraft's own effect style,
- * depth tested except the screen washes.
- */
+/** The move's effects, at half a block per metre in the game. */
 final class BurnsSkyEffects {
     private static final int[] GOLD = {255, 225, 70}, PALE = {255, 255, 153}, LIME = {120, 255, 0}, WHITE = {255, 255, 255};
     private static final int[] BIRTH = {50, 255, 0}, DASHED_GOLD = {255, 240, 120}, TAKE_AWAY = {152, 0, 255};
@@ -453,9 +448,8 @@ final class BurnsSkyEffects {
     }
 
     /**
-     * A body of revolution round (x, y, z) in PIXEL terraces: radius times across(t) at each band's middle, rounded to
-     * whole PIXELs, each band an upright ring with a flat ledge where the next steps in. Faced with a flipbook frame
-     * repeated `repeats` times round, brighter where seen edge on (core where seen face on).
+     * A body of revolution in steps of PIXEL, each with a flat ledge where the next one steps in. Edges are
+     * brighter than what you see face on.
      */
     private static void stepped(VertexConsumer out, float x, float y, float z, double radius, double height, DoubleUnaryOperator across,
                                 float turn, int repeats, float[] uv, int texRows, int[] c, float fade, float core) {

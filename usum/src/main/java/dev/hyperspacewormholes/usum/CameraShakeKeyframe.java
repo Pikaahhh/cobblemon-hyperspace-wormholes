@@ -9,10 +9,9 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Action effect keyframe {@value #TYPE}: the cameras of players near the battle shake for "duration" seconds, starting
- * "delay" seconds after the keyframe, with a strength going from "from" to "to" and a speed "rate" (Ultra Sun's
- * CAMERA_SHAKE numbers, which the clients scale down to a gentle turn). The animation goes straight on.
- * Example: {"type": "horizons_movefx:camera_shake", "delay": 3.3, "duration": 0.77, "from": 8, "to": 5, "rate": 15}.
+ * Shakes the cameras of players near the battle, going from one strength to another over the duration in
+ * seconds. The animation doesn't wait for it.
+ * {"type": "horizons_movefx:camera_shake", "delay": 3.3, "duration": 0.77, "from": 8, "to": 5, "rate": 15}
  */
 public class CameraShakeKeyframe implements ActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:camera_shake";

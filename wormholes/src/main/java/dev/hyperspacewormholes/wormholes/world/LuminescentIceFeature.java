@@ -21,18 +21,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Luminescent Ice lumps in caves under tundra biomes, placed like Cobblemon's type gems (placed feature luminescent_ice,
- * UNDERGROUND_ORES step). A try takes if its spot is deepslate or tuff touching air; that block stands in for Cobblemon's
- * core and the lump grows from it by Cobblemon's own rules (TypeGemCoreBlock.expand, 100 initial cycles, config defaults).
- * The buds are only kept in memory (there is no ice cluster block), so only the ice is placed: typically 17-22 blocks,
- * standing 2-4 blocks out of the wall, floor or ceiling, never in rock and never floating.
+ * Lumps of Luminescent Ice in caves under tundra, grown by the same rules as Cobblemon's type gems so they look
+ * alike. There's no bud block for it, so buds only exist while a lump grows.
  */
 public class LuminescentIceFeature extends CellFeature {
-    /** Cobblemon's typeGemInitialExpansionCycles, typeGemGrowthChance and typeGemMaxConnected defaults. */
+    /** Cobblemon's defaults for typeGemInitialExpansionCycles, typeGemGrowthChance and typeGemMaxConnected. */
     private static final int CYCLES = 100;
     private static final float BUD_CHANCE = 0.1f;
     private static final int MAX_CONNECTED = 16;
-    /** Keeps every block well inside the chunks a feature may write to; Cobblemon's growth never gets this far. */
+    /** Keeps it inside the chunks a feature may write to. Growth never gets this far. */
     private static final int REACH = 8;
     private static final Direction[] DIRECTIONS = Direction.values();
 
@@ -74,7 +71,7 @@ public class LuminescentIceFeature extends CellFeature {
         return true;
     }
 
-    /** The rock spot, then the ice joined to it nearest first, like Cobblemon's getConnectedGemBlocks from the core. */
+    /** Nearest first, like Cobblemon's getConnectedGemBlocks. */
     private static List<BlockPos> lump(BlockPos origin, Set<BlockPos> ice) {
         List<BlockPos> out = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
@@ -95,7 +92,7 @@ public class LuminescentIceFeature extends CellFeature {
         return out;
     }
 
-    /** Cobblemon's addClustersToBlock: a bud on each free air face 1 time in 10. */
+    /** Cobblemon's addClustersToBlock. */
     private static void sprout(WorldGenLevel level, BlockPos origin, BlockPos pos, Set<BlockPos> ice,
                                Map<BlockPos, Bud> buds, RandomSource random) {
         for (Direction d : DIRECTIONS) {
@@ -107,14 +104,14 @@ public class LuminescentIceFeature extends CellFeature {
         }
     }
 
-    /** Cobblemon's decideClusterGrowthType: decoration, full and stunted at 1:2:1, no full ones past 16 blocks. */
+    /** Cobblemon's decideClusterGrowthType: decoration, full and stunted at 1:2:1, with no full ones past 16 blocks. */
     private static Growth growth(int connected, RandomSource random) {
         if (connected > MAX_CONNECTED) return random.nextBoolean() ? Growth.DECORATION : Growth.STUNTED;
         float roll = random.nextFloat();
         return roll < 0.25f ? Growth.DECORATION : roll < 0.75f ? Growth.FULL : Growth.STUNTED;
     }
 
-    /** Cobblemon's forced growClusters and advanceGrowth: every bud touching this block moves on a stage. */
+    /** Cobblemon's forced growClusters and advanceGrowth. */
     private static void ripen(BlockPos origin, BlockPos pos, Set<BlockPos> ice, Map<BlockPos, Bud> buds) {
         for (Direction d : DIRECTIONS) {
             BlockPos at = pos.relative(d);

@@ -22,10 +22,7 @@ import org.joml.Matrix4f;
 
 import java.util.List;
 
-/**
- * A named lodestone's name above it, drawn like a distortion's label (RiftRenderer) but turned to face you: fades in
- * while you look at the lodestone from within RANGE blocks, hidden behind blocks.
- */
+/** A named lodestone's name, shown while you look at it. */
 public class LodestoneLabelRenderer implements BlockEntityRenderer<LodestoneBlockEntity> {
     private static final double RANGE = 7;
     private static final float ABOVE = 1.3f;
@@ -74,7 +71,7 @@ public class LodestoneLabelRenderer implements BlockEntityRenderer<LodestoneBloc
         vc.addVertex(m, -1, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
         vc.addVertex(m, width, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
         vc.addVertex(m, width, -1, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
-        // Font turns a colour with almost no alpha opaque, which would flash at the ends of the fade
+        // Font makes a colour with almost no alpha opaque, which would flash at the ends of the fade
         int colour = Math.max(4, Math.round(lodestone.labelFade * 255)) << 24 | 0xFFFFFF;
         float y = 0;
         for (FormattedCharSequence line : lines) {

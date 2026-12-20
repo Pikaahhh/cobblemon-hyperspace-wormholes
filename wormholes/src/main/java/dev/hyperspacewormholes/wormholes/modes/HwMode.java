@@ -4,10 +4,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 
-/**
- * The two H&W modes: STANDARD, the default rules, and PROGRESSION, where legendaries and Ultra Beasts are earned by
- * beating their bosses. Saved and sent by name.
- */
+/** In Progression, legendaries and Ultra Beasts are earned by beating their bosses. Saved by name. */
 public enum HwMode {
     STANDARD,
     PROGRESSION;

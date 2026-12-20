@@ -16,7 +16,7 @@ import org.joml.Vector3f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-/** Finds where a posed Pokemon model's bones are in the world, for effects that come out of a mouth. */
+/** Where a posed model's bones are in the world, for effects that come out of a mouth. */
 public final class Bones {
     private Bones() {}
 

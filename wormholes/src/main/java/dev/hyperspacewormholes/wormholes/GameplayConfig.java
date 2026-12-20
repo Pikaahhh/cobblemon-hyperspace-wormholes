@@ -26,26 +26,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The gameplay settings, config/hyperspace_wormholes_gameplay.json (written on first start), also shown under Config in the mods list.
- * Every default matches how the mod plays without the file. Pity of 0 turns that pity off. The ring lists run no rings,
- * one, two, top tier. wormholeRingWeights multiply the odds of each ring count. wormholeShinyOneIn is the shiny chance
- * of a regular wormhole Pokemon as "1 in N" for no rings up to three, the ring ones as they are after 5,000 light-years
- * (shorter rides get less, WormholePokemon.shinyChance); 0 is never. Files from before 2.1.0 had a base percent and a
- * multiplier per ring instead, which are turned into the four values once (migrate) and then left out of the file.
- * wormholeLegendaryShinyOneIn and wormholeUltraBeastShinyOneIn are the "1 in N" shiny odds of legendaries (mythicals
- * and paradox Pokemon too) and Ultra Beasts past wormholes and from the Item Analyser, hyperspaceLegendaryShinyOneIn
- * Hyperspace's legendary bosses; 0, the default, is Cobblemon's own shiny rate (specialShinyRate).
- * distortionStarWeights are relative weights for 1 to 5 stars in Progression, standardDistortionStarWeights in Standard.
- * The wormhole rarity settings (wormholeColourWeights, wormholeLegendaryChanceMultiplier, ultraBeastWorldWeights)
- * multiply the game's odds: 1 is normal and 0 is never. ultraBeastWorldWeights can also have the species names of Ultra
- * Beasts added by a datapack (ride.UltraBeasts). progressionBeatenUltraBeastWeight makes the worlds of Ultra
- * Beasts a Progression player has already beaten rarer until they beat Necrozma. showModeScreen asks players who
- * haven't picked a mode which one they want. A power multiplier of 1 is normal and 0 turns that power off. bossCatches
- * and cosmogSummon turn off catching a beaten boss and the Item Analyser's Cosmog. legendaryMonuments is MONUMENTS
- * (Legendary Monuments' own legendaries are left out of Hyperspace when it is installed) or BOTH. A server's values go
- * to its players (Sync), because the wormhole tunnel is worked out on both sides and has to match.
- * The distortion, hard mode, legendary and Data Monitor switches are gamerules (Wormholes). If an older file still has
- * them, moveToGameRules copies them into the world's gamerules once and drops them from the file.
+ * config/hyperspace_wormholes_gameplay.json, also shown under Config in the mods list. Shiny odds are "1 in N",
+ * where 0 means never for wormholeShinyOneIn and Cobblemon's own rate for the others. A server sends its values
+ * to its players, as both sides work out the tunnel and it has to match.
  */
 public final class GameplayConfig {
     public static final int RING_TIERS = 4, STARS = 5;
@@ -56,7 +39,7 @@ public final class GameplayConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FILE = Wormholes.MOD_ID + "_gameplay.json";
     private static final double MOST = 1000, MOST_ONE_IN = 1_000_000;
-    /** How far past the no-ring chance the old multiplier carried each ring count at 5,000 light-years, in percent. */
+    /** What the ring multiplier in files from before 2.1.0 added for each ring count, in percent. */
     private static final double[] LEGACY_RING_PERCENT = {0, 9, 18, 35};
     private static GameplayConfig instance = new GameplayConfig();
     private static volatile GameplayConfig synced;
@@ -92,7 +75,7 @@ public final class GameplayConfig {
     private Boolean distortionsAvoidBases, bossHardModeAlwaysOn, monitorBreaksFromElectricMoves, monitorBreaksFromOtherMoves,
             hyperspaceLegendaries, wormholeLegendaries;
 
-    /** "1 in N" for each ring count; the defaults round the game's chances at 5,000 light-years (1%, 10%, 19%, 36%) to 1 in 100, 10, 5 and 3. */
+    /** The defaults round the game's chances at 5,000 light-years (1%, 10%, 19% and 36%). */
     public static final class ShinyOdds {
         public double noRings = 100;
         public double oneRing = 10;
@@ -117,7 +100,7 @@ public final class GameplayConfig {
             }
         }
 
-        /** The chance from 0 to 1: 0 is never, and 1 or less is always. */
+        /** A setting of 0 is never. */
         public double chance(int rings) {
             double oneIn = get(rings);
             return oneIn <= 0 ? 0 : Math.min(1, 1 / oneIn);
@@ -292,8 +275,10 @@ public final class GameplayConfig {
         if (!BOTH.equals(legendaryMonuments)) legendaryMonuments = MONUMENTS;
     }
 
-    /** A file from before 2.1.0: its base percent and multiplier give each ring count's chance at 5,000 light-years. One left
-     *  at the old defaults (1% and 1) takes the new rounded defaults instead. */
+    /**
+     * Files from before 2.1.0 have a base percent and a multiplier instead. One left at the old defaults takes
+     * the new ones.
+     */
     private void migrate() {
         double base = wormholeBaseShinyChance == null ? 1 : Math.min(100, number(wormholeBaseShinyChance));
         double perRing = wormholeShinyMultiplierPerRing == null ? 1 : number(wormholeShinyMultiplierPerRing);
@@ -313,12 +298,11 @@ public final class GameplayConfig {
         return value <= 0 ? 0 : Math.max(1, Math.min(MOST_ONE_IN, value));
     }
 
-    /** A legendary or Ultra Beast "1 in N": 0 (or anything below 0 or not a number) is Cobblemon's own rate. */
+    /** 0, or anything that isn't a positive number, means Cobblemon's own rate. */
     private static double specialOneIn(double value) {
         return !Double.isFinite(value) || value <= 0 ? 0 : Math.max(1, Math.min(MOST_ONE_IN, value));
     }
 
-    /** The "1 in N" a legendary or Ultra Beast setting rolls at: its own value, or Cobblemon's shiny rate when it's 0. */
     public static float specialShinyRate(double oneIn) {
         return oneIn > 0 ? (float) oneIn : Math.max(1f, Cobblemon.INSTANCE.getConfig().getShinyRate());
     }
@@ -338,7 +322,7 @@ public final class GameplayConfig {
         return map;
     }
 
-    /** The weight of each key, 1 when it's missing. With others, any other keys in read are kept too, as species names. */
+    /** 1 for a missing key. With others, any other keys in read are kept too, as species names. */
     private static Map<String, Double> weights(Map<String, Double> read, List<String> keys, boolean others) {
         Map<String, Double> map = new LinkedHashMap<>();
         for (String key : keys) {
@@ -358,13 +342,13 @@ public final class GameplayConfig {
         return new LinkedHashMap<>(from);
     }
 
-    /** How much a colour's wormholes are weighted (the colour names in COLOURS; the game's blue is WATER). */
+    /** The game's blue is WATER. */
     public double colourWeight(String colour) {
         Double value = wormholeColourWeights.get(colour.toLowerCase(Locale.ROOT));
         return value == null ? 1 : value;
     }
 
-    /** How much a white wormhole is weighted towards this Ultra Beast's world (1 for any not listed). */
+    /** 1 for any not listed. */
     public double ultraBeastWeight(String species) {
         String name = species.substring(species.indexOf(':') + 1).toLowerCase(Locale.ROOT);
         Double value = ultraBeastWorldWeights.get(name);

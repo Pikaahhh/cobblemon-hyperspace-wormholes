@@ -25,9 +25,8 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * The Ultra Plant's statue Xurkitrees (aspect PlantXurkitrees.STATUE) drawn from meshes kept on the graphics card: they never move, but Cobblemon would pose their 264 bones and send all 419 cubes again every frame.
- * The first time one is drawn, Cobblemon's renderer draws it once into buffers of ours (one per render type, so the glow layer too) that are kept as vertex buffers, and from then on only those are drawn where it stands (mixin/StatueMeshMixin).
- * It is rebuilt when its light, turn or size differs from the kept one's, drawn Cobblemon's way once it leaves the pose (the zone's Xurkitree waking) or while an Iris shaderpack is on, and meshes go when the statue unloads or the world changes.
+ * Draws the Ultra Plant's statues from kept vertex buffers. Cobblemon would pose all 264 bones of each one again
+ * every frame. Not used under an Iris shader pack.
  */
 public final class StatueMeshes {
     private record Part(RenderType type, VertexBuffer buffer) {}

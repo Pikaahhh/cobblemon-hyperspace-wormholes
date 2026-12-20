@@ -24,14 +24,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-/**
- * The boss's side in one trainer's battle: a wild actor over that battle's copy of the boss (whose entity is the one real
- * boss). It never chooses by itself when Showdown asks: it waits until Boss.round has every trainer's choice, then asks each
- * battle's actor for its plan (Cobblemon's strong battle AI, or the Rules' AI) and decides one: the boss's attack in one
- * battle, its ultimate, a move that hits every foe used in every battle (use), or a pass everywhere else. While a LegendWave
- * has taken the boss's place (wave) it chooses for the legendaries right away and has no entity of its own, or Cobblemon
- * would recall a fainted legendary as if this actor had sent it out. fitSlots gives a lopsided fight its one slot a side.
- */
+/** The boss's side in one trainer's battle. It waits for every trainer's choice (Boss.round) before it picks a move. */
 public final class BossActor extends PokemonBattleActor {
     private final BattleAI ai;
     boolean waiting, wave, lopsided;
@@ -55,17 +48,18 @@ public final class BossActor extends PokemonBattleActor {
         try {
             chosen = request.iterate(getActivePokemon(), (active, moveset, forceSwitch) -> waveAi.choose(active, getBattle(), getSide(), moveset, forceSwitch));
         } catch (RuntimeException e) {
-            // its tracker doesn't know a legendary on its first turn. A pass is no answer for a Pokemon that can move, Showdown
-            // would wait for this side for ever, and default settles every slot, so it has to be all of them.
+            // its tracker doesn't know a legendary on its first turn. Showdown takes no pass from a Pokemon that
+            // can move and would wait forever, so use default, which settles every slot
             Wormholes.LOGGER.warn("[wave] the AI failed to choose: {}", e.toString());
             chosen = request.iterate(getActivePokemon(), (active, moveset, forceSwitch) -> new DefaultActionResponse());
         }
         setActionResponses(chosen);
     }
 
-    /** None while the wave fights (FaintInstruction would recall the legendaries to it). With all of them down it is back:
-     *  a trainer's replacement sent out then finds no slot to face and looks for an actor with an entity, and without
-     *  one the send-out throws, the Pokemon stays in its ball and the battle waits forever. */
+    /**
+     * None while a wave fights, or a fainted legendary would be recalled to it. Once they're all down it has to
+     * be back: a trainer's next send-out looks for an actor with an entity, and throws without one.
+     */
     @Override
     public @Nullable PokemonEntity getEntity() {
         if (wave) {
@@ -74,14 +68,14 @@ public final class BossActor extends PokemonBattleActor {
         return super.getEntity();
     }
 
-    /** From the boss, here or not: without a position PokemonBattle.checkFlee would call the battle fled. */
+    /** Without a position, PokemonBattle.checkFlee calls the battle fled. */
     @Override
     public @Nullable Pair<ServerLevel, Vec3> getWorldAndPosition() {
         PokemonEntity boss = getPokemon().getEntity();
         return boss == null ? null : new Pair<>((ServerLevel) boss.level(), boss.position());
     }
 
-    /** After Cobblemon makes the slots and before Showdown sends anything that names them (WaveSlotsMixin). */
+    /** Has to run before Showdown sends anything that names the slots (WaveSlotsMixin). */
     public static void fitSlots(PokemonBattle battle) {
         for (BattleActor actor : battle.getSide2().getActors()) {
             if (!(actor instanceof BossActor boss) || !boss.lopsided) continue;
@@ -90,7 +84,7 @@ public final class BossActor extends PokemonBattleActor {
         }
     }
 
-    /** The Pokemon facing this one in a lopsided fight, or null in any other battle (BossSendOutMixin). */
+    /** Null unless the fight is lopsided. */
     public static @Nullable ActiveBattlePokemon opposite(ActiveBattlePokemon active) {
         List<ActiveBattlePokemon> foes = active.getActor().getSide().getOppositeSide().getActivePokemon();
         for (BattleActor actor : active.getActor().getBattle().getSide2().getActors()) {

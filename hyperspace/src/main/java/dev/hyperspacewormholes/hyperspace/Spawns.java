@@ -59,13 +59,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
-/**
- * Wild Pokemon in Hyperspace. Each trip gets a pool (3 common, 2 uncommon, 2 rare and 1 ultra-rare from the hyperspace
- * tag, picked by type and stars), and they spawn around you with alpha herds, levels and shiny odds from the ring.
- * A list entry can name a form after the species, like "vulpix alolan" (Listed).
- * Also handles the legendary and Mega bosses and their announcements, clears leftovers, and blocks Cobblemon's normal
- * spawns there. Herd followers only path where they fit.
- */
+/** Wild Pokemon and bosses in Hyperspace. Each trip gets its own small pool, picked by type and stars. */
 public class Spawns {
     public static int maxNearby = 9;
     private static final int[] POOL_SIZES = {3, 2, 2, 1};
@@ -117,12 +111,11 @@ public class Spawns {
     private static final Map<Integer, Integer> sweeping = new HashMap<>();
 
     /**
-     * One entry of the hyperspace or legendaries list: a species ("vulpix" or "cobblemon:vulpix"), then any words to pass
-     * to PokemonProperties ("vulpix alolan"). form is the species' form with one of those words as an aspect, or null. Its
-     * types and base stats are used instead of the species' own.
+     * One entry of the hyperspace or legendaries list: a species, then any words for PokemonProperties ("vulpix
+     * alolan"). form is the one those words name, or null.
      */
     public record Listed(Species species, String words, FormData form) {
-        /** How a trip's legendary is saved: the species' name, then the words. */
+        /** How a trip's legendary is saved. */
         public String name() {
             String path = species.getResourceIdentifier().getPath();
             return words.isEmpty() ? path : path + " " + words;
@@ -140,7 +133,7 @@ public class Spawns {
             return form == null ? species.getPrimaryType() : form.getPrimaryType();
         }
 
-        /** What the maps are sent (MapDistortions): the species' id, then its form's aspects. */
+        /** What the maps are sent: the species id, then the form's aspects. */
         String shown() {
             String id = species.getResourceIdentifier().toString();
             return form == null || form.getAspects().isEmpty() ? id : id + " " + String.join(" ", form.getAspects());
@@ -173,7 +166,7 @@ public class Spawns {
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> load(server.getResourceManager()));
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (!level.dimension().equals(Hyperspace.HYPERSPACE) || !(entity instanceof PokemonEntity pokemon) || !pokemon.getPokemon().isWild()) return;
-            // the Hoopa event's boss and the legendaries it rings in aren't island spawns (no BORN stamp)
+            // the Hoopa event's Pokemon aren't island spawns
             if (HoopaEvent.ours(entity)) return;
             if (Zones.leftover(entity.blockPosition(), pokemon.getPokemon().getPersistentData().getLong(BORN))) leftovers.add(entity);
         });
@@ -324,8 +317,10 @@ public class Spawns {
         return min + random.nextInt(DonutBoosts.maxLevel(stars) - min + 1);
     }
 
-    /** A herd's followers: the leader's pre-evolutions, or its own kind if it has none. They're in the leader's form where
-     *  they have it, so Alolan Ninetales brings Alolan Vulpix but Hisuian Typhlosion brings a regular Quilava. */
+    /**
+     * The leader's pre-evolutions, or its own kind if it has none. Alolan Ninetales brings Alolan Vulpix, but
+     * Hisuian Typhlosion brings a regular Quilava as it has no Hisuian form.
+     */
     static List<Listed> herdKinds(Listed leader) {
         Species species = leader.species();
         List<Listed> kinds = new ArrayList<>();
@@ -381,7 +376,7 @@ public class Spawns {
         for (ServerPlayer player : level.players()) {
             WorldData.Trip trip = data.trips.get(player.getUUID());
             if (trip == null || trip.island != starterTrip.island || trip.legendaryDone) continue;
-            // Progression: no legendary on this player's trip until they've beaten Hoopa
+            // in Progression, none until the player has beaten Hoopa
             if (!dev.hyperspacewormholes.wormholes.modes.HwModes.hyperspaceLegendaryAvailable(player)) {
                 trip.legendaryDone = true;
                 trip.legendaryPending = false;
@@ -398,7 +393,7 @@ public class Spawns {
             trip.legendaryDone = true;
             trip.legendaryPending = false;
             data.setDirty();
-            // Progression's legendary trip advancement comes when the legendary does (Standard's on arrival, Trips)
+            // Standard gives this on arrival (Trips)
             if (dev.hyperspacewormholes.wormholes.modes.HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
             announce(level, player, species, random);
             OtherPlayersLegendaries.sync(level);
@@ -409,7 +404,7 @@ public class Spawns {
         Species species = legend.species();
         Pokemon pokemon = legend.create(level(stars(trip), random));
         PokemonProperties.Companion.parse("ability=" + GUARD).apply(pokemon);
-        // a form named in the list is kept, so the strongest form is only rolled for a bare species
+        // a form named in the list is kept, so only a bare species rolls for its strongest one
         String[] forms = legend.words().isEmpty() ? STRONGEST.get(species.getResourceIdentifier().getPath()) : null;
         if (forms != null) {
             PokemonProperties.Companion.parse(forms[RandomSource.create(trip.poolSeed).nextInt(forms.length - 1)]).apply(pokemon);
@@ -419,7 +414,6 @@ public class Spawns {
         pokemon.getPersistentData().putUUID(OWNER, owner.getUUID());
         if (random.nextFloat() < Math.max(alphaChance(trip), trip.legendaryAlpha) && WormholePokemon.mayBeAlpha(owner.server, species)) pokemon.setAlpha(true);
         pokemon.setScaleModifier(2f);
-        // Shiny odds from the settings (Cobblemon's own rate by default), times the donut's shiny rolls
         int rolls = Math.max(1, trip.shiny);
         if (random.nextFloat() < rolls / GameplayConfig.specialShinyRate(GameplayConfig.get().hyperspaceLegendaryShinyOneIn)) pokemon.setShiny(true);
         pokemon.setCurrentHealth(pokemon.getMaxHealth());
@@ -497,7 +491,6 @@ public class Spawns {
         return names;
     }
 
-    /** The entries whose species Cobblemon has implemented, without repeats. */
     private static List<Listed> listed(List<String> entries, String list) {
         List<Listed> found = new ArrayList<>();
         for (String entry : entries) {
@@ -507,10 +500,7 @@ public class Spawns {
         return found;
     }
 
-    /**
-     * Reads one entry, in the same format as the wormhole lists (WormholePokemon.candidate). Null if there's no such
-     * species or PokemonProperties can't read it. list is the file's name for the warnings, or null to not log any.
-     */
+    /** Same format as the wormhole lists. list is the file's name for warnings, or null to log nothing. */
     static Listed listed(String entry, String list) {
         String[] parts = entry.trim().toLowerCase(Locale.ROOT).split("\\s+");
         Species species = find(parts[0]);
@@ -641,7 +631,7 @@ public class Spawns {
                 || species.getLabels().contains("legendary") || species.getLabels().contains("mythical");
     }
 
-    /** The legendaries a trip can have, in Cobblemon's species order. */
+    /** In Cobblemon's species order. */
     public static List<Listed> legendPool() {
         List<Listed> pool = new ArrayList<>();
         boolean monuments = GameplayConfig.get().leaveToMonuments() && FabricLoader.getInstance().isModLoaded("legendarymonuments");
@@ -673,12 +663,11 @@ public class Spawns {
         return pools.computeIfAbsent(tier + " " + types + " " + seed, key -> pick(types, tier, seed));
     }
 
-    /** The pool a trip with these stars, types and seed would get. */
     static List<List<Listed>> roll(int stars, List<String> types, long seed) {
         return pick(types, tier(Math.max(1, stars)), seed);
     }
 
-    /** How many times the Pokemon lists have been read, to tell when a pool worked out earlier is out of date. */
+    /** Goes up every time the lists are read. */
     static int loads() {
         return loads;
     }

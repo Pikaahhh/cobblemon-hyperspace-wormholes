@@ -17,12 +17,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Puts the map icons (MapIcons) on JourneyMap's minimap and fullscreen map as marker overlays: a distortion icon at
- * each spatial distortion in the Overworld. Hovering one on the fullscreen map shows its card (HyperspaceCard), or just its
- * stars and types as the marker's title if JourneyMap's fullscreen class can't be found. Display only; the markers are put
- * up again when the list changes, on a new world and whenever JourneyMap has dropped them (checked every second).
- * It all goes through JourneyMap's client API by reflection (journeymap.api.client.impl.ClientAPI.INSTANCE, which takes
- * overlays from any mod id), so JourneyMap isn't needed to build or run.
+ * Spatial distortions on JourneyMap, through its API by reflection so it isn't needed to build or run.
+ * JourneyMap can drop markers, so they're checked every second.
  */
 public final class JourneyMapIcons {
     private static final String IMPL = "journeymap.api.client.impl.ClientAPI";
@@ -94,7 +90,7 @@ public final class JourneyMapIcons {
         if (probe == null) probe = overlay;
     }
 
-    /** A marker's overlay listener. It only follows the mouse; clicks are left to the map. */
+    /** Clicks are left to the map. */
     private static Object listen(MapDistortions.Mark mark, Object proxy, Method method, Object[] args) throws Throwable {
         switch (method.getName()) {
             case "onMouseMove" -> hovered = mark;

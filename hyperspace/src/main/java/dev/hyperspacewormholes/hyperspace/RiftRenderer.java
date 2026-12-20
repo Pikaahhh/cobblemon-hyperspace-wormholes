@@ -36,10 +36,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * Draws a Rift, Z-A's spatial distortion or Hoopa's portal opening, as pixel art flat on the wall. The textures in
- * textures/effect/rift are frame grids drawn at true size (16 pixels a block), so the hole can grow, spin and shrink
- * without a texel changing size; this only picks cells and nudges them by whole pixels. A distortion's label (name,
- * stars, types) fades in above it when you look at it from within LABEL_RANGE.
+ * Draws a Rift as pixel art flat on the wall, always at 16 pixels a block. The textures in textures/effect/rift
+ * are grids of frames.
  */
 public class RiftRenderer extends EntityRenderer<Rift> {
     private static final float PX = 1 / 16f;
@@ -132,7 +130,7 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         }
     }
 
-    /** This frame's rifts while a shader pack is on, drawn after its last pass so it can't shade them or change their blending. */
+    /** With a shader pack on, rifts wait here until after its last pass. */
     private static final List<Consumer<MultiBufferSource>> QUEUED = new ArrayList<>();
 
     public static void register() {
@@ -140,7 +138,8 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         ShaderPacks.onFinished(context -> {
             if (QUEUED.isEmpty()) return;
             MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
-            // packs jitter the depth by up to a pixel for anti-aliasing, which at an angle is more than the gap to the wall
+            // packs jitter the depth by up to a pixel for anti-aliasing, which at an angle is more than the gap
+            // to the wall
             RenderSystem.polygonOffset(-1, -4);
             RenderSystem.enablePolygonOffset();
             QUEUED.forEach(draw -> draw.accept(buffers));
@@ -156,7 +155,6 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         shadowRadius = 0;
     }
 
-    // dark parts blend over the wall and light parts add light; nearest sampled, depth tested, no depth write
     private static RenderType type(String name, RenderStateShard.TransparencyStateShard blend, ResourceLocation texture) {
         return RenderType.create(name, DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS, 1536, false, true,
                 RenderType.CompositeState.builder()
@@ -266,7 +264,7 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         vc.addVertex(m, -1, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
         vc.addVertex(m, width, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
         vc.addVertex(m, width, -1, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
-        // Font turns a colour with almost no alpha opaque, which would flash at the ends of the fade
+        // Font makes a colour with almost no alpha opaque, which would flash at the ends of the fade
         int colour = Math.max(4, Math.round(fade * 255)) << 24 | 0xFFFFFF;
         float y = 0;
         for (FormattedCharSequence line : lines) {

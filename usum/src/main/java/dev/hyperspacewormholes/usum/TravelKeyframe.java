@@ -13,10 +13,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Action effect keyframe {@value #TYPE}: waits while a projectile or beam front crosses the real gap between the user
- * and its target, so the impact keyframes after it fire on arrival: the centre-to-centre distance divided by "speed"
- * (blocks a second), kept between "min" and "max" seconds, plus "add" seconds; "fallback" seconds when there is no
- * target. Example: {"type": "horizons_movefx:travel", "speed": 14, "min": 0.1, "max": 2.5}.
+ * Waits while a projectile crosses the gap to its target, so the impact after it lands on time. speed is in
+ * blocks a second. min, max, add (extra time) and fallback (for when there's no target) are in seconds.
+ * {"type": "horizons_movefx:travel", "speed": 14, "min": 0.1, "max": 2.5}
  */
 public class TravelKeyframe implements ActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:travel";

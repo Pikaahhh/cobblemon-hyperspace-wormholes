@@ -9,11 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * No placing blocks in the Ultra Space dimensions but in creative (UltraNoBuilding). Runs on the client too, so it
- * never shows a block the server won't place; this catches the placements that don't come through UltraNoUseOnMixin (a
- * lily pad put on water, another mod's own placing).
- */
+/** Catches placing that doesn't come through UltraNoUseOnMixin, like a lily pad on water. */
 @Mixin(BlockItem.class)
 public class UltraNoPlacingMixin {
     @Inject(method = "place", at = @At("HEAD"), cancellable = true)

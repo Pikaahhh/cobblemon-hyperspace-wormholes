@@ -13,9 +13,12 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Action effect keyframe {@value #TYPE}: moves the drawn model of the user ("who": "user") or of the targets ("target") along a curve, starting "delay" seconds after the keyframe, without moving the entity itself (render only, client.ModelMotion).
- * Each of "keys" is [seconds, forward, up, side, pitch, yaw, roll, scale side, scale up, scale forward, reach]: blocks along the Pokemon's facing, up and to its right, degrees about its body centre (pitch nose up, yaw to its left, roll to its right), the model's scale along its side, up and facing axes about its feet (1 as it is, 0 hidden), and reach, a share of the real distance to the Pokemon on the other side added to forward so a spot given next to the target lands on the real target at any battle spacing.
- * Values run in straight lines between keys and the model is back where it stands after the last. Example: {"type": "horizons_movefx:model_motion", "who": "user", "keys": [[0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0], [0.3, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1], [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]]}.
+ * Moves the drawn model of the "user" or "target" along a curve. The entity itself stays where it is.
+ * <p>A key is [seconds, forward, up, side, pitch, yaw, roll, scale side, scale up, scale forward, reach].
+ * Distances are in blocks (side is to the Pokemon's right), angles in degrees about its body centre. reach adds
+ * that share of the distance to the other Pokemon to forward, so 1 lands on it however far apart they are.
+ * {"type": "horizons_movefx:model_motion", "who": "user",
+ *   "keys": [[0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0], [0.3, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1]]}
  */
 public class ModelMotionKeyframe implements ActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:model_motion";

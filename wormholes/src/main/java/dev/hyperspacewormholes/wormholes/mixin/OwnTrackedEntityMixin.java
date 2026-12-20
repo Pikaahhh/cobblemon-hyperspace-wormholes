@@ -7,10 +7,7 @@ import org.spongepowered.asm.mixin.Shadow;
 
 import java.util.List;
 
-/**
- * Takes something back from the clients it no longer exists for (OwnEncounters.give: a ball that hits a player's own
- * Pokemon).
- */
+/** For something already sent that becomes one player's, like a ball that hits their own Pokemon. */
 @Mixin(targets = "net.minecraft.server.level.ChunkMap$TrackedEntity")
 public abstract class OwnTrackedEntityMixin implements OwnEncounters.Tracked {
     @Shadow

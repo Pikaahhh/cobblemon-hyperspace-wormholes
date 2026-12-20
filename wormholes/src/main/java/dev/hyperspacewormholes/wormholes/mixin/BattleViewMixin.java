@@ -11,11 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Leaves out the first-person hand while the battle camera is in use, and the view bobbing and hurt tilt GameRenderer
- * puts on the projection, so the only shake on a battle shot is the move animations' camera_shake, and gives the world
- * the shot's field of view. Optional (require 0).
- */
+/** Drops the hand, view bobbing and hurt tilt from battle shots, and sets their field of view. */
 @Mixin(GameRenderer.class)
 public abstract class BattleViewMixin {
     @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true, require = 0)

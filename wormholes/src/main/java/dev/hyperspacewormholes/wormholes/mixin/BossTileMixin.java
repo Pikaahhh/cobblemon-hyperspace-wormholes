@@ -10,11 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Leaves out Cobblemon's info tile for the opposing side's Pokemon while the boss HP bar (BossHud) shows. Cancelling the
- * tile also skips what other mods draw at its end, such as Mega Showdown's stat change boxes, which the boss bar shows under
- * itself instead. It still runs the tile's animations, or a wave's first legendary would never replace the boss in its slot.
- */
+/** Hides the opponent's info tile while BossHud shows. */
 @Mixin(value = BattleOverlay.class, remap = false)
 public abstract class BossTileMixin {
     @Inject(method = "drawTile", at = @At("HEAD"), cancellable = true)
@@ -22,7 +18,7 @@ public abstract class BossTileMixin {
                                                    boolean left, int rank, PokedexEntryProgress dexState, boolean hasCommand,
                                                    boolean isHovered, boolean isCompact, CallbackInfo ci) {
         if (!left && BossHud.hidesOpponentTiles()) {
-            // the tile's animations are also what swaps a new Pokemon into its slot, which the target picker reads
+            // the animations also swap a new Pokemon into its slot, so they still have to run
             pokemon.animate(tickDelta);
             ci.cancel();
         }

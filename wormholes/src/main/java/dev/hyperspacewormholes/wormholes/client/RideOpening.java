@@ -4,23 +4,15 @@ import dev.hyperspacewormholes.wormholes.ride.WarpTunnel;
 import net.minecraft.util.Mth;
 
 /**
- * The opening shot of every Ultra Warp Ride, with Ultra Sun and Ultra Moon's camera path, lens and timing: for the
- * first WarpTunnel.OPENING_TICKS of a ride the legend flies down a corridor of light. The camera sits beside its flight
- * line while it comes past (70 frames), holds on it (15), swings round behind it and falls back as it flies off towards
- * the hole at the corridor's end (102), then flies in after it over HANDOVER frames into the ride camera (RideCamera).
- * Nobody steers until it ends (RideClient), and the server starts the stamina clock after it too.
- * <p>
- * Everything is in game units (RideCamera.unit turns them into blocks), x to the legend's left, y up and z forward, at
- * 30 frames a second. The legend stays where the ride holds it: the camera and the corridor move round it. The camera
- * keys are its eye and the point it looks at, at the start, the hold and the far end, for Solgaleo and for Lunala. The
- * corridor is a cone from its mouth (the hole's rim, mouth()) back to its near end (nearEnd()), its radius scaled by
- * scale(). RideOpeningRenderer draws it.
+ * The shot that opens every ride, timed to Ultra Sun and Ultra Moon's. The legend stays where it is, and the
+ * camera and corridor move round it. In game units: x to the legend's left, y up, z forward. Frames are 30 a
+ * second.
  */
 public final class RideOpening {
     public static final float FOV = 35f;
     public static final float MOUTH_RADIUS = 781.5f;
     public static final float NEAR_RADIUS = 3023.5f;
-    /** The game frame the tunnel starts to show through the corridor's mouth. */
+    /** The frame the tunnel first shows at the corridor's end. */
     public static final float HOLE_OPENS = 161f;
     private static final float FRAMES_PER_TICK = 30f / 20f;
     private static final float SIDE = 69f;
@@ -44,7 +36,7 @@ public final class RideOpening {
             {409.228f, 104.529f, 231.3f, -24.016f, 96.458f, 95.895f},
             {0f, 249.448f, -4007.1f, 0f, 97.724f, 558.126f},
     };
-    /** Frame, value and slope of the corridor's radius scale. */
+    /** Frame, value, slope. */
     private static final float[][] SCALE = {
             {0, 1.9054f, -0.00794f}, {153, 0.5f, 0f}, {178, 0.5f, 0.00201f}, {184, 0.81343f, 0.12018f},
             {204, 5.82474f, 0.29968f}, {205, 6.12299f, 0.1491f}, {206, 6.12299f, 0f},
@@ -63,12 +55,11 @@ public final class RideOpening {
         return RideClient.isActive() && RideClient.time(partialTick) < WarpTunnel.OPENING_TICKS + 1;
     }
 
-    /** The game frame the shot is on. */
     public static float frame(float partialTick) {
         return RideClient.time(partialTick) * FRAMES_PER_TICK;
     }
 
-    /** How far the camera has gone from the opening's shot to the ride camera, 0 to 1. */
+    /** From 0 to 1. */
     public static float toRide(float partialTick) {
         if (!playing(partialTick)) return 1f;
         float x = Mth.clamp((frame(partialTick) - HANDOVER_FROM) / HANDOVER, 0f, 1f);
@@ -76,7 +67,7 @@ public final class RideOpening {
         return 1 - left * left * left * (1 + 3 * x);
     }
 
-    /** The camera's eye and the point it looks at, from the legend. */
+    /** Eye, then the point it looks at, both relative to the legend. */
     public static float[] camera(float frame, boolean solgaleo) {
         float[][] keys = solgaleo ? SOLGALEO : LUNALA;
         float[] out = new float[6];
@@ -111,12 +102,12 @@ public final class RideOpening {
         return CORRIDOR_FROM + CORRIDOR_SPEED * frame;
     }
 
-    /** How far ahead of the legend the corridor's mouth is. */
+    /** Game units ahead of the legend. */
     public static float mouth(float frame) {
         return -3019.6f - corridor(frame) - legend(frame);
     }
 
-    /** How far ahead of the legend the corridor's near end is (it is behind, so this is negative). */
+    /** Negative, as it's behind the legend. */
     public static float nearEnd(float frame) {
         return -43511f - corridor(frame) - STRETCH_SHARE * stretch(frame) - legend(frame);
     }
@@ -130,7 +121,6 @@ public final class RideOpening {
         return b + 0.5f * s * (c - a + s * (2 * a - 5 * b + 4 * c - d + s * (3 * (b - c) + d - a)));
     }
 
-    /** How wide the corridor is, as a share of its own size. */
     public static float scale(float frame) {
         if (frame <= SCALE[0][0]) return SCALE[0][1];
         for (int i = 1; i < SCALE.length; i++) {

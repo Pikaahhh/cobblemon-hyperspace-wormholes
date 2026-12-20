@@ -16,18 +16,15 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * The held poses of the Pokemon on the mode screen (ModeStage) and the size each is drawn at. While one is held,
- * PosableModelModePoseMixin calls apply: every part goes back to its rest rotation, then each bone is turned by its
- * BENDS (degrees, as in Cobblemon's .animation.json files) and WIGGLES (small loops for breathing and wing beats).
- * Each held pose is measured so ModeStage can fit the whole Pokemon on screen. Latios, Latias and Ultra Necrozma (Light
- * That Burns the Sky at NECROZMA_MOMENT) face the bolt.
+ * The Pokemon's poses on the mode screen. Bends are in degrees, as in Cobblemon's animation files, and wiggles
+ * are the small loops on top.
  */
 public final class ModePoses {
     private record Bend(String bone, float x, float y, float z) {}
 
     private record Wiggle(String bone, int axis, float degrees, int cycles, float phase) {}
 
-    /** A pose for the models that have the bone marker (any model when it is null). */
+    /** For models that have the marker bone, or any model if it's null. */
     private record Held(@Nullable String marker, Bend[] bends, Wiggle[] wiggles) {}
 
     private static final int X = 0, Y = 1, Z = 2;
@@ -100,7 +97,7 @@ public final class ModePoses {
             bend("bone155", 3.0f, 0.0f, 0.0f), bend("bone156", -2.2f, 0.0f, 0.0f),
             bend("wing_membrane_hidden_left", 0.0f, 0.0f, 60.0f), bend("wing_membrane_hidden_right", 0.0f, 0.0f, -62.5f),
     };
-    /** The moment of Light That Burns the Sky that ULTRA_NECROZMA is (seconds, and ticks of BurnsSkyTimeline). */
+    /** In seconds. */
     public static final float NECROZMA_MOMENT = 12f;
 
     private static final Wiggle[] LATIOS_MOTION = {
@@ -119,13 +116,13 @@ public final class ModePoses {
             wiggle("bone185", Y, 4, 2, 0.4f), wiggle("torso", X, 1.5f, 2, 0.5f), wiggle("head", X, 2, 1, 0),
             wiggle("jaw", X, 4, 2, 1.2f), wiggle("bone14", Y, 3, 1, 0.9f),
     };
-    /** Each species' poses, the first whose marker bone the model has. Latios and Latias cover Mega Showdown's models too. */
+    /** The first one whose marker bone the model has. Latios and Latias have one for Mega Showdown's models too. */
     private static final Map<String, Held[]> SPECIES = Map.of(
             "latios", new Held[] {new Held("arm_left_2", LATIOS, LATIOS_MOTION), new Held(null, LATIOS_COBBLEMON, LATIOS_MOTION)},
             "latias", new Held[] {new Held("arm_left_2", LATIAS, LATIAS_MOTION), new Held(null, LATIAS_COBBLEMON, LATIAS_MOTION)},
             "necrozma", new Held[] {new Held(null, ULTRA_NECROZMA, ULTRA_NECROZMA_MOTION)});
 
-    /** Holds the next drawings of state in the species' pose, t seconds into the loop, seen through view. */
+    /** t is seconds into the loop. */
     public static void hold(PosableState state, String species, float t, Quaternionf view) {
         holding = state;
         held = SPECIES.get(species);
@@ -139,9 +136,8 @@ public final class ModePoses {
     }
 
     /**
-     * The measured box of state's Pokemon, {left, top, right, bottom, profile scale, head x, head y, jaw x, jaw y, facing x,
-     * facing y, up x, up y}, in drawProfilePokemon's units (NaN for a missing head or jaw bone), or null until it has been
-     * drawn once.
+     * {left, top, right, bottom, profile scale, head x, y, jaw x, y, facing x, y, up x, y} in
+     * drawProfilePokemon's units. NaN for a bone the model lacks, null until it has been drawn once.
      */
     public static float @Nullable [] bounds(PosableState state) {
         return BOUNDS.get(state);
@@ -190,7 +186,7 @@ public final class ModePoses {
         }
     }
 
-    /** Places the model as drawProfilePokemon does for ProfileTransformType.SUMMARY (after its scale(20)) and boxes it. */
+    /** Same transform as drawProfilePokemon with ProfileTransformType.SUMMARY. */
     private static void measure(PosableModel model, PosableState state) {
         if (!((Object) model.getRootPart() instanceof ModelPart root)) return;
         Float summaryScale = model.getProfileSummaryScale();
@@ -213,7 +209,7 @@ public final class ModePoses {
         if (box[0] < box[2] && box[1] < box[3]) BOUNDS.put(state, box);
     }
 
-    /** Every cube counts, visible or not, so the box is never smaller than what is drawn. */
+    /** Invisible cubes count too, so the box is never smaller than what's drawn. */
     private static void walk(ModelPart part, PoseStack stack, float[] box, Vector3f corner, @Nullable ModelPart head,
                              @Nullable ModelPart jaw) {
         stack.pushPose();

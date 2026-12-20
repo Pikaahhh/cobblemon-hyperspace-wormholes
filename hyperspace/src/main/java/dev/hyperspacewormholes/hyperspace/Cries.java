@@ -12,7 +12,7 @@ import net.minecraft.util.RandomSource;
 import java.util.Locale;
 import java.util.Map;
 
-/** Plays a Pokemon's cry from our own sounds when its model has no cry animation, using the right form's cry. */
+/** Plays our own cry sounds for Pokemon whose models have no cry animation. */
 public class Cries {
     private static final Map<String, String> ALIASES = Map.ofEntries(
             Map.entry("658.bond", "battle-bond"),

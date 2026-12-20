@@ -42,18 +42,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.DoubleFunction;
 
-/**
- * Hoopa throws a ring that opens into a portal, and a Pokemon steps out of it, as in Hoopa and the Clash of Ages.
- * The ring grows from a hoop into a square copy of Hoopa's waist ring (item hoopa_portal_closed) filled with the pink
- * swirl (hoopa_portal), then shrinks and flies back. Clients clip the Pokemon at the ring's plane (HoopaClip) so it
- * seems to come out of the swirl.
- */
+/** Hoopa throws a ring and a Pokemon steps out of it, as in Hoopa and the Clash of Ages. */
 public class HoopaSummon {
     private static final String TAG = "hyperspace_wormholes_hoopa_summon";
 
     /**
-     * Per-form throw data: clip names, the ticks the ring leaves and is caught, and the ring's start and end points
-     * (model px: left, up, ahead of the feet, before scale). With no catch clip the ring just vanishes at the horn.
+     * Clip names and ring positions for one form of Hoopa, in model pixels (left, up, ahead). Without a catch
+     * clip the ring just vanishes.
      */
     private record Thrower(String summon, String hold, String grab, int throwAt, int clipEnd, double[] ringFrom,
                            double[] ringTo, float ringPx, int catchAt, int catchEnd) {
@@ -61,7 +56,7 @@ public class HoopaSummon {
 
     private static final Thrower CONFINED = new Thrower("summon", null, null, 83, 99, HoopaFeed.RING_FROM, HoopaFeed.RING_FROM,
             HoopaFeed.RING_PX, 0, 0);
-    /** Unbound's clips: the ring is the upper right arm's wrist ring (wrist_ring_right3), thrown at 3.0 s and caught 0.5 s into the catch clip. */
+    /** Thrown from the wrist_ring_right3 bone 3 s into the clip. */
     private static final Thrower UNBOUND = new Thrower("hoopa_unbound_hyperspace/summon", "hoopa_unbound_hyperspace/hold",
             "hoopa_unbound_hyperspace/catch", 60, 90, new double[]{-15.45, 71.93, 49.17}, new double[]{-22.33, 79.85, 40.46},
             8, 10, 36);
@@ -70,16 +65,15 @@ public class HoopaSummon {
     private static final int GROW = 8, SETTLE = 4, FILL = 13, OUT_AT = 22, CRY_AFTER = 2, CLOSE_AFTER = 16, SHRINK = 12;
     private static final int LAND_AFTER = 4, LAND = 30, MIN_EMERGE = 30, CLIP_OFF_AFTER = 3;
     private static final double HOOPA_REACH = 24, MIN_INSIDE = 1.8, ROOM = 1.4, PAD = 0.8, GROUND_GAP = 0.3;
-    /** Blocks a tick the Pokemon moves through the ring; how far past it walkers end and fliers stop. */
+    /** Blocks and blocks a tick. */
     private static final double SPEED = 0.075, LEAP = 0.3, OUT_PAST = 0.9, FLY_PAST = 1.4, START_BEHIND = 0.3, DEPTH = 0.7;
-    /** A ring above: blocks a tick the Pokemon comes down, blocks over its head, and how much of its height the ring spans. */
+    /** For a ring overhead. */
     private static final double DROP_SPEED = 0.2, ABOVE_HEAD = 3, ABOVE_HEIGHT = 0.6;
     private static final double HOVER_DRIFT = 0.5, BOB = 0.1;
-    /** The ring model at scale 1 (blocks): inner width, bar thickness, centre to the middle of a bar. */
+    /** The ring model at scale 1, in blocks. */
     private static final float INSIDE = 36.4f / 16f, BAR = 5.2f / 16f, RIM = 20.8f / 16f;
-    /** The ring model's outer width at scale 1 (blocks); the hoop with no Hoopa about (0.45 blocks wide). */
     private static final float WIDTH = 46.8f / 16f, HOOP = 0.45f / WIDTH;
-    // how far past its size a ring overshoots opening and swells closing
+    // how far a ring overshoots its size as it opens
     private static final float SPRING = 1.4f;
     private static final double EASE = 1.6;
     private static final double BACK_SPEED = 1.1;
@@ -93,10 +87,7 @@ public class HoopaSummon {
     private static final List<Flight> flights = new ArrayList<>();
     private static final Set<UUID> ours = new HashSet<>();
 
-    /**
-     * A wrist ring as Hoopa wears it at a moment of its clip, facing yaw 0: position (model px: left, up, ahead),
-     * forearm direction and ring turn. Thrown rings leave along the forearm and come back the same way.
-     */
+    /** Where a ring sits on Hoopa's arm, in model pixels at yaw 0. Rings leave and come back along the forearm. */
     public record Wrist(double[] at, double[] fore, float[] turn) {
     }
 
@@ -196,10 +187,7 @@ public class HoopaSummon {
         }
     }
 
-    /**
-     * Fight version (HoopaEvent): the ring lies flat at ringY over ground, is thrown throwAt ticks from now, and the
-     * Pokemon drops out and is held with no AI. The ring then flies home to the wrist.
-     */
+    /** For the boss fight: the ring lies flat over the ground and the Pokemon drops out of it. */
     public static Summoning ringIn(PokemonEntity hoopa, PokemonEntity summoned, Vec3 ground, Vec3 toward, int throwAt,
                                    Wrist off, Wrist on, float ringPx, Vec3 thrownFrom, double ringY, double inside) {
         Run run = new Run();
@@ -256,7 +244,7 @@ public class HoopaSummon {
         });
     }
 
-    /** Starts a summon in front of the player; returns why it can't, or null. */
+    /** Returns why it can't, or null. */
     public static String start(ServerPlayer player, String properties, double distance) {
         ServerLevel level = player.serverLevel();
         PokemonEntity summoned;
@@ -282,7 +270,7 @@ public class HoopaSummon {
         run.normal = ahead.scale(-1);
         run.facing = HoopaFeed.yawTo(Vec3.ZERO, run.normal);
         run.centre = ground.add(0, inside / 2 + run.scale * BAR + GROUND_GAP, 0);
-        // models often reach past their hitbox, so start further back and come out further than half of it
+        // models often reach past their hitbox, so start further back and come out further
         double depth = Math.max(summoned.getBbWidth(), summoned.getBbHeight()) * DEPTH;
         double feet = run.centre.y - summoned.getBbHeight() / 2;
         run.in = new Vec3(run.centre.x, feet, run.centre.z).subtract(run.normal.scale(depth + START_BEHIND));
@@ -309,7 +297,6 @@ public class HoopaSummon {
         return null;
     }
 
-    /** The ring model's scale as wide as a thrown ring of this size. */
     static float hoopFor(float ringSize) {
         return ringSize / WIDTH;
     }
@@ -394,9 +381,9 @@ public class HoopaSummon {
         Thrower th = run.thrower;
         if (run.hoopa != null) {
             if (age == 0 && th.summon != null) HoopaFeed.send(run.hoopa, th.summon, run.hoopaYaw);
-            // a little before summon ends, so the clip never runs out into the idle
+            // a little early, so the clip never runs out into the idle
             if (th.hold != null && age == th.clipEnd - HOLD_EARLY) HoopaFeed.send(run.hoopa, th.hold, run.hoopaYaw);
-            // Confined carries on after its clip; Unbound stays put until it has its ring back
+            // Confined carries on after its clip, Unbound stays put until it has its ring back
             if (age <= th.clipEnd || th.hold != null) hold(run);
             if (age < th.throwAt && !run.keep) charge(run, age);
             if (age == th.throwAt) throwRing(run);
@@ -425,7 +412,7 @@ public class HoopaSummon {
             level.playSound(null, run.centre.x, run.centre.y, run.centre.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 1f, 1.2f);
         }
         if (age == run.done + CRY_AFTER && here) p.cry();
-        // walkers are let go at once and may wander off, so their clip ends as soon as they are through
+        // walkers are let go straight away and may wander off
         if (!run.flier && age == run.done + CLIP_OFF_AFTER) clip(run, false);
         if (run.flier && here && run.hovered != null && run.landAt < 0) hover(run);
 
@@ -534,10 +521,7 @@ public class HoopaSummon {
         return homing ? Math.pow(t, EASE) : 1 - Math.pow(1 - t, EASE);
     }
 
-    /**
-     * Spins the ring flat like a thrown hoop. The spin dies off with the speed and ends on a whole quarter turn,
-     * since the ring is square.
-     */
+    /** The spin ends on a quarter turn, since the ring is square. */
     private static float[] flightPoses(DoubleFunction<Vec3> way, int ticks, boolean homing, Quaternionfc from, Quaternionfc to, float size) {
         float[] poses = new float[ticks * POSE];
         Vec3 start = way.apply(0);
@@ -594,7 +578,7 @@ public class HoopaSummon {
         return from.scale(r * r).add(bend.scale(2 * r * s)).add(to.scale(s * s));
     }
 
-    // flies a ring off the wrist, or home to it, along the forearm; for rings that aren't part of a summon's run
+    // for rings that aren't part of a summon
     static void fly(ServerLevel level, Vec3 from, Vec3 to, float yaw, Wrist wrist, float size, int ticks, boolean homing, @Nullable Runnable done) {
         Quaternionf held = turnOf(yaw, wrist), lying = turned(yaw, FLAT);
         Display.ItemDisplay ring = ringDisplay(level, from, homing ? lying : held, size);
@@ -620,7 +604,6 @@ public class HoopaSummon {
         return false;
     }
 
-    // opening is fast, overshoots and settles; closing swells a touch, then snaps shut
     static void resize(@Nullable Display display, float from, float to, int ticks, boolean opening, Quaternionfc turn) {
         if (display == null) return;
         float[] poses = new float[ticks * POSE];
@@ -732,7 +715,6 @@ public class HoopaSummon {
         Vec3 up = run.above ? new Vec3(0, 0, 1) : new Vec3(0, 1, 0);
         double r = run.scale * RIM;
         for (int i = 0; i < count; i++) {
-            // a random spot along the square ring's bars
             double along = (run.level.getRandom().nextDouble() * 2 - 1) * r;
             boolean flat = run.level.getRandom().nextBoolean();
             double sign = run.level.getRandom().nextBoolean() ? r : -r;
@@ -819,7 +801,7 @@ public class HoopaSummon {
         sendClip(run.level, run.summoned, run.centre, run.normal, on);
     }
 
-    // tells nearby clients to hide whatever of the entity is behind the plane through point (normal points to the side that shows), or to stop
+    // the normal points to the side that still shows
     static void sendClip(ServerLevel level, net.minecraft.world.entity.Entity entity, Vec3 point, Vec3 normal, boolean on) {
         Clip clip = new Clip(entity.getId(), point.x, point.y, point.z, (float) normal.x, (float) normal.y, (float) normal.z, on);
         for (ServerPlayer player : level.players()) {

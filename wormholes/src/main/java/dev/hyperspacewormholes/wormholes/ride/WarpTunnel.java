@@ -4,11 +4,8 @@ import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The tunnel's shared layout, worked out the same way on both sides from the ride's seed: where each wormhole and ring is,
- * plus its colour, rings and rainbow. With the game's colours the rings are rolled from the light-years flown (a block of
- * tunnel is a light-year): none before 1,000, then one, two or the top tier (GAME_TOP_RINGS) by GAME_RING_ODDS for each
- * 500 light-years up to 4,500. band() is the game's distance step (one per 500, at most 10) that the shiny and legendary
- * odds go by. Golden rings thin out between GOLD_THIN_FROM and GOLD_THIN_TO light-years.
+ * Where each wormhole and golden ring is in the tunnel. Both sides work it out from the ride's seed, so it has
+ * to give the same answer on each. One block is a light-year.
  */
 public final class WarpTunnel {
     public static final int OPENING_TICKS = 141;

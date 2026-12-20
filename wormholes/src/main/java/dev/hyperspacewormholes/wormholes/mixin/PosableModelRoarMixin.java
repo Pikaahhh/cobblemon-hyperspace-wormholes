@@ -15,11 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Map;
 
-/**
- * Poses the legend's roar on top of Cobblemon's animation (head up, mouth open), and Necrozma looking straight up with
- * its mouth open for Light That Burns the Sky when its own animation is missing, then tells BurnsSkyClient where the
- * posed head and mouth are so the ball grows in front of the mouth.
- */
+/** Poses a legend's roar on top of Cobblemon's animation, and tells BurnsSkyClient where Necrozma's mouth ended up. */
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class PosableModelRoarMixin {
     private static final float NECK_LIFT = 18f * Mth.DEG_TO_RAD;

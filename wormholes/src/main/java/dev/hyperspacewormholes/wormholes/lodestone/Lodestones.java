@@ -23,10 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Named lodestones as places waystone wormholes lead to. The name is the item's, given in an anvil
- * (LodestoneBlockEntity); dropped lodestones keep it through their loot table, whichever pack it comes from.
- */
+/** Named lodestones, which waystone wormholes can lead to. The name is given in an anvil. */
 public final class Lodestones {
     public static final BlockEntityType<LodestoneBlockEntity> BLOCK_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
             Wormholes.id("lodestone"), BlockEntityType.Builder.of(LodestoneBlockEntity::new, Blocks.LODESTONE).build(null));

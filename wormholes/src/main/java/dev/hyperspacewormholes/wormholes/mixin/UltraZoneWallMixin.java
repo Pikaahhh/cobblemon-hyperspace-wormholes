@@ -10,10 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * The edge of an Ultra Space Wilds zone (see Zone) as an invisible wall: a player, or what a player rides, can't move
- * out of the zone's walk mask or up past its ceiling. Whatever part of a move would cross is dropped after the block
- * collisions, so they stop at the edge and slide along it. Runs on the client and the server; someone already outside
- * (a teleport) moves freely and UltraZones brings them back.
+ * An invisible wall at the edge of a zone. The part of a move that would cross it is dropped, so players slide
+ * along it. Anyone already outside moves freely until UltraZones brings them back.
  */
 @Mixin(Entity.class)
 public abstract class UltraZoneWallMixin {

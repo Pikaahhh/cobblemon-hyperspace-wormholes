@@ -24,8 +24,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /**
- * One template tile of a zone (ZoneStructure), placed through vanilla's StructureTemplate. It saves only the tile's and processor list's names, and reads the template when a chunk is built, not when the chunk holding the start loads (TemplateStructurePiece would, on every load, for all of a zone's tiles).
- * Each chunk gets its own settings, as neighbouring chunks can build at once: the shape and water are as the template and the processors say (no edge updates, no fluid ticks), and IN_CHUNK comes first since vanilla runs the processors over a whole tile before it clips, and they may only read the chunk being built.
+ * One template tile of a zone, read when a chunk is built. TemplateStructurePiece would read every tile whenever
+ * the starting chunk loads. IN_CHUNK comes first because vanilla runs the processors over the whole tile before
+ * clipping it.
  */
 public class ZoneTilePiece extends StructurePiece {
     public static final StructurePieceType TYPE = (context, tag) -> new ZoneTilePiece(tag);

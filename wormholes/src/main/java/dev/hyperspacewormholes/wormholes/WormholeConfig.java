@@ -10,10 +10,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * The config file, config/hyperspace_wormholes.json, which says which Pokemon can be ridden into a wormhole (the way
- * home out of the Ultra Space Wilds and the Ultra Beast worlds takes you on foot or on any mount), and whether the
- * tunnel's Pokemon wormholes use the game's colours (gameWormholeColours, the default: red, green, yellow and blue,
- * each to its Ultra Space Wilds world) or difficulty colours (green, orange, red, mostly to the Overworld).
+ * config/hyperspace_wormholes.json: which Pokemon can be ridden into a wormhole, and whether wormholes use the
+ * game's colours or difficulty colours.
  */
 public final class WormholeConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

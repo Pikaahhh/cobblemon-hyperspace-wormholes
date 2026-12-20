@@ -28,14 +28,16 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The Pokemon past each Ultra Space Wilds wormhole colour, from data/hyperspace_wormholes/wormhole_pools/(red, green,
- * yellow, blue).json: {"pokemon": ["swellow", {"pokemon": "dragonite", "weight": 3, "level": "60-70"}],
- *  "legendaries": ["articuno", {"pokemon": "rayquaza", "party": ["kyogre", "groudon"]}]}.
- * An entry is a species name (with any aspects after it, as in Pokemon tags) or an object with optional weight (relative,
- * default 1, 0 or less leaves it out), level (one number or a range, default: the mod's own level) and party (species the
- * player needs in their party for that one to come). "replace" works as in tags: true (the default) drops the files
- * before it and false adds to them. Ultra Beast worlds aren't covered. The older Wilds tags (wilds_cliff and so on)
- * aren't read, and a datapack still shipping one gets a warning in the log.
+ * The Pokemon past each Wilds wormhole, from data/hyperspace_wormholes/wormhole_pools/ (red, green, yellow and
+ * blue).json.
+ * <pre>
+ * {
+ *   "pokemon": ["swellow", {"pokemon": "dragonite", "weight": 3, "level": "60-70"}],
+ *   "legendaries": ["articuno", {"pokemon": "rayquaza", "party": ["kyogre", "groudon"]}]
+ * }
+ * </pre>
+ * weight defaults to 1, and 0 leaves it out. party is what the player needs with them for it to come. "replace":
+ * false adds to the files before it.
  */
 public final class WormholePools implements SimpleSynchronousResourceReloadListener {
     private static final String DIRECTORY = "wormhole_pools";
@@ -67,7 +69,7 @@ public final class WormholePools implements SimpleSynchronousResourceReloadListe
         };
     }
 
-    /** The four Wilds colours' pools (red, green, yellow, blue), as the Item Analyser draws from all of them. */
+    /** The four colours' pools. */
     public static List<Pool> wilds() {
         return List.of(WormholeType.RED, WormholeType.GREEN, WormholeType.YELLOW, WormholeType.WATER).stream()
                 .map(type -> pools.getOrDefault(colourName(type), Pool.EMPTY)).toList();

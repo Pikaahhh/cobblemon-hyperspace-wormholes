@@ -18,9 +18,8 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * The Ultra Crater, placed from block templates of the game's Ultra Crater (data/hyperspace_wormholes/crater_formations): the big yellow crater plateau with its green path, whole craters scattered over the plain round it, Celesteela launch towers (a red spire in a root mound), steaming root mounds and a few lone steam vents.
- * Plateaus and craters come from CraterLayout (one plateau per big cell, one crater per CRATER_CELL); towers and mounds go one per small cell, kept off the plateaus and craters (up to ATTEMPTS spots). Every small shape keeps its own reach in from its cell's edge, so two in neighbouring cells never meet.
- * All the dirt is an even mix of dirt and coarse dirt picked by a position hash, and each chunk builds its columns straight from the templates, cutting the plain down to a template's top and running its bottom row down to the plain so nothing floats or gets buried.
+ * The Ultra Crater's plateaus, craters, launch towers, root mounds and vents, built from the game's own models.
+ * Small shapes keep their whole reach inside their cell, so neighbours never meet.
  */
 public class UltraCraterFeature extends CellFeature {
     private static final String FOLDER = "crater_formations";

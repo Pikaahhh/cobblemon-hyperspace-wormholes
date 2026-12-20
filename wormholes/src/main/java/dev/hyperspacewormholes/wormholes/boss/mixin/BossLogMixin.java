@@ -8,10 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Shows every line a trainer's battle against a boss writes in its battle log in the boss's other battles too
- * (Bosses.forward). Only the text travels, so nobody else's boosts or damage touch a trainer's own battle.
- */
+/** Copies battle log lines to the boss's other battles. */
 @Mixin(value = PokemonBattle.class, remap = false)
 public abstract class BossLogMixin {
     @Inject(method = "broadcastChatMessage", at = @At("TAIL"))

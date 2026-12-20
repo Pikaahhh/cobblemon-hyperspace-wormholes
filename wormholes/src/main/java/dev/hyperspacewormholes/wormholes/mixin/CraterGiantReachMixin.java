@@ -13,9 +13,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Lets a player send a Pokemon out at the Ultra Crater's giant catchable Celesteela from the end of the walk to start the
- * battle. Cobblemon's own send-out trace stops at the first block and wants a wild Pokemon's middle within
- * battleWildMaxDistance (12), so a player looking at the giant's body within CraterGiants.inReach challenges it instead.
+ * Cobblemon's send-out stops at the first block and has its own maximum distance, so this lets a player
+ * challenge the giant Celesteela by looking at its body.
  */
 @Mixin(value = PartySendBinding.class, remap = false)
 public abstract class CraterGiantReachMixin {

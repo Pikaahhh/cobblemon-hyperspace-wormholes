@@ -68,12 +68,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * One boss Pokemon: a real wild PokemonEntity (no AI, unhurtable, kept in the world) that up to maxTrainers players fight
- * at once, each in their own Cobblemon battle against a copy of it, played as one shared battle (one boss attack per
- * round, all actions in Showdown's order). Its data is a BossDef and its HP is one pool (ShowdownPool) scaled by the
- * number of trainers. Every message a battle shows is echoed to the other trainers' logs (Bosses.forward) unless an equal
- * line has shown within ECHO_TICKS. The state that has to survive a restart is kept in the Pokemon's persistent data.
- * Each trainer's HP bar for it drops when their own battle plays the hit (BossHealthTimingMixin).
+ * A boss Pokemon that several players fight at once. Each trainer has their own Cobblemon battle against a copy
+ * of it, and the copies share one pool of HP (ShowdownPool) and act once a round. What has to survive a restart
+ * is kept in the Pokemon's persistent data.
  */
 public final class Boss {
     public static final String TAG = "hyperspace_wormholes.boss";
@@ -81,12 +78,12 @@ public final class Boss {
     private static final int STRUCK_TICKS = 40, SETTLE_TICKS = 8, AUTOPLAY_TICKS = 30, ECHO_TICKS = 30;
     private static final double BODY_REACH = 0.95, WATCH_MOVE = 0.5;
     private static final int WATCH_SETTLED = 40;
-    /** How long a trainer's battle stays idle before their bar shows an HP change no animation of theirs played (bars). */
+    /** How long a battle has to be idle before its bar catches up with HP changes it never animated. */
     static final int CALM_TICKS = 6;
     private static final double STATUS_SCORE = 0.3;
     private static final Stats[] BATTLE_STATS = {Stats.ATTACK, Stats.DEFENCE, Stats.SPECIAL_ATTACK, Stats.SPECIAL_DEFENCE, Stats.SPEED};
     public static boolean autoplay;
-    /** How well autoplay plays the trainers' side (Cobblemon's StrongBattleAI skill, 1-5): -Dhyperspace_wormholes.autoplay.skill. */
+    /** 1 to 5, for testing. */
     private static final int AUTOPLAY_SKILL = Integer.getInteger("hyperspace_wormholes.autoplay.skill", 3);
     public static @Nullable UUID autoplayExcept;
 
@@ -115,12 +112,12 @@ public final class Boss {
             return false;
         }
 
-        /** A big hit goes to the lowest form it reached, skipping those it went past, and past them all if it beats the boss. */
+        /** A big hit goes to the lowest form it reached, or past them all if it beats the boss. */
         default boolean passesForms() {
             return false;
         }
 
-        /** Its battles are ready for a LegendWave: doubles with one slot a side instead of singles. */
+        /** Whether its battles are doubles with one slot a side, ready for a LegendWave. */
         default boolean lopsided() {
             return false;
         }
@@ -129,7 +126,7 @@ public final class Boss {
             return 1;
         }
 
-        /** It is invisible from the first, as adding it to the world sends it to the players there and then. */
+        /** It has to be invisible from the first, as adding it to the world sends it to players straight away. */
         default boolean startsHidden() {
             return false;
         }
@@ -168,10 +165,7 @@ public final class Boss {
         @Nullable Entity watched;
         @Nullable Vec3 watchedAt;
         int shownHp = -1, waitShown, watchedTicks;
-        /**
-         * The HP fraction this trainer's boss HP bar and boss tile show (-1 until set), and how long the pool has differed
-         * from it with their battle idle (bars).
-         */
+        /** The HP fraction this trainer sees (-1 until set), and how long the real one has differed. */
         float bar = -1;
         int calm;
         boolean playing;
@@ -215,10 +209,7 @@ public final class Boss {
     /** Hard mode: every "highest" boost goes to all stats. */
     private boolean hard, ultimateAgainUsed;
     private @Nullable Hud logged;
-    /**
-     * A form change's scene (formScene): its scale easing from scaleFrom to scaleTo, its effect, and how long the battles
-     * still wait (sceneLeft, only for a form change no Rules took over).
-     */
+    /** The scene a form change plays. */
     private float scaleFrom, scaleTo;
     private int scaleTick, scaleTicks, effectTick, particlesLeft, sceneLeft;
     private @Nullable BossDef.FormEffect effect;
@@ -242,7 +233,7 @@ public final class Boss {
         this.hp = Mth.clamp((int) Math.round(fraction * max), 1, max);
         this.shown = hp;
         this.shownForm = this.form;
-        // taken back after a restart mid-change: its form's size straight away
+        // after a restart in the middle of a change, go straight to the form's size
         BossDef.Form taken = currentForm();
         if (taken != null && taken.scale() > 0) entity.getPokemon().setScaleModifier(taken.scale());
         Bosses.track(entity.getPokemon(), this);
@@ -436,7 +427,7 @@ public final class Boss {
         return false;
     }
 
-    /** A LegendWave has its place in the battles, or null again: no HP bar or health updates of its own meanwhile. */
+    /** No HP bar or health updates while a wave is out. */
     void away(@Nullable LegendWave wave) {
         this.wave = wave;
         for (Trainer t : trainers) t.shownHp = -1;
@@ -625,11 +616,7 @@ public final class Boss {
         return !t.battle.getDispatches().isEmpty() || !t.battle.getDispatchResult().canProceed();
     }
 
-    /**
-     * Keeps each trainer's boss HP bar and tile in step with their battle: while it's busy the bar only moves when
-     * Cobblemon plays out a hit on the boss (healthShown), and anything else shows once the battle has been idle for
-     * CALM_TICKS.
-     */
+    /** While a battle is busy its bar only moves when Cobblemon plays a hit on the boss. */
     private void bars() {
         float target = Mth.clamp(shown / (float) max, 0f, 1f);
         for (Trainer t : trainers) {
@@ -648,7 +635,6 @@ public final class Boss {
         }
     }
 
-    /** Cobblemon played out a change to the boss's HP in this battle (BossHealthTimingMixin): that trainer's bar shows it. */
     void healthShown(PokemonBattle battle, BattleActor source, Object allyPacket, Object opponentPacket) {
         for (Trainer t : trainers) {
             if (t.battle != battle || source != t.actor) continue;
@@ -979,14 +965,13 @@ public final class Boss {
         applyForm(next);
         powerUp(next.boosts());
         if (next.powerUpTicks() > 0) {
-            // the form's own scene: the battles wait while it grows and its effect plays
+            // the battles wait while it grows and its effect plays
             paused = true;
             sceneLeft = next.powerUpTicks();
             Wormholes.LOGGER.debug("[boss] {}'s form change scene for {} ticks", name().getString(), sceneLeft);
         }
     }
 
-    /** Each tick: eases a form change's scale, plays its effect on its tick, and ends its scene. */
     private void formScene() {
         if (scaleTicks > 0 && !entity.isRemoved()) {
             scaleTick++;
@@ -1013,7 +998,6 @@ public final class Boss {
         }
     }
 
-    /** Starts a form's scale easing and effect (applyForm); a form without them leaves both alone. */
     private void startScene(BossDef.Form next) {
         if (next.scale() > 0) {
             scaleFrom = entity.getPokemon().getScaleModifier();
@@ -1028,7 +1012,7 @@ public final class Boss {
         }
     }
 
-    /** A Mega Showdown effect, when there is one by that id. False to send it as particles instead. */
+    /** False if Mega Showdown has no effect by that id, so particles can be sent instead. */
     private boolean playEffect(BossDef.FormEffect effect) {
         try {
             Class<?> type = Class.forName(MSD_EFFECT);
@@ -1064,7 +1048,7 @@ public final class Boss {
         return hard;
     }
 
-    /** Its HP pool after its Pokemon changed (Bosses.harden raising its level), keeping the HP's fraction. */
+    /** After its level or form changed. Keeps the HP's fraction. */
     public void refreshBase() {
         double fraction = hp / (double) max;
         base = Math.max(1, entity.getPokemon().getStat(Stats.HP));
@@ -1143,7 +1127,7 @@ public final class Boss {
                 return;
             }
             if (stat.equals("second_lowest")) {
-                // the stat (or stats, on a tie) with the second lowest base value, HP aside
+                // the second lowest base stat, or stats on a tie, leaving out HP
                 Map<Stat, Integer> base = entity.getPokemon().getForm().getBaseStats();
                 int[] values = new int[BATTLE_STATS.length];
                 for (int i = 0; i < values.length; i++) values[i] = base.getOrDefault(BATTLE_STATS[i], 0);
@@ -1158,7 +1142,7 @@ public final class Boss {
                 change(changes, stat, by);
                 return;
             }
-            // "highest": the stat (or stats, on a tie) with the highest base value in the form it has now, HP aside
+            // "highest" is the best base stat, or stats on a tie, leaving out HP
             Map<Stat, Integer> base = entity.getPokemon().getForm().getBaseStats();
             int top = 0;
             for (Stats s : BATTLE_STATS) top = Math.max(top, base.getOrDefault(s, 0));
@@ -1257,7 +1241,7 @@ public final class Boss {
         entity.discard();
     }
 
-    /** Moves the boss, and the home it's kept at, to at facing yaw (Progression's miniboss layout and spacing). */
+    /** For Progression's minibosses. */
     public void moveHome(Vec3 at, float yaw) {
         home = at;
         entity.moveTo(at.x, at.y, at.z, yaw, 0f);

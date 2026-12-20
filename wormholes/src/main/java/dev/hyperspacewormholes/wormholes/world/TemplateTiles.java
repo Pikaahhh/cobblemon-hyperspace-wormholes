@@ -12,9 +12,9 @@ import java.util.Arrays;
 import java.util.zip.GZIPInputStream;
 
 /**
- * Reads the vanilla structure templates that hold the zones' and crater formations' blocks, for Zone and BlockTemplate.
- * A template is one .nbt in data/hyperspace_wormholes/structure/FOLDER/NAME.nbt, or X_Y_Z tiles in FOLDER/NAME/ when a side passes 48 blocks; a .dat file next to it holds what a template can't (the tile list, shift, the fields Zone or BlockTemplate keeps).
- * Templates are read straight from the unzipped bytes with no tag per block, so a 700,000 block zone costs its bytes and little else, and nothing outside the call is touched, which keeps worldgen threads safe.
+ * Reads the zones' blocks from vanilla structure templates: FOLDER/NAME.nbt, or X_Y_Z tiles in FOLDER/NAME/ when
+ * a side passes 48 blocks. They're read straight from the bytes without a tag per block, as a zone can have
+ * 700,000. Safe to call from worldgen threads.
  */
 final class TemplateTiles {
     static final int SIDE = 48;
@@ -25,7 +25,7 @@ final class TemplateTiles {
         void at(int x, int y, int z, int state);
     }
 
-    /** A zone's blocks: runs of (y, length, palette index) from start[column] to start[column + 1]. */
+    /** Runs of (y, length, palette index), from start[column] to start[column + 1]. */
     record Columns(String[] palette, int[] start, short[] runs) {}
 
     private TemplateTiles() {}
@@ -38,13 +38,13 @@ final class TemplateTiles {
         }
     }
 
-    /** The name of the tile at tiles[i], as a structure block takes it. */
+    /** As a structure block takes it. */
     static String tile(String folder, String name, CompoundTag data, int i) {
         int[] tiles = data.getIntArray("tiles");
         return folder + "/" + name + (data.getBoolean("whole") ? "" : "/" + tiles[i] + "_" + tiles[i + 1] + "_" + tiles[i + 2]);
     }
 
-    /** Hands every block of every tile to blocks and gives the palette, states as "id[key=value,...]". */
+    /** Returns the palette, with states as "id[key=value,...]". */
     static String[] read(String folder, String name, CompoundTag data, Blocks blocks) throws IOException {
         int[] tiles = data.getIntArray("tiles"), shift = data.getIntArray("shift");
         String[] palette = null;
@@ -60,10 +60,9 @@ final class TemplateTiles {
     }
 
     /**
-     * Rebuilds a zone's column runs bottom up, a run per stretch of one palette index. The few columns not kept in that
-     * order (data "unsorted": column, run count, then the runs) come back as they were, since holdsAtOrBelow and carving
-     * read a column's first and last run. "bottom" is the y of the template's floor counted from the zone's corner, below
-     * it for the roots under Cliff and Crag World's land, and "height" how tall the template is.
+     * Rebuilds each column's runs from the bottom up. Columns in "unsorted" (column, run count, runs) come back
+     * as they were, since holdsAtOrBelow and carving read the first and last run. "bottom" is the template's
+     * floor, counted from the zone's corner.
      */
     static Columns columns(String folder, String name, CompoundTag data) throws IOException {
         int[] size = data.getIntArray("size");
@@ -120,7 +119,7 @@ final class TemplateTiles {
         return palette;
     }
 
-    /** Unzips into buffer[0], kept for the next tile and grown as needed: a tile runs to 4 MB unzipped. */
+    /** Into buffer[0], which is kept for the next tile. One can be 4 MB unzipped. */
     private static ByteBuffer unzip(String path, byte[][] buffer) throws IOException {
         try (InputStream raw = TemplateTiles.class.getResourceAsStream(path)) {
             if (raw == null) throw new IOException("missing " + path);
