@@ -18,10 +18,12 @@ import com.cobblemon.mod.common.net.messages.client.battle.BattleMusicPacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.util.PlayerExtensionsKt;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.WormholesAdvancements;
 import dev.hyperspacewormholes.wormholes.boss.Boss;
 import dev.hyperspacewormholes.wormholes.boss.BossDef;
 import dev.hyperspacewormholes.wormholes.boss.BossDefs;
 import dev.hyperspacewormholes.wormholes.boss.Bosses;
+import dev.hyperspacewormholes.wormholes.modes.Progression;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.UltraBurstPayload;
@@ -710,8 +712,8 @@ public final class NecrozmaFight {
         public boolean defeated(Boss boss) {
             boss.endAllAsWins();
             for (ServerPlayer player : boss.players()) player.setAttached(Wormholes.NECROZMA_BEATEN, true);
-            for (ServerPlayer player : boss.players()) dev.hyperspacewormholes.wormholes.modes.Progression.necrozmaDefeated(player);
-            for (ServerPlayer player : boss.players()) dev.hyperspacewormholes.wormholes.WormholesAdvancements.ultraNecrozma(player);
+            for (ServerPlayer player : boss.players()) Progression.necrozmaDefeated(player);
+            for (ServerPlayer player : boss.players()) WormholesAdvancements.ultraNecrozma(player);
             return true;
         }
 

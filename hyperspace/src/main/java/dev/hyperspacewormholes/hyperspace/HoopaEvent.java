@@ -19,6 +19,7 @@ import dev.hyperspacewormholes.wormholes.boss.BossDef;
 import dev.hyperspacewormholes.wormholes.boss.BossDefs;
 import dev.hyperspacewormholes.wormholes.boss.Bosses;
 import dev.hyperspacewormholes.wormholes.boss.LegendWave;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
 import dev.hyperspacewormholes.wormholes.ride.NecrozmaFight;
 import dev.hyperspacewormholes.wormholes.ride.UltraWarpRules;
@@ -824,7 +825,7 @@ public final class HoopaEvent {
             HyperspaceAdvancements.hoopa(player);
         }
         for (ServerPlayer player : boss.players()) player.setAttached(Wormholes.HOOPA_BEATEN, true);
-        for (ServerPlayer player : boss.players()) dev.hyperspacewormholes.wormholes.modes.HwModes.beatHoopa(player);
+        for (ServerPlayer player : boss.players()) HwModes.beatHoopa(player);
         placeBottles(e, here);
         enter(e, Stage.CATCH);
     }
@@ -1102,7 +1103,7 @@ public final class HoopaEvent {
         @Override
         public boolean defeated(Boss boss) {
             for (ServerPlayer player : boss.players()) player.setAttached(Wormholes.HOOPA_BEATEN, true);
-            for (ServerPlayer player : boss.players()) dev.hyperspacewormholes.wormholes.modes.HwModes.beatHoopa(player);
+            for (ServerPlayer player : boss.players()) HwModes.beatHoopa(player);
             boss.endAllAsWins();
             return true;
         }

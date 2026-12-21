@@ -49,7 +49,6 @@ public final class WormholePokemon {
     private static final int[] LEVELS = {45, 65, 80};
     private static final int LEGENDARY_LEVEL = 75;
     private static final int GAME_LEVEL = 60;
-    private static final float ANALYSER_SHINY_RATE = 16f;
     private static final int WILDS_LEGEND_RINGS = 3;
     private static final double OWNED_LEGEND_WEIGHT = 0.25;
     private static final double VISIT_LIGHT_YEARS = 5_000;
@@ -58,13 +57,6 @@ public final class WormholePokemon {
     private record Candidate(String properties, List<String> types) {}
 
     private WormholePokemon() {}
-
-    public static @Nullable String ultraBeastOfType(String type, RandomSource random) {
-        String wanted = type.toLowerCase(Locale.ROOT);
-        List<Candidate> pool = ultraBeasts().stream().filter(c -> c.types().contains(wanted)).toList();
-        Candidate chosen = byUltraBeastWeight(pool, random);
-        return chosen == null ? null : spawn(chosen, LEGENDARY_LEVEL, wildShiny(chosen, random));
-    }
 
     /** From all four Wilds pools together. Any type will do if none match the gem's. */
     public static @Nullable String regularOfType(String type, RandomSource random) {

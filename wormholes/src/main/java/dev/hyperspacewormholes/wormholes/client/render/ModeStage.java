@@ -39,6 +39,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -93,7 +94,7 @@ public final class ModeStage {
     private int px, py, pw, ph, artTop = -1, artBottom = -1, bandEndLeft = -1, bandEndRight = -1;
     private Matrix4f frameMatrix = new Matrix4f();
     private boolean coverLeft;
-    private final Set<String> logged = new java.util.HashSet<>();
+    private final Set<String> logged = new HashSet<>();
     private int[] seam = new int[0];
     /** {x, y, radius}, or null if it isn't drawn. */
     private float @Nullable [] ballDraw;
@@ -460,7 +461,7 @@ public final class ModeStage {
         if (species == null || boxW < 4 || boxH < 4) return null;
         FloatingState state = states.computeIfAbsent(key, k -> {
             FloatingState made = new FloatingState();
-            Set<String> all = new java.util.HashSet<>(aspects);
+            Set<String> all = new HashSet<>(aspects);
             if (Math.random() < SHINY_CHANCE) all.add("shiny");
             made.setCurrentAspects(all);
             return made;

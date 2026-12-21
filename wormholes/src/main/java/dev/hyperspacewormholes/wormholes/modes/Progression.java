@@ -40,7 +40,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
-import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -65,6 +64,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -87,7 +87,7 @@ public final class Progression {
     private static final BossTransitionPayload OPENING = new BossTransitionPayload(false, 8, 12, 16, 12, 0);
     /** How far apart a spread stage puts everyone, and how far past their hitbox models reach. */
     private static final double STAGE_GAP = 4, BEHIND = 2, LOOKS = 1.25;
-    private static final int SPREAD_STEPS = 6, APART_EVERY = 5;
+    private static final int APART_EVERY = 5;
     private static final double BACK_STEP = 1, BACK_MOST = 8;
     private static final double OPENING_REACH = 48, SEAT_GAP = 3, SEAT_UP = 3, SEAT_DOWN = 4, SEAT_HALF = 0.6, SEAT_HEIGHT = 1.8;
     private static final int SEAT_SEARCH = 3, FACE_EVERY = 5, FACE_TICKS = 60;
@@ -550,7 +550,7 @@ public final class Progression {
     }
 
     private static String f1(double value) {
-        return String.format(java.util.Locale.ROOT, "%.1f", value);
+        return String.format(Locale.ROOT, "%.1f", value);
     }
 
     /** The same one Boss.join will pick. */
@@ -733,7 +733,7 @@ public final class Progression {
                         boss.moveHome(beastGround, (float) (Mth.atan2(beastGround.x - out.getX(), out.getZ() - beastGround.z) * Mth.RAD_TO_DEG));
                         Wormholes.LOGGER.debug("[progression] {} stepped back from {}'s {} ({} blocks apart, wants {})", beast.getPokemon().getSpecies().getName(),
                                 player.getGameProfile().getName(), out.getPokemon().getSpecies().getName(),
-                                String.format(java.util.Locale.ROOT, "%.1f", apart), String.format(java.util.Locale.ROOT, "%.1f", want));
+                                String.format(Locale.ROOT, "%.1f", apart), String.format(Locale.ROOT, "%.1f", want));
                         continue;
                     }
                 }
@@ -745,8 +745,8 @@ public final class Progression {
                 out.setYBodyRot(yaw);
                 out.setYHeadRot(yaw);
                 Wormholes.LOGGER.debug("[progression] {}'s {} was {} blocks from {}: moved back to {}", player.getGameProfile().getName(),
-                        out.getPokemon().getSpecies().getName(), String.format(java.util.Locale.ROOT, "%.1f", apart),
-                        beast.getPokemon().getSpecies().getName(), String.format(java.util.Locale.ROOT, "%.1f", want));
+                        out.getPokemon().getSpecies().getName(), String.format(Locale.ROOT, "%.1f", apart),
+                        beast.getPokemon().getSpecies().getName(), String.format(Locale.ROOT, "%.1f", want));
             }
         }
     }

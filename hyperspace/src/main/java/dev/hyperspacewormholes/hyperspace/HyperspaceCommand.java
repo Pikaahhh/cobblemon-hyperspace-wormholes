@@ -26,13 +26,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -338,16 +343,16 @@ public class HyperspaceCommand {
 
     private static int popTest(CommandSourceStack source) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
-        net.minecraft.server.level.ServerLevel level = player.serverLevel();
+        ServerLevel level = player.serverLevel();
         FloatingBall ball = level.getEntitiesOfClass(FloatingBall.class, player.getBoundingBox().inflate(256), b -> !b.golden()).stream()
-                .min(java.util.Comparator.comparingDouble(b -> b.distanceToSqr(player))).orElse(null);
+                .min(Comparator.comparingDouble(b -> b.distanceToSqr(player))).orElse(null);
         if (ball == null) return fail(source, "no Floating Poke Ball nearby");
-        net.minecraft.world.phys.AABB around = ball.getBoundingBox().inflate(4);
-        Set<net.minecraft.world.entity.item.ItemEntity> before = new java.util.HashSet<>(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, around));
+        AABB around = ball.getBoundingBox().inflate(4);
+        Set<ItemEntity> before = new HashSet<>(level.getEntitiesOfClass(ItemEntity.class, around));
         FloatingBalls.popping(player);
         long money = ball.money(player);
         ball.pop(level);
-        int items = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, around).stream()
+        int items = level.getEntitiesOfClass(ItemEntity.class, around).stream()
                 .filter(e -> !before.contains(e)).mapToInt(e -> e.getItem().getCount()).sum();
         String line = "[poptest] stars=" + HoopaStars.of(player) + " money=" + money + " items=" + items;
         Wormholes.LOGGER.debug(line);

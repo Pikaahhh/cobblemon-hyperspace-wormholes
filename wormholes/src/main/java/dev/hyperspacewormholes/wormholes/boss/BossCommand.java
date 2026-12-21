@@ -1,10 +1,15 @@
 package dev.hyperspacewormholes.wormholes.boss;
 
+import com.cobblemon.mod.common.Cobblemon;
+import com.cobblemon.mod.common.api.moves.MoveTemplate;
+import com.cobblemon.mod.common.api.moves.Moves;
 import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
+import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -67,7 +72,7 @@ public final class BossCommand {
                                     .executes(ctx -> autoplay(ctx, EntityArgument.getPlayer(ctx, "except"))))))
                     .then(Commands.literal("ohkotest").then(Commands.argument("on", BoolArgumentType.bool())
                             .executes(BossCommand::ohkoTest)))
-                    .then(Commands.literal("moves").then(Commands.argument("slot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 6))
+                    .then(Commands.literal("moves").then(Commands.argument("slot", IntegerArgumentType.integer(1, 6))
                             .then(Commands.argument("moves", StringArgumentType.greedyString()).executes(BossCommand::moves))));
         }
         dispatcher.register(root);
@@ -234,12 +239,12 @@ public final class BossCommand {
     /** For testing: replaces a party Pokemon's moves, learnset or not. */
     private static int moves(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
-        int slot = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "slot");
-        com.cobblemon.mod.common.pokemon.Pokemon pokemon = com.cobblemon.mod.common.Cobblemon.INSTANCE.getStorage().getParty(player).get(slot - 1);
+        int slot = IntegerArgumentType.getInteger(ctx, "slot");
+        Pokemon pokemon = Cobblemon.INSTANCE.getStorage().getParty(player).get(slot - 1);
         if (pokemon == null) return fail(ctx, "No Pokemon in slot " + slot + ".");
-        List<com.cobblemon.mod.common.api.moves.MoveTemplate> templates = new ArrayList<>();
+        List<MoveTemplate> templates = new ArrayList<>();
         for (String name : StringArgumentType.getString(ctx, "moves").split("[ ,]+")) {
-            com.cobblemon.mod.common.api.moves.MoveTemplate template = com.cobblemon.mod.common.api.moves.Moves.INSTANCE.getByName(name.toLowerCase(Locale.ROOT));
+            MoveTemplate template = Moves.INSTANCE.getByName(name.toLowerCase(Locale.ROOT));
             if (template == null) return fail(ctx, "Unknown move " + name + ".");
             templates.add(template);
         }

@@ -87,8 +87,6 @@ public final class WarpRenderTypes {
             RenderStateShard.LEQUAL_DEPTH_TEST, RenderStateShard.COLOR_WRITE);
     public static final BurnsSky BURNS_SKY_SOLID = new BurnsSky("solid", PREMULTIPLIED,
             RenderStateShard.LEQUAL_DEPTH_TEST, RenderStateShard.COLOR_DEPTH_WRITE);
-    public static final BurnsSky BURNS_SKY_TAKE_AWAY = new BurnsSky("take_away", TAKE_AWAY,
-            RenderStateShard.LEQUAL_DEPTH_TEST, RenderStateShard.COLOR_WRITE);
     public static final BurnsSky BURNS_SKY_SCREEN_LIGHT = new BurnsSky("screen_light", PREMULTIPLIED,
             RenderStateShard.NO_DEPTH_TEST, RenderStateShard.COLOR_WRITE);
     public static final BurnsSky BURNS_SKY_SCREEN_TAKE_AWAY = new BurnsSky("screen_take_away", TAKE_AWAY,

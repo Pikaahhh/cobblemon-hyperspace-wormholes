@@ -1,6 +1,7 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.CobblemonEntities;
@@ -377,11 +378,11 @@ public class Spawns {
             WorldData.Trip trip = data.trips.get(player.getUUID());
             if (trip == null || trip.island != starterTrip.island || trip.legendaryDone) continue;
             // in Progression, none until the player has beaten Hoopa
-            if (!dev.hyperspacewormholes.wormholes.modes.HwModes.hyperspaceLegendaryAvailable(player)) {
+            if (!HwModes.hyperspaceLegendaryAvailable(player)) {
                 trip.legendaryDone = true;
                 trip.legendaryPending = false;
                 data.setDirty();
-                dev.hyperspacewormholes.wormholes.modes.HwModes.hyperspaceLegendaryHeld(player);
+                HwModes.hyperspaceLegendaryHeld(player);
                 continue;
             }
             BlockPos pos = Zones.isZone(trip.island) ? middleSpot(level, Zones.middle(trip.island), taken) : null;
@@ -394,7 +395,7 @@ public class Spawns {
             trip.legendaryPending = false;
             data.setDirty();
             // Standard gives this on arrival (Trips)
-            if (dev.hyperspacewormholes.wormholes.modes.HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
+            if (HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
             announce(level, player, species, random);
             OtherPlayersLegendaries.sync(level);
         }

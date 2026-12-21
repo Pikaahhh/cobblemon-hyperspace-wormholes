@@ -38,9 +38,6 @@ import java.util.Set;
  * decide how far the calories go.
  */
 public class DonutBoosts {
-    public static final ResourceLocation DONUT_SEASONINGS = Hyperspace.id("donut_seasonings");
-    public static final ResourceLocation DONUT_BERRIES = Hyperspace.id("donut_berries");
-
     public static final Map<String, String> BERRY_TYPES = Map.ofEntries(
             Map.entry("cobblemon:occa_berry", "fire"), Map.entry("cobblemon:passho_berry", "water"),
             Map.entry("cobblemon:wacan_berry", "electric"), Map.entry("cobblemon:rindo_berry", "grass"),
@@ -179,11 +176,6 @@ public class DonutBoosts {
 
     public static boolean isBerry(String id) {
         return BERRIES.containsKey(id);
-    }
-
-    public static String baseBerry(String id) {
-        String base = HYPER.getOrDefault(id, id);
-        return BERRY_TYPES.containsKey(base) ? base : null;
     }
 
     public static ItemStack commandDonut(int stars, int seconds, String type, String legendary, String mega, int shiny, int alpha) {

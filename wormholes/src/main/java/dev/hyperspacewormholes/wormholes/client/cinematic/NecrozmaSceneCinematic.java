@@ -36,7 +36,7 @@ public final class NecrozmaSceneCinematic {
     public static final int POWER_UP_END = 409, DEFEAT_END = 410, DEFEAT_FORM = 297, DEFEAT_WAIT = 120, MEGA_FROM = 162;
     public static final int POWER_UP_TICKS = (int) Math.ceil(POWER_UP_END / FRAMES_PER_TICK) + 1;
     public static final int DEFEAT_TICKS = (int) Math.ceil(DEFEAT_END / FRAMES_PER_TICK) + 1;
-    public static final int DEFEAT_FORM_TICK = (int) (DEFEAT_FORM / FRAMES_PER_TICK), MEGA_FROM_TICK = (int) (MEGA_FROM / FRAMES_PER_TICK);
+    public static final int MEGA_FROM_TICK = (int) (MEGA_FROM / FRAMES_PER_TICK);
     private static final int FADE_BACK = 12, CHECK_STEP = 6, KEEP_SPREAD = 3, FALL_FROM = 56, FALL_TO = 146, FLOOR_SEARCH = 6;
     private static final int LAND_FROM = 84, LAND_TO = 100;
     private static final double CLOSE_UP = 14, MIN_KEEP = 0.15, BODY = 89 / 16.0, MAX_FOV = 100, REBASE = 0.5;

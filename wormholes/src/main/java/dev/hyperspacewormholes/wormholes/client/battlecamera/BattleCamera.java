@@ -10,6 +10,7 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.client.BossClient;
 import dev.hyperspacewormholes.wormholes.client.BurnsSkyClient;
 import dev.hyperspacewormholes.wormholes.client.cinematic.UltraBurstCinematic;
+import dev.hyperspacewormholes.wormholes.modes.Progression;
 import dev.hyperspacewormholes.wormholes.zmove.BurnsSkyTimeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -150,7 +151,7 @@ public final class BattleCamera {
             BATTLER_IDS.add(boss.getId());
             // Progression's minibosses keep Cobblemon's own view
             if (boss instanceof PokemonEntity pokemon && pokemon.getEntityData().get(PokemonEntity.getASPECTS())
-                    .contains(dev.hyperspacewormholes.wormholes.modes.Progression.MINIBOSS_ASPECT)) continue;
+                    .contains(Progression.MINIBOSS_ASPECT)) continue;
             if (!ARENA.contains(boss)) ARENA.add(boss);
             if (LINKED.add(id)) LOG.info("[battlecam] battler {} drawn by boss entity {} (Horizons' BossClient)", id, boss.getId());
         }

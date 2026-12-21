@@ -1,7 +1,7 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -100,7 +100,7 @@ public class DistortionSplicer extends Item {
 
     static boolean rollHoopa(ServerPlayer player, boolean forced) {
         if (forced) return true;
-        int needed = dev.hyperspacewormholes.wormholes.modes.HwModes.hoopaPity(player);
+        int needed = HwModes.hoopaPity(player);
         boolean pity = needed > 0 && !player.getAttachedOrElse(Wormholes.HOOPA_BEATEN, false)
                 && player.getAttachedOrElse(Wormholes.SPLICES_WITHOUT_HOOPA, 0) >= needed;
         return pity || player.getRandom().nextFloat() < HOOPA_CHANCE;

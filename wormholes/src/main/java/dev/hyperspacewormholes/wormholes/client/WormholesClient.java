@@ -5,6 +5,7 @@ import dev.hyperspacewormholes.wormholes.CosmicJar;
 import dev.hyperspacewormholes.wormholes.ForestBlocks;
 import dev.hyperspacewormholes.wormholes.LuminescentIce;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.client.battlecamera.BattleCamera;
 import dev.hyperspacewormholes.wormholes.client.render.LodestoneLabelRenderer;
 import dev.hyperspacewormholes.wormholes.client.render.TunnelRenderer;
 import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
@@ -12,6 +13,7 @@ import dev.hyperspacewormholes.wormholes.client.render.WarpRenderTypes;
 import dev.hyperspacewormholes.wormholes.client.render.WormholeEntityRenderer;
 import dev.hyperspacewormholes.wormholes.lodestone.Lodestones;
 import dev.hyperspacewormholes.wormholes.network.BossHudPayload;
+import dev.hyperspacewormholes.wormholes.network.MinibossCameraPayload;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
 import dev.hyperspacewormholes.wormholes.network.RideEndPayload;
@@ -32,9 +34,11 @@ import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.world.phys.Vec3;
@@ -57,8 +61,8 @@ public class WormholesClient implements ClientModInitializer {
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderType.cutout(), ForestBlocks.BLOSSOM, ForestBlocks.LEAF_LITTER);
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderType.cutoutMipped(), ForestBlocks.SKY_LEAVES);
         ColorProviderRegistry.BLOCK.register((state, level, pos, tint) -> level != null && pos != null
-                ? net.minecraft.client.renderer.BiomeColors.getAverageFoliageColor(level, pos)
-                : net.minecraft.world.level.FoliageColor.getDefaultColor(), ForestBlocks.SKY_LEAVES);
+                ? BiomeColors.getAverageFoliageColor(level, pos)
+                : FoliageColor.getDefaultColor(), ForestBlocks.SKY_LEAVES);
         LuminescentIceModel.register();
         ItemProperties.register(CosmicJar.ITEM, Wormholes.id("energy"),
                 (stack, level, entity, seed) -> CosmicJar.energy(stack) / (float) CosmicJar.CAPACITY);
@@ -112,9 +116,9 @@ public class WormholesClient implements ClientModInitializer {
         UltraBurstScene.register();
         ClientPlayNetworking.registerGlobalReceiver(BossTransitionPayload.TYPE, (p, c) -> BossTransition.start(p));
         ClientTickEvents.END_CLIENT_TICK.register(BossTransition::tick);
-        ClientPlayNetworking.registerGlobalReceiver(dev.hyperspacewormholes.wormholes.network.MinibossCameraPayload.TYPE,
-                (p, c) -> dev.hyperspacewormholes.wormholes.client.battlecamera.BattleCamera.fixedShot(
-                        new net.minecraft.world.phys.Vec3(p.x(), p.y(), p.z()), new net.minecraft.world.phys.Vec3(p.lookX(), p.lookY(), p.lookZ()), p.fov()));
+        ClientPlayNetworking.registerGlobalReceiver(MinibossCameraPayload.TYPE,
+                (p, c) -> BattleCamera.fixedShot(
+                        new Vec3(p.x(), p.y(), p.z()), new Vec3(p.lookX(), p.lookY(), p.lookZ()), p.fov()));
         WarpRenderTypes.register();
         BurnsSkyClient.register();
         BossClient.register();

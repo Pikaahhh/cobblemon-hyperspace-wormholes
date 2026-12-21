@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -160,7 +161,7 @@ public class HoopaFeed {
             block.set(Mth.floor(at.x), Mth.floor(at.y) + dy - 1, Mth.floor(at.z));
             var shape = level.getBlockState(block).getCollisionShape(level, block);
             if (shape.isEmpty()) continue;
-            Vec3 top = new Vec3(at.x, block.getY() + shape.max(net.minecraft.core.Direction.Axis.Y), at.z);
+            Vec3 top = new Vec3(at.x, block.getY() + shape.max(Direction.Axis.Y), at.z);
             return level.noCollision(new AABB(top.x - 0.4, top.y + 0.01, top.z - 0.4, top.x + 0.4, top.y + 1.2, top.z + 0.4)) ? top : null;
         }
         return null;

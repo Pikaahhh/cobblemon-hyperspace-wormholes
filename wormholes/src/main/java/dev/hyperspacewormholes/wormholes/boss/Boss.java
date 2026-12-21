@@ -55,6 +55,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -1132,7 +1133,7 @@ public final class Boss {
                 int[] values = new int[BATTLE_STATS.length];
                 for (int i = 0; i < values.length; i++) values[i] = base.getOrDefault(BATTLE_STATS[i], 0);
                 int[] sorted = values.clone();
-                java.util.Arrays.sort(sorted);
+                Arrays.sort(sorted);
                 for (int i = 0; i < values.length; i++) {
                     if (values[i] == sorted[1]) change(changes, BATTLE_STATS[i].getShowdownId(), by);
                 }

@@ -26,7 +26,6 @@ public class Rift extends Entity {
     public static final EntityType<Rift> TYPE = register("rift", EntityType.Builder.<Rift>of(Rift::new, MobCategory.MISC)
             .sized(0.5f, 0.5f).fireImmune().noSave().noSummon().clientTrackingRange(10).updateInterval(20));
     public static final double HEIGHT = 1.5;
-    public static final int APPEAR = 67;
     public static final int FADE = 100;
     public static final int OPENING = 61;
     public static final int SPLICE_HEAD_START = 30;

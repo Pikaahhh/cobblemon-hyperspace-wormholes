@@ -25,8 +25,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Brightness;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -802,14 +804,14 @@ public class HoopaSummon {
     }
 
     // the normal points to the side that still shows
-    static void sendClip(ServerLevel level, net.minecraft.world.entity.Entity entity, Vec3 point, Vec3 normal, boolean on) {
+    static void sendClip(ServerLevel level, Entity entity, Vec3 point, Vec3 normal, boolean on) {
         Clip clip = new Clip(entity.getId(), point.x, point.y, point.z, (float) normal.x, (float) normal.y, (float) normal.z, on);
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(point) < 160 * 160) ServerPlayNetworking.send(player, clip);
         }
     }
 
-    private static void item(Display.ItemDisplay display, net.minecraft.world.item.Item item) {
+    private static void item(Display.ItemDisplay display, Item item) {
         if (display != null) ((ItemDisplayAccessor) display).hyperspace_wormholes$setItem(new ItemStack(item));
     }
 

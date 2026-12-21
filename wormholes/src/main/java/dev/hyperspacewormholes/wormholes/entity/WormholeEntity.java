@@ -179,10 +179,6 @@ public class WormholeEntity extends Entity {
         return decorative;
     }
 
-    public void setReturnTo(@Nullable HomePoint returnTo) {
-        this.returnTo = returnTo;
-    }
-
     @Override
     public boolean shouldBeSaved() {
         return returnTo == null && !decorative && !isClosing() && super.shouldBeSaved();

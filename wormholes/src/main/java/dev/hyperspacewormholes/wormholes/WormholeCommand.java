@@ -17,13 +17,19 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** The /wormhole commands. Anyone can use unstuck; the rest are for operators. */
 public final class WormholeCommand {
@@ -70,11 +76,11 @@ public final class WormholeCommand {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         String type = StringArgumentType.getString(ctx, "type");
         int count = IntegerArgumentType.getInteger(ctx, "count");
-        java.util.Map<String, Integer> tally = new java.util.TreeMap<>();
+        Map<String, Integer> tally = new TreeMap<>();
         int minLevel = Integer.MAX_VALUE, maxLevel = 0;
         for (int i = 0; i < count; i++) {
             String spawned = WormholePokemon.regularOfType(type, player.getRandom());
-            java.util.regex.Matcher m = spawned == null ? null : java.util.regex.Pattern.compile("species=(\\S+).* level=(\\d+)").matcher(spawned);
+            Matcher m = spawned == null ? null : Pattern.compile("species=(\\S+).* level=(\\d+)").matcher(spawned);
             if (m == null || !m.find()) {
                 tally.merge("(none)", 1, Integer::sum);
                 continue;
@@ -94,12 +100,12 @@ public final class WormholeCommand {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "world");
         int rings = IntegerArgumentType.getInteger(ctx, "rings"), count = IntegerArgumentType.getInteger(ctx, "count");
-        net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> world = WormholeDestinations.named(name);
+        ResourceKey<Level> world = WormholeDestinations.named(name);
         if (world == null || !WormholeDestinations.isWilds(world)) {
             ctx.getSource().sendFailure(Component.literal("Not a Wilds world: " + name));
             return 0;
         }
-        java.util.Map<String, Integer> tally = new java.util.TreeMap<>();
+        Map<String, Integer> tally = new TreeMap<>();
         int shiny = 0, minLevel = Integer.MAX_VALUE, maxLevel = 0;
         for (int i = 0; i < count; i++) {
             String spawned = WormholePokemon.wilds(player.server, world, WormholeDestinations.colourOf(world), rings, 5_000, player.getRandom(), player);
@@ -107,7 +113,7 @@ public final class WormholeCommand {
                 tally.merge("(none)", 1, Integer::sum);
                 continue;
             }
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("species=(\\S+).* level=(\\d+) shiny=(\\w+)").matcher(spawned);
+            Matcher m = Pattern.compile("species=(\\S+).* level=(\\d+) shiny=(\\w+)").matcher(spawned);
             if (!m.find()) continue;
             tally.merge(m.group(1), 1, Integer::sum);
             int level = Integer.parseInt(m.group(2));

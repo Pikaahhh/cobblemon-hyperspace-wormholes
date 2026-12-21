@@ -1,5 +1,6 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
@@ -153,7 +154,7 @@ public class Trips {
         Tasks.arrive(player, trip);
         if (trip.hoopa) HoopaEvent.enter(player, trip.island);
         // in Progression this waits until the legendary really comes (Spawns.spawnLegendary)
-        if (trip.legendaryPending && !dev.hyperspacewormholes.wormholes.modes.HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
+        if (trip.legendaryPending && !HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
         if (trip.megaPending) HyperspaceAdvancements.mega(player);
         notifySound(player, SoundEvents.PORTAL_TRAVEL, 0.4f, 1.4f);
         return true;

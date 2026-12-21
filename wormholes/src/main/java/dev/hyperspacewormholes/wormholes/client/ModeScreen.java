@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import org.jetbrains.annotations.Nullable;
@@ -82,7 +83,7 @@ public final class ModeScreen extends Screen {
         List<FormattedCharSequence> all = new ArrayList<>();
         for (int i = 1; i <= LINES; i++) {
             String key = mode.translationKey() + ".line" + i;
-            if (!net.minecraft.client.resources.language.I18n.exists(key)) continue;
+            if (!I18n.exists(key)) continue;
             Component line = Component.translatable(key);
             if (!colour) line = Component.literal(ChatFormatting.stripFormatting(line.getString()));
             all.addAll(font.split(line, Math.round(columns[mode == HwMode.STANDARD ? 0 : 1] / textScale)));

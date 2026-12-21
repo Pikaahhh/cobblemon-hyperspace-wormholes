@@ -195,10 +195,6 @@ public final class RiderArrivalClient {
         return null;
     }
 
-    public static boolean anyEmerging() {
-        return !ACTIVE.isEmpty();
-    }
-
     public static boolean isEmerging(Entity entity) {
         return of(entity) != null;
     }
