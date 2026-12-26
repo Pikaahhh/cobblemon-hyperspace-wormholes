@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
-/** /stuck ends your trip and sends you back where you came from. */
+/** The /stuck command, which ends your trip and sends you back. */
 public class StuckCommand {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, env) -> dispatcher.register(

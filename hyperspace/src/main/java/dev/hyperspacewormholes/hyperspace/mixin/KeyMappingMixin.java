@@ -12,10 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Map;
 
-/**
- * 1.21.1 only keeps one mapping per key, so the move keys would take 1 to 4 from the hotbar. This gives shared
- * keys back to the other mapping, and the move keys are read off the keyboard instead (QuickBattleTargeting).
- */
+/** Lets the move keys share a key with another mapping. */
 @Mixin(KeyMapping.class)
 public abstract class KeyMappingMixin {
     @Shadow @Final private static Map<String, KeyMapping> ALL;
@@ -28,7 +25,7 @@ public abstract class KeyMappingMixin {
             if (MAP.get(key) != move) continue;
             KeyMapping other = null;
             for (KeyMapping mapping : ALL.values()) {
-                if (mapping != move && !MoveKeys.is(mapping) && mapping.same(move)) other = mapping;
+                if (mapping != move && !MoveKeys.isMoveKey(mapping) && mapping.same(move)) other = mapping;
             }
             if (other != null) MAP.put(key, other);
         }

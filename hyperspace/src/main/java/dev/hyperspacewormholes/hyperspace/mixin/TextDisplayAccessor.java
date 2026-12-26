@@ -5,6 +5,7 @@ import net.minecraft.world.entity.Display;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** Gives access to a text display's text. */
 @Mixin(Display.TextDisplay.class)
 public interface TextDisplayAccessor {
     @Invoker("setText")

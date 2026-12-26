@@ -8,11 +8,7 @@ import net.minecraft.world.entity.Entity;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Shakes the cameras of players near the battle, going from one strength to another over the duration in
- * seconds. The animation doesn't wait for it.
- * {"type": "horizons_movefx:camera_shake", "delay": 3.3, "duration": 0.77, "from": 8, "to": 5, "rate": 15}
- */
+/** A move animation step that shakes the cameras of nearby players. */
 public class CameraShakeKeyframe implements ActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:camera_shake";
 

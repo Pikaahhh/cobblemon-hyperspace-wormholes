@@ -22,10 +22,7 @@ import net.minecraft.world.level.Level;
 
 import java.util.List;
 
-/**
- * Opens a spatial distortion without a Hoopa. The trip's time is hidden, and being pulled out when it ends costs
- * health and armour durability. Any splice can turn into the Hoopa Unbound event.
- */
+/** The item that opens a spatial distortion without needing a Hoopa. */
 public class DistortionSplicer extends Item {
     public static final int MIN_SECONDS = 90;
     public static final int MAX_SECONDS = 300;
@@ -69,7 +66,8 @@ public class DistortionSplicer extends Item {
                 return InteractionResultHolder.success(stack);
             }
             if (!level.isClientSide()) {
-                player.sendSystemMessage(Component.literal("You cant go to Hyperspace Hyperspace, that isn't a thing!").withStyle(ChatFormatting.RED));
+                player.sendSystemMessage(Component.literal("You cant go to Hyperspace Hyperspace, that isn't a thing!")
+                        .withStyle(ChatFormatting.RED));
             }
             return InteractionResultHolder.fail(stack);
         }
@@ -106,7 +104,7 @@ public class DistortionSplicer extends Item {
         return pity || player.getRandom().nextFloat() < HOOPA_CHANCE;
     }
 
-    static void counted(ServerPlayer player, boolean hoopa) {
+    static void countSplice(ServerPlayer player, boolean hoopa) {
         player.setAttached(Wormholes.SPLICES_WITHOUT_HOOPA, hoopa ? 0 : player.getAttachedOrElse(Wormholes.SPLICES_WITHOUT_HOOPA, 0) + 1);
     }
 

@@ -1,6 +1,6 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-/** Golden rings give some back. At zero the legend is dragged into the next wormhole. */
+/** The ridden legend's stamina, which drains over time and refills with golden rings. */
 public final class Stamina {
     public static final int SECTIONS = 18;
     private static final int MAX_HALVES = SECTIONS * 2;

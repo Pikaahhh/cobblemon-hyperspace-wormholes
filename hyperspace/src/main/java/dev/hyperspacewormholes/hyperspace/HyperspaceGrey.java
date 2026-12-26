@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.hyperspacewormholes.hyperspace.mixin.PostChainAccessor;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
@@ -14,20 +15,20 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.PostPass;
-import dev.hyperspacewormholes.hyperspace.mixin.PostChainAccessor;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4fStack;
 
-/** Draws Hyperspace in greyscale, then draws Pokemon, trainers and particles over it again in colour. */
+/** Draws Hyperspace in greyscale, with Pokemon, trainers and particles kept in colour. */
 public class HyperspaceGrey {
     private static final ResourceLocation CHAIN = Hyperspace.id("shaders/post/greyscale.json");
 
@@ -108,8 +109,8 @@ public class HyperspaceGrey {
         if (!(entity instanceof Display.ItemDisplay display)) return true;
         Display.ItemDisplay.ItemRenderState state = display.itemRenderState();
         if (state == null) return false;
-        // the thrown ring stays gold like the portal it becomes
-        return state.itemStack().is(ModItems.HOOPA_PORTAL) || state.itemStack().is(ModItems.HOOPA_PORTAL_CLOSED) || state.itemStack().is(ModItems.HOOPA_THROWN_RING);
+        ItemStack stack = state.itemStack();
+        return stack.is(ModItems.HOOPA_PORTAL) || stack.is(ModItems.HOOPA_PORTAL_CLOSED) || stack.is(ModItems.HOOPA_THROWN_RING);
     }
 
     private static void recolour(WorldRenderContext context, Minecraft client, ClientLevel level, float partial) {

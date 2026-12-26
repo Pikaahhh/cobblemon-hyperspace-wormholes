@@ -35,10 +35,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The Ultra Burst cutscene, with the game's camera path and motions. Shots are pulled in or lifted when blocks
- * are in the way.
- */
+/** Plays the Ultra Burst cutscene, with its camera and Necrozma's animations. */
 public final class UltraBurstCinematic {
     private static final float FRAMES_PER_TICK = 1.5f;
     private static final int FADE_BACK = 12, LIFT_STEP = 3, HIDE_FROM = 300, FLASH_FROM = 284, FLASH_TO = 400;
@@ -50,6 +47,7 @@ public final class UltraBurstCinematic {
     private static final double[] DUSK_HEAD = {2.0, 3.27}, DAWN_HEAD = {-0.1, 4.65};
     private static final double[][] FLOW = {{370, -2.6}, {480, -1.8}, {580, 8.0}, {698, 1.5}};
     private static final double[][] DUSK_LOOK_UP = {{528, 0}, {568, 13.5}}, DAWN_LOOK_UP = {{536, 0}, {568, 7.2}};
+    private static final String CORE_ASPECT = "ultra-burst-core";
     private static @Nullable CinematicScene scene;
     private static int entityId = -1, age = -1, fadeAge = -1;
     private static boolean registered, closeUp, dawnScene;
@@ -65,7 +63,6 @@ public final class UltraBurstCinematic {
     private static double cachedFrame = -1;
     private static @Nullable double[] cached;
     private static final Fx.Motion MOTION = new Fx.Motion();
-    private static final String CORE_ASPECT = "ultra-burst-core";
     private static boolean labelWasHidden;
 
     private UltraBurstCinematic() {}
@@ -88,6 +85,7 @@ public final class UltraBurstCinematic {
         CinematicScene loaded = CinematicScene.load(dawn ? "ultra_burst_dawn" : "ultra_burst_dusk");
         if (loaded == null) return false;
         register();
+        if (scene != null) finish();
         MOTION.stop(entityId);
         scene = loaded;
         dawnScene = dawn;
@@ -301,7 +299,7 @@ public final class UltraBurstCinematic {
         facing = now;
         if (mc.level.getEntity(entityId) instanceof PokemonEntity necrozma) {
             necrozma.getEntityData().set(PokemonEntity.getHIDE_LABEL(), true);
-            core(necrozma, frame(0) < HIDE_FROM);
+            showCore(necrozma, frame(0) < HIDE_FROM);
             animate(necrozma, frame(0));
         }
         UltraBurstEffects.tick(frame(0), boss, bossHeight);
@@ -313,9 +311,7 @@ public final class UltraBurstCinematic {
 
     private static void animate(PokemonEntity necrozma, double frame) {
         if (!(necrozma.getDelegate() instanceof PosableState state)) return;
-        Set<String> aspects = necrozma.getPokemon().getAspects();
-        String name = aspects.contains("ultra-fusion") ? dawnScene ? "ultra_dawn" : "ultra"
-                : aspects.contains("dusk-fusion") ? "dusk" : aspects.contains("dawn-fusion") ? "dawn" : null;
+        String name = motionName(necrozma.getPokemon().getAspects());
         if (name == null) return;
         float into = (float) ((frame - (name.startsWith("ultra") ? ULTRA_FROM : 0)) / 30);
         float clock = state.getAnimationSeconds() - state.getPartialTicks() / 20f;
@@ -328,7 +324,13 @@ public final class UltraBurstCinematic {
         MOTION.start(state, animation, name, clock - into);
     }
 
-    private static void core(PokemonEntity necrozma, boolean on) {
+    private static @Nullable String motionName(Set<String> aspects) {
+        if (aspects.contains("ultra-fusion")) return dawnScene ? "ultra_dawn" : "ultra";
+        if (aspects.contains("dusk-fusion")) return "dusk";
+        return aspects.contains("dawn-fusion") ? "dawn" : null;
+    }
+
+    private static void showCore(PokemonEntity necrozma, boolean on) {
         Set<String> aspects = necrozma.getEntityData().get(PokemonEntity.getASPECTS());
         boolean want = on && (aspects.contains("dusk-fusion") || aspects.contains("dawn-fusion"));
         if (want == aspects.contains(CORE_ASPECT)) return;
@@ -347,7 +349,7 @@ public final class UltraBurstCinematic {
         MOTION.stop(entityId);
         if (mc.level != null && mc.level.getEntity(entityId) instanceof PokemonEntity necrozma) {
             necrozma.getEntityData().set(PokemonEntity.getHIDE_LABEL(), labelWasHidden);
-            core(necrozma, false);
+            showCore(necrozma, false);
         }
         if (previousView != null) mc.options.setCameraType(previousView);
         previousView = null;
@@ -366,7 +368,7 @@ public final class UltraBurstCinematic {
 
     private record View(Vec3 pos, float yaw, float pitch, Vec3 subject) {}
 
-    private static View raw(CinematicScene s, double frame) {
+    private static View gameView(CinematicScene s, double frame) {
         float[] at = s.sample(frame);
         boolean onPlayer = s.onPlayer(frame);
         if (onPlayer && frame < OPENING_TO) return opening(frame);
@@ -450,7 +452,7 @@ public final class UltraBurstCinematic {
     }
 
     private static View placed(CinematicScene s, double frame) {
-        View v = raw(s, frame);
+        View v = gameView(s, frame);
         if (!s.onPlayer(frame)) return v;
         double keep = pullFor(s, s.shot(frame));
         if (keep >= 1) return v;
@@ -467,7 +469,7 @@ public final class UltraBurstCinematic {
     }
 
     private static double pullAt(CinematicScene s, int frame) {
-        View v = raw(s, frame);
+        View v = gameView(s, frame);
         return Fx.keep(v.pos, v.subject, MIN_KEEP);
     }
 

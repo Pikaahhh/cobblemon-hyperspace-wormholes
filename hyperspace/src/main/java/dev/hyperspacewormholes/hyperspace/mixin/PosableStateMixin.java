@@ -11,9 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Set;
 
-/**
- * Plays our cry sound for Pokemon whose model has no cry animation.
- */
+/** Plays our cry sound for Pokemon whose model has no cry animation. */
 @Mixin(value = PosableState.class, remap = false)
 public abstract class PosableStateMixin {
     @Inject(method = "addFirstAnimation", at = @At("HEAD"))

@@ -10,10 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * One layer of big pieces, such as the Ultra Plant's towers: at most one per cell, placed from the world seed.
- * Each chunk builds its own part of every piece that reaches it.
- */
+/** A layer of large pieces with at most one in each cell. */
 final class PieceLayer {
     record Kind(Zone shape, int weight) {}
 
@@ -49,8 +46,8 @@ final class PieceLayer {
         this.chance = chance;
         this.salt = salt;
         this.fits = fits;
-        reach = kinds.stream().mapToInt(k -> k.shape().reach()).max().orElse(32) + 2;
-        cell = Math.max(minCell, 2 * reach + 8);
+        this.reach = kinds.stream().mapToInt(kind -> kind.shape().reach()).max().orElse(32) + 2;
+        this.cell = Math.max(minCell, 2 * reach + 8);
     }
 
     void place(WorldGenLevel level, ChunkPos chunk, CellFeature.Ground ground) {
@@ -65,7 +62,6 @@ final class PieceLayer {
         }
     }
 
-    /** pad is extra room around it. */
     boolean covered(CellFeature.Ground ground, int x, int z, int pad) {
         for (int cx = Math.floorDiv(x, cell) - 1; cx <= Math.floorDiv(x, cell) + 1; cx++) {
             for (int cz = Math.floorDiv(z, cell) - 1; cz <= Math.floorDiv(z, cell) + 1; cz++) {
@@ -101,16 +97,16 @@ final class PieceLayer {
 
     private Kind pick(RandomSource random) {
         int roll = random.nextInt(kinds.stream().mapToInt(Kind::weight).sum());
-        for (Kind k : kinds) {
-            roll -= k.weight();
-            if (roll < 0) return k;
+        for (Kind kind : kinds) {
+            roll -= kind.weight();
+            if (roll < 0) return kind;
         }
         return kinds.get(0);
     }
 
-    /** The middle, four sides and four diagonals of a circle. */
     static int[][] spread(int r) {
-        int h = r * 7 / 10;
-        return new int[][]{{0, 0}, {-r, 0}, {r, 0}, {0, -r}, {0, r}, {-h, -h}, {h, -h}, {-h, h}, {h, h}};
+        int diagonal = r * 7 / 10;
+        return new int[][]{{0, 0}, {-r, 0}, {r, 0}, {0, -r}, {0, r},
+                {-diagonal, -diagonal}, {diagonal, -diagonal}, {-diagonal, diagonal}, {diagonal, diagonal}};
     }
 }

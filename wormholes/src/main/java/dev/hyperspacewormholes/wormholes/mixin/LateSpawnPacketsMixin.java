@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Only on the game thread, as a packet first seen on the network thread is run again there. */
+/** Keeps entity packets that arrive before the entity does. */
 @Mixin(ClientPacketListener.class)
 public abstract class LateSpawnPacketsMixin {
     @Shadow
@@ -25,14 +25,14 @@ public abstract class LateSpawnPacketsMixin {
     @Inject(method = "handleSetEntityData", at = @At("TAIL"))
     private void hyperspace_wormholes$keepData(ClientboundSetEntityDataPacket packet, CallbackInfo ci) {
         if (level.getEntity(packet.id()) == null) {
-            LateSpawns.later(packet.id(), entity -> entity.getEntityData().assignValues(packet.packedItems()));
+            LateSpawns.whenAdded(packet.id(), entity -> entity.getEntityData().assignValues(packet.packedItems()));
         }
     }
 
     @Inject(method = "handleSetEntityPassengersPacket", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$keepRiders(ClientboundSetPassengersPacket packet, CallbackInfo ci) {
         if (!Minecraft.getInstance().isSameThread() || level.getEntity(packet.getVehicle()) != null) return;
-        LateSpawns.later(packet.getVehicle(), vehicle -> handleSetEntityPassengersPacket(packet));
+        LateSpawns.whenAdded(packet.getVehicle(), vehicle -> handleSetEntityPassengersPacket(packet));
         ci.cancel();
     }
 

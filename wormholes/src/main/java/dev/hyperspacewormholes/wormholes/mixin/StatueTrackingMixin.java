@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Tracks our still Pokemon out to the whole view distance, past Cobblemon's range. */
+/** Tracks our still Pokemon across the whole view distance. */
 @Mixin(targets = "net.minecraft.server.level.ChunkMap$TrackedEntity")
 public abstract class StatueTrackingMixin {
     @Shadow

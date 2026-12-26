@@ -15,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Stops players from watching battles with another player's own Pokemon. */
 @Mixin(value = SpectateBattleHandler.class, remap = false)
 public abstract class OwnSpectateMixin {
     @Inject(method = "handle",

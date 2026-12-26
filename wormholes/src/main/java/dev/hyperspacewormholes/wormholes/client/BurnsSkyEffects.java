@@ -19,7 +19,7 @@ import java.util.function.DoubleUnaryOperator;
 
 import static dev.hyperspacewormholes.wormholes.zmove.BurnsSkyTimeline.*;
 
-/** The move's effects, at half a block per metre in the game. */
+/** Draws the effects of the Light That Burns the Sky Z-Move. */
 final class BurnsSkyEffects {
     private static final int[] GOLD = {255, 225, 70}, PALE = {255, 255, 153}, LIME = {120, 255, 0}, WHITE = {255, 255, 255};
     private static final int[] BIRTH = {50, 255, 0}, DASHED_GOLD = {255, 240, 120}, TAKE_AWAY = {152, 0, 255};
@@ -51,7 +51,7 @@ final class BurnsSkyEffects {
     private static final int RING_REPEATS = 24;
     private static final float DOME_CORE = 0.8f;
     private static final float[][] SCREEN_CORNERS = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-    private static final double[] HALO = {1.25, 0.55, 1.9, 0.22};
+    private static final double INNER_HALO_SIZE = 1.25, INNER_HALO_LIGHT = 0.55, OUTER_HALO_SIZE = 1.9, OUTER_HALO_LIGHT = 0.22;
     private static final double RING_SCALE = 2.2;
     private static final double WAVE_RADIUS = 44;
     private static final double WAVE_HEIGHT = 13;
@@ -183,11 +183,11 @@ final class BurnsSkyEffects {
         if (age < STRIPES) return;
         VertexConsumer streaks = begin(STRIP);
         for (int i = 0; i < 14; i++) {
-            long h = mix(seed ^ (i * 104729L));
-            double born = STRIPES + unit(h) * (BALL_SMALL - STRIPES - 6);
+            long hash = mix(seed ^ (i * 104729L));
+            double born = STRIPES + unit(hash) * (BALL_SMALL - STRIPES - 6);
             double life = (age - born) / 6;
             if (life < 0 || life >= 1) continue;
-            Vector3f dir = randomDirection(h);
+            Vector3f dir = randomDirection(hash);
             Vec3 tip = at.add(dir.x * 2.5, Math.abs(dir.y) * 2.5, dir.z * 2.5);
             ribbon(streaks, at, tip, (float) (0.12 * (1 - life)), 0, 1, light(PALE, (float) (1 - life)));
         }
@@ -209,16 +209,19 @@ final class BurnsSkyEffects {
         VertexConsumer motes = begin(STRIP);
         double grow = age < at(205) ? lerp(age, BALL, at(205), 0.2, 2) : lerp(age, at(275), at(322), 2, 5);
         for (int i = 0; i < (VORTEX_END - BALL) * 3; i++) {
-            long h = mix(seed + i * 31L);
+            long hash = mix(seed + i * 31L);
             double born = BALL + i / 3.0;
-            double life = 12 + unit(h) * 10;
+            double life = 12 + unit(hash) * 10;
             double t = (age - born) / life;
             if (t < 0 || t >= 1) continue;
-            Vector3f dir = randomDirection(h = mix(h));
-            double from = radius + (1 + unit(h = mix(h)) * 2) * grow;
+            hash = mix(hash);
+            Vector3f dir = randomDirection(hash);
+            hash = mix(hash);
+            double from = radius + (1 + unit(hash) * 2) * grow;
             double distance = Mth.lerp(t * t, from, radius * 0.7);
             double length = (0.3 + 0.8 * t) * grow * 0.5;
-            int[] c = MOTE_COLOURS[(int) (unit(h = mix(h)) * MOTE_COLOURS.length)];
+            hash = mix(hash);
+            int[] c = MOTE_COLOURS[(int) (unit(hash) * MOTE_COLOURS.length)];
             ribbon(motes, along(centre, dir, distance), along(centre, dir, distance + length), (float) (0.04 * grow + 0.03), 0, 1,
                     light(c, (float) (fade * Math.min(1, t * 4) * 0.9)));
         }
@@ -273,20 +276,23 @@ final class BurnsSkyEffects {
             double scale = r == 0 ? lerp(age, RAYS[0], at(462), 3, 10) : lerp(age, RAYS[1], at(494), 10, 15);
             VertexConsumer rays = begin(STRIP);
             for (int i = 0; i < 28; i++) {
-                long h = mix(seed + r * 7777L + i * 131L);
-                Vector3f dir = randomDirection(h);
-                double length = radius * 0.4 + scale * 0.35 * (0.5 + unit(h = mix(h)));
+                long hash = mix(seed + r * 7777L + i * 131L);
+                Vector3f dir = randomDirection(hash);
+                hash = mix(hash);
+                double length = radius * 0.4 + scale * 0.35 * (0.5 + unit(hash));
                 Vec3 a = ball.add(dir.x * radius * 0.6, dir.y * radius * 0.6, dir.z * radius * 0.6);
-                int[] c = RAY_COLOURS[(int) (unit(h = mix(h)) * RAY_COLOURS.length)];
+                hash = mix(hash);
+                int[] c = RAY_COLOURS[(int) (unit(hash) * RAY_COLOURS.length)];
                 ribbon(rays, a, along(ball, dir, radius + length), (float) (0.08 * scale), 0, 1,
                         light(c, (float) ((1 - t) * Math.min(1, t * 6))));
             }
         }
         List<Sprite> grains = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
-            long h = mix(seed + 99991L + i);
-            double t = ((age - GROW_5) / 18 + unit(h)) % 1;
-            Vector3f dir = randomDirection(h = mix(h));
+            long hash = mix(seed + 99991L + i);
+            double t = ((age - GROW_5) / 18 + unit(hash)) % 1;
+            hash = mix(hash);
+            Vector3f dir = randomDirection(hash);
             int frame = (int) (Math.sin(t * Math.PI) * (GLITTER.length - 0.01));
             grains.add(new Sprite(along(ball, dir, radius * (1.6 - 0.6 * t)), (float) (radius * 0.06 + 0.15), frame, light(PALE, 1f)));
         }
@@ -317,7 +323,7 @@ final class BurnsSkyEffects {
     }
 
     private float near(Vec3 at, double radius) {
-        double gap = rel(at).length() - radius;
+        double gap = relativeToCamera(at).length() - radius;
         return (float) Mth.clamp((gap - 2) / 4, 0, 1);
     }
 
@@ -362,14 +368,14 @@ final class BurnsSkyEffects {
     private void halo(Vec3 centre, double age) {
         float alpha = ballAlpha(age);
         double half = ballRadius(age) * BALL_OUTER;
-        if (alpha <= 0 || rel(centre).length() < half * HALO[2]) return;
+        if (alpha <= 0 || relativeToCamera(centre).length() < half * OUTER_HALO_SIZE) return;
         VertexConsumer glow = begin(GLOW);
-        glow(glow, centre, (float) (half * HALO[2]), light(LIME, (float) HALO[3] * alpha));
-        glow(glow, centre, (float) (half * HALO[0]), light(SHELL_COLOURS[1], (float) HALO[1] * alpha));
+        glow(glow, centre, (float) (half * OUTER_HALO_SIZE), light(LIME, (float) OUTER_HALO_LIGHT * alpha));
+        glow(glow, centre, (float) (half * INNER_HALO_SIZE), light(SHELL_COLOURS[1], (float) INNER_HALO_LIGHT * alpha));
     }
 
     private boolean inside(Vec3 centre, double half, double spin) {
-        Vector3f d = rel(centre).negate();
+        Vector3f d = relativeToCamera(centre).negate();
         float cos = (float) Math.cos(spin), sin = (float) Math.sin(spin);
         double x = d.x * cos + d.z * sin, z = -d.x * sin + d.z * cos;
         double reach = half + INSIDE_MARGIN;
@@ -377,7 +383,7 @@ final class BurnsSkyEffects {
     }
 
     private void cube(VertexConsumer out, Vec3 centre, double half, double spin, float[] uv, float[] c) {
-        Vector3f o = rel(centre);
+        Vector3f o = relativeToCamera(centre);
         float h = (float) half, cos = (float) Math.cos(spin), sin = (float) Math.sin(spin);
         Vector3f x = new Vector3f(cos * h, 0, sin * h), y = new Vector3f(0, h, 0), z = new Vector3f(-sin * h, 0, cos * h);
         Vector3f[][] faces = {{x, z, y}, {new Vector3f(x).negate(), z, y}, {y, x, z}, {new Vector3f(y).negate(), x, z},
@@ -405,13 +411,13 @@ final class BurnsSkyEffects {
         }
     }
 
-    private void flameRing(Vec3 feet, double radius, double rise, int frame, float k, float turn) {
+    private void flameRing(Vec3 feet, double radius, double rise, int frame, float brightness, float turn) {
         double height = FLAME_HEIGHT * Math.max(0.2, rise);
         int repeats = Math.max(1, (int) Math.round(radius * Math.PI * 2 / FLAME_TILE));
         float[] uv = FLAME_WALL.uv(Math.floorMod(frame, FLAME_WALL.frames()));
-        wall(begin(FLAME_WALL.texture()), feet, radius, height * FLAME_LEAN, height, uv[1], uv[3], turn, repeats, WHITE, k, 0);
+        wall(begin(FLAME_WALL.texture()), feet, radius, height * FLAME_LEAN, height, uv[1], uv[3], turn, repeats, WHITE, brightness, 0);
         floorRing(begin(RING_BAND), feet, radius - FLAME_GLOW_WIDTH, radius + FLAME_GLOW_WIDTH, turn, repeats,
-                light(FLAME_GLOW, k * 0.45f));
+                light(FLAME_GLOW, brightness * 0.45f));
     }
 
     private void dome(Vec3 feet, double age) {
@@ -424,7 +430,7 @@ final class BurnsSkyEffects {
         stepped(begin(DOME_LIGHT.texture()), x, y, z, radius, height, t -> Math.sqrt(1 - t * t), 0, repeats, uv, DOME_TEX_HEIGHT,
                 DOME_TINT, fade, DOME_CORE);
         float spread = (float) (radius * 2.3);
-        quad(begin(GLOW_BANDS), rel(feet.add(0, 0.05, 0)), new Vector3f(spread, 0, 0), new Vector3f(0, 0, -spread), 0, 0, 1, 1,
+        quad(begin(GLOW_BANDS), relativeToCamera(feet.add(0, 0.05, 0)), new Vector3f(spread, 0, 0), new Vector3f(0, 0, -spread), 0, 0, 1, 1,
                 light(WHITE, fade * 0.9f));
     }
 
@@ -439,63 +445,62 @@ final class BurnsSkyEffects {
         Vec3 toCamera = new Vec3(camera.x - feet.x, 0, camera.z - feet.z);
         Vec3 across = toCamera.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : new Vec3(toCamera.z, 0, -toCamera.x).normalize();
         Vector3f wide = new Vector3f((float) (across.x * radius), 0, (float) (across.z * radius));
-        quad(begin(PILLAR_FLAME.texture()), rel(feet.add(0, height / 2, 0)), wide, new Vector3f(0, (float) (height / 2), 0),
+        quad(begin(PILLAR_FLAME.texture()), relativeToCamera(feet.add(0, height / 2, 0)), wide, new Vector3f(0, (float) (height / 2), 0),
                 uv[0], uv[1], uv[2], uv[3], light(WHITE, fade));
         int redder = (int) Math.round(life * 2);
         float spread = (float) (radius * 1.6);
-        quad(begin(GLOW_BANDS), rel(feet.add(0, 0.05, 0)), new Vector3f(spread, 0, 0), new Vector3f(0, 0, -spread), 0, 0, 1, 1,
+        quad(begin(GLOW_BANDS), relativeToCamera(feet.add(0, 0.05, 0)), new Vector3f(spread, 0, 0), new Vector3f(0, 0, -spread), 0, 0, 1, 1,
                 light(PILLAR_COLOURS[Math.min(PILLAR_COLOURS.length - 1, redder + 1)], fade * 0.45f));
     }
 
-    /**
-     * A body of revolution in steps of PIXEL, each with a flat ledge where the next one steps in. Edges are
-     * brighter than what you see face on.
-     */
-    private static void stepped(VertexConsumer out, float x, float y, float z, double radius, double height, DoubleUnaryOperator across,
-                                float turn, int repeats, float[] uv, int texRows, int[] c, float fade, float core) {
+    private static void stepped(VertexConsumer out, float x, float y, float z, double radius, double height, DoubleUnaryOperator profile,
+                                float turn, int repeats, float[] uv, int texRows, int[] colour, float fade, float core) {
         int steps = Math.max(1, (int) (height / PIXEL));
-        double[] r = new double[steps + 1];
-        for (int k = 0; k < steps; k++) r[k] = Math.round(radius * across.applyAsDouble((k + 0.5) / steps) / PIXEL) * PIXEL;
+        double[] radii = new double[steps + 1];
+        for (int k = 0; k < steps; k++) radii[k] = Math.round(radius * profile.applyAsDouble((k + 0.5) / steps) / PIXEL) * PIXEL;
         for (int k = 0; k < steps; k++) {
-            if (r[k] <= 0) continue;
-            float low = (float) (k * PIXEL), high = (float) ((k + 1) * PIXEL), wide = (float) r[k], next = (float) r[k + 1];
+            if (radii[k] <= 0) continue;
+            float low = (float) (k * PIXEL), high = (float) ((k + 1) * PIXEL), wide = (float) radii[k], next = (float) radii[k + 1];
             for (int i = 0; i < WAVE_SEGMENTS; i++) {
-                stepVertex(out, x, y, z, i, wide, low, false, turn, repeats, uv, texRows, c, fade, core);
-                stepVertex(out, x, y, z, i + 1, wide, low, false, turn, repeats, uv, texRows, c, fade, core);
-                stepVertex(out, x, y, z, i + 1, wide, high, false, turn, repeats, uv, texRows, c, fade, core);
-                stepVertex(out, x, y, z, i, wide, high, false, turn, repeats, uv, texRows, c, fade, core);
+                stepVertex(out, x, y, z, i, wide, low, false, turn, repeats, uv, texRows, colour, fade, core);
+                stepVertex(out, x, y, z, i + 1, wide, low, false, turn, repeats, uv, texRows, colour, fade, core);
+                stepVertex(out, x, y, z, i + 1, wide, high, false, turn, repeats, uv, texRows, colour, fade, core);
+                stepVertex(out, x, y, z, i, wide, high, false, turn, repeats, uv, texRows, colour, fade, core);
                 if (next >= wide) continue;
-                stepVertex(out, x, y, z, i, next, high, true, turn, repeats, uv, texRows, c, fade, core);
-                stepVertex(out, x, y, z, i + 1, next, high, true, turn, repeats, uv, texRows, c, fade, core);
-                stepVertex(out, x, y, z, i + 1, wide, high, true, turn, repeats, uv, texRows, c, fade, core);
-                stepVertex(out, x, y, z, i, wide, high, true, turn, repeats, uv, texRows, c, fade, core);
+                stepVertex(out, x, y, z, i, next, high, true, turn, repeats, uv, texRows, colour, fade, core);
+                stepVertex(out, x, y, z, i + 1, next, high, true, turn, repeats, uv, texRows, colour, fade, core);
+                stepVertex(out, x, y, z, i + 1, wide, high, true, turn, repeats, uv, texRows, colour, fade, core);
+                stepVertex(out, x, y, z, i, wide, high, true, turn, repeats, uv, texRows, colour, fade, core);
             }
         }
     }
 
     private static void stepVertex(VertexConsumer out, float x, float y, float z, int i, float radius, float up, boolean ledge,
-                                   float turn, int repeats, float[] uv, int texRows, int[] c, float fade, float core) {
+                                   float turn, int repeats, float[] uv, int texRows, int[] colour, float fade, float core) {
         float px = x + WAVE_COS[i] * radius, py = y + up, pz = z + WAVE_SIN[i] * radius;
         Vector3f normal = ledge ? new Vector3f(0, 1, 0) : new Vector3f(WAVE_COS[i], 0, WAVE_SIN[i]);
         Vector3f towards = new Vector3f(px, py, pz);
         float facing = towards.lengthSquared() > 0 ? Math.abs(normal.dot(towards.normalize())) : 1;
-        float k = fade * (core + (1 - core) * (1 - facing));
+        float brightness = fade * (core + (1 - core) * (1 - facing));
         float u = (float) i * repeats / WAVE_SEGMENTS + turn;
         float v = Mth.lerp(Math.min(1 - 0.5f / texRows, up / (float) (PIXEL * texRows)), uv[3], uv[1]);
-        out.addVertex(px, py, pz).setUv(u, v).setColor(c[0] / 255f * k, c[1] / 255f * k, c[2] / 255f * k, 0f);
+        out.addVertex(px, py, pz).setUv(u, v)
+                .setColor(colour[0] / 255f * brightness, colour[1] / 255f * brightness, colour[2] / 255f * brightness, 0f);
     }
 
     private void smoke(Vec3 feet, double age, long seed) {
         float end = (float) Mth.clamp((EFFECTS_END - age) / 10, 0, 1);
         List<Sprite> puffs = new ArrayList<>();
         for (int i = 0; i < 60; i++) {
-            long h = mix(seed + 555L + i * 17L);
+            long hash = mix(seed + 555L + i * 17L);
             double born = SMOKE + i * 1.6;
             double t = (age - born) / 34;
             if (t < 0 || t >= 1) continue;
-            double angle = unit(h) * Math.PI * 2;
-            double ring = 1.5 + 3 * unit(h = mix(h));
-            Vec3 at = feet.add(Math.cos(angle) * ring, 0.8 + t * 2.5 + unit(h = mix(h)), Math.sin(angle) * ring);
+            double angle = unit(hash) * Math.PI * 2;
+            hash = mix(hash);
+            double ring = 1.5 + 3 * unit(hash);
+            hash = mix(hash);
+            Vec3 at = feet.add(Math.cos(angle) * ring, 0.8 + t * 2.5 + unit(hash), Math.sin(angle) * ring);
             float a = (float) (0.4 * Math.sin(Math.PI * t)) * end;
             float size = (float) (0.75 + 0.75 * Math.floor(t * 3));
             puffs.add(new Sprite(at, size, Math.min(SMOKE_PUFFS.length - 1, (int) (t * SMOKE_PUFFS.length)), paint(step(SMOKE_COLOURS, t), a)));
@@ -524,14 +529,16 @@ final class BurnsSkyEffects {
             int[] c = step(FIRE_COLOURS, life);
             List<Sprite> puffs = new ArrayList<>();
             for (int i = 0; i < 14; i++) {
-                long h = mix(seed + 4242L + i);
-                double cycle = (age - FIREBALL) / PUFF_TICKS + unit(h);
+                long hash = mix(seed + 4242L + i);
+                double cycle = (age - FIREBALL) / PUFF_TICKS + unit(hash);
                 long round = (long) Math.floor(cycle);
-                long p = mix(h + round * 7919L);
-                double angle = unit(p) * Math.PI * 2;
-                double ring = (0.5 + 1.5 * unit(p = mix(p))) * (1 + life);
-                Vec3 at = feet.add(Math.cos(angle) * ring, 0.6 + 2 * unit(p = mix(p)) * (1 + life), Math.sin(angle) * ring);
-                float size = (float) (0.5 * Math.ceil((1 + unit(mix(p))) * (1 + life)));
+                long puffHash = mix(hash + round * 7919L);
+                double angle = unit(puffHash) * Math.PI * 2;
+                puffHash = mix(puffHash);
+                double ring = (0.5 + 1.5 * unit(puffHash)) * (1 + life);
+                puffHash = mix(puffHash);
+                Vec3 at = feet.add(Math.cos(angle) * ring, 0.6 + 2 * unit(puffHash) * (1 + life), Math.sin(angle) * ring);
+                float size = (float) (0.5 * Math.ceil((1 + unit(mix(puffHash))) * (1 + life)));
                 puffs.add(new Sprite(at, size, (int) ((cycle - round) * EXPLOSION.length), light(c, 0.3f * end)));
             }
             sprites(EXPLOSION, puffs);
@@ -549,12 +556,14 @@ final class BurnsSkyEffects {
             float end = (float) Mth.clamp((EFFECTS_END - age) / 6, 0, 1);
             List<Sprite> sparks = new ArrayList<>();
             for (int i = 0; i < 40; i++) {
-                long h = mix(seed + 8080L + i);
-                double born = SPARKS + unit(h) * (EFFECTS_END - SPARKS - 10);
+                long hash = mix(seed + 8080L + i);
+                double born = SPARKS + unit(hash) * (EFFECTS_END - SPARKS - 10);
                 double t = (age - born) / 16;
                 if (t < 0 || t >= 1) continue;
-                double angle = unit(h = mix(h)) * Math.PI * 2;
-                double ring = 4 * unit(h = mix(h));
+                hash = mix(hash);
+                double angle = unit(hash) * Math.PI * 2;
+                hash = mix(hash);
+                double ring = 4 * unit(hash);
                 Vec3 at = feet.add(Math.cos(angle) * ring, 2 + t * 10, Math.sin(angle) * ring);
                 int frame = Math.min(SPARK.length - 1, (int) ((1 - t) * SPARK.length));
                 sparks.add(new Sprite(at, 0.35f, frame, light(WHITE, end)));
@@ -580,32 +589,39 @@ final class BurnsSkyEffects {
         floorRing(edge, feet, radius - width, radius + width * 0.35, turn, EDGE_REPEATS, light(CLOUD, end * 0.6f));
         List<Sprite> dust = new ArrayList<>(WAVE_PUFFS);
         for (int i = 0; i < WAVE_PUFFS; i++) {
-            long h = mix(seed + 7483L + i * 13L);
-            double t = ((age - WAVE) / 14 + unit(h)) % 1;
-            double angle = (i + unit(h = mix(h))) * Math.PI * 2 / WAVE_PUFFS;
+            long hash = mix(seed + 7483L + i * 13L);
+            double t = ((age - WAVE) / 14 + unit(hash)) % 1;
+            hash = mix(hash);
+            double angle = (i + unit(hash)) * Math.PI * 2 / WAVE_PUFFS;
             double out = radius - width * 0.4 + width * 0.5 * t;
             Vec3 at = feet.add(Math.cos(angle) * out, height * (0.05 + 0.12 * t), Math.sin(angle) * out);
-            float half = (float) Math.max(0.5, 0.5 * Math.ceil(height * (0.12 + 0.08 * unit(mix(h))) * (1.2 + 0.8 * t)));
+            float half = (float) Math.max(0.5, 0.5 * Math.ceil(height * (0.12 + 0.08 * unit(mix(hash))) * (1.2 + 0.8 * t)));
             float a = (float) (0.5 * Math.sin(Math.PI * t)) * end * near(at, half);
             dust.add(new Sprite(at, half, Math.min(SMOKE_PUFFS.length - 1, (int) (t * SMOKE_PUFFS.length)), haze(step(WAVE_DUST, t), a)));
         }
         sprites(SMOKE_PUFFS, dust);
     }
 
-    private void wall(VertexConsumer out, Vec3 feet, double foot, double lean, double height, float v0, float v1, float turn,
-                      int repeats, int[] colour, float k, float body) {
+    private void wall(VertexConsumer out, Vec3 feet, double radius, double lean, double height, float v0, float v1, float turn,
+                      int repeats, int[] colour, float brightness, float body) {
         float x = (float) (feet.x - camera.x), y = (float) (feet.y - camera.y), z = (float) (feet.z - camera.z);
-        float top = y + (float) height, r0 = (float) Math.max(0, foot), r1 = r0 + (float) lean;
-        float rise = y > 0 ? y : top < 0 ? -top : 0, du = (float) repeats / WAVE_SEGMENTS;
-        float r = colour[0] / 255f * k, g = colour[1] / 255f * k, b = colour[2] / 255f * k, a = body * k;
-        float prev = closeness(x + WAVE_COS[0] * r0, z + WAVE_SIN[0] * r0, rise);
+        float top = y + (float) height;
+        float bottomRadius = (float) Math.max(0, radius), topRadius = bottomRadius + (float) lean;
+        float rise = y > 0 ? y : top < 0 ? -top : 0;
+        float du = (float) repeats / WAVE_SEGMENTS;
+        float r = colour[0] / 255f * brightness, g = colour[1] / 255f * brightness, b = colour[2] / 255f * brightness, a = body * brightness;
+        float prev = closeness(x + WAVE_COS[0] * bottomRadius, z + WAVE_SIN[0] * bottomRadius, rise);
         for (int i = 0; i < WAVE_SEGMENTS; i++) {
-            float next = closeness(x + WAVE_COS[i + 1] * r0, z + WAVE_SIN[i + 1] * r0, rise);
+            float next = closeness(x + WAVE_COS[i + 1] * bottomRadius, z + WAVE_SIN[i + 1] * bottomRadius, rise);
             float u0 = turn + i * du, u1 = u0 + du;
-            out.addVertex(x + WAVE_COS[i] * r0, y, z + WAVE_SIN[i] * r0).setUv(u0, v1).setColor(r * prev, g * prev, b * prev, a * prev);
-            out.addVertex(x + WAVE_COS[i + 1] * r0, y, z + WAVE_SIN[i + 1] * r0).setUv(u1, v1).setColor(r * next, g * next, b * next, a * next);
-            out.addVertex(x + WAVE_COS[i + 1] * r1, top, z + WAVE_SIN[i + 1] * r1).setUv(u1, v0).setColor(r * next, g * next, b * next, a * next);
-            out.addVertex(x + WAVE_COS[i] * r1, top, z + WAVE_SIN[i] * r1).setUv(u0, v0).setColor(r * prev, g * prev, b * prev, a * prev);
+            out.addVertex(x + WAVE_COS[i] * bottomRadius, y, z + WAVE_SIN[i] * bottomRadius).setUv(u0, v1)
+                    .setColor(r * prev, g * prev, b * prev, a * prev);
+            out.addVertex(x + WAVE_COS[i + 1] * bottomRadius, y, z + WAVE_SIN[i + 1] * bottomRadius).setUv(u1, v1)
+                    .setColor(r * next, g * next, b * next, a * next);
+            out.addVertex(x + WAVE_COS[i + 1] * topRadius, top, z + WAVE_SIN[i + 1] * topRadius).setUv(u1, v0)
+                    .setColor(r * next, g * next, b * next, a * next);
+            out.addVertex(x + WAVE_COS[i] * topRadius, top, z + WAVE_SIN[i] * topRadius).setUv(u0, v0)
+                    .setColor(r * prev, g * prev, b * prev, a * prev);
             prev = next;
         }
     }
@@ -616,13 +632,13 @@ final class BurnsSkyEffects {
 
     private void floorRing(VertexConsumer out, Vec3 feet, double inner, double outer, float turn, int repeats, float[] c) {
         float x = (float) (feet.x - camera.x), y = (float) (feet.y + 0.05 - camera.y), z = (float) (feet.z - camera.z);
-        float ri = (float) Math.max(0, inner), ro = (float) outer, du = (float) repeats / WAVE_SEGMENTS;
+        float innerRadius = (float) Math.max(0, inner), outerRadius = (float) outer, du = (float) repeats / WAVE_SEGMENTS;
         for (int i = 0; i < WAVE_SEGMENTS; i++) {
             float u0 = turn + i * du, u1 = u0 + du;
-            out.addVertex(x + WAVE_COS[i] * ri, y, z + WAVE_SIN[i] * ri).setUv(u0, 0).setColor(c[0], c[1], c[2], c[3]);
-            out.addVertex(x + WAVE_COS[i + 1] * ri, y, z + WAVE_SIN[i + 1] * ri).setUv(u1, 0).setColor(c[0], c[1], c[2], c[3]);
-            out.addVertex(x + WAVE_COS[i + 1] * ro, y, z + WAVE_SIN[i + 1] * ro).setUv(u1, 1).setColor(c[0], c[1], c[2], c[3]);
-            out.addVertex(x + WAVE_COS[i] * ro, y, z + WAVE_SIN[i] * ro).setUv(u0, 1).setColor(c[0], c[1], c[2], c[3]);
+            out.addVertex(x + WAVE_COS[i] * innerRadius, y, z + WAVE_SIN[i] * innerRadius).setUv(u0, 0).setColor(c[0], c[1], c[2], c[3]);
+            out.addVertex(x + WAVE_COS[i + 1] * innerRadius, y, z + WAVE_SIN[i + 1] * innerRadius).setUv(u1, 0).setColor(c[0], c[1], c[2], c[3]);
+            out.addVertex(x + WAVE_COS[i + 1] * outerRadius, y, z + WAVE_SIN[i + 1] * outerRadius).setUv(u1, 1).setColor(c[0], c[1], c[2], c[3]);
+            out.addVertex(x + WAVE_COS[i] * outerRadius, y, z + WAVE_SIN[i] * outerRadius).setUv(u0, 1).setColor(c[0], c[1], c[2], c[3]);
         }
     }
 
@@ -648,8 +664,9 @@ final class BurnsSkyEffects {
 
     private void wash(WarpRenderTypes.BurnsSky blend, float[] c) {
         VertexConsumer out = pass.begin(blend.of(GLOW, false), new Matrix4f());
-        for (float[] k : SCREEN_CORNERS) {
-            out.addVertex((k[0] * 1.1f + projection.m20()) / projection.m00(), (k[1] * 1.1f + projection.m21()) / projection.m11(), -1f)
+        for (float[] corner : SCREEN_CORNERS) {
+            out.addVertex((corner[0] * 1.1f + projection.m20()) / projection.m00(),
+                            (corner[1] * 1.1f + projection.m21()) / projection.m11(), -1f)
                     .setUv(0.5f, 0.5f).setColor(c[0], c[1], c[2], c[3]);
         }
     }
@@ -660,19 +677,23 @@ final class BurnsSkyEffects {
 
     private void zoomLines(Vec3 focus, float strength, long seed) {
         Vector4f point = screenPoint(focus);
-        float fx = point != null ? Mth.clamp(point.x, -0.8f, 0.8f) : 0, fy = point != null ? Mth.clamp(point.y, -0.8f, 0.8f) : 0;
+        float fx = point != null ? Mth.clamp(point.x, -0.8f, 0.8f) : 0;
+        float fy = point != null ? Mth.clamp(point.y, -0.8f, 0.8f) : 0;
         VertexConsumer out = screenLines();
         float aspect = projection.m11() / projection.m00();
         for (int i = 0; i < 70; i++) {
-            long h = mix(seed + i);
-            double angle = unit(h) * Math.PI * 2;
+            long hash = mix(seed + i);
+            double angle = unit(hash) * Math.PI * 2;
             float dx = (float) Math.cos(angle), dy = (float) Math.sin(angle) * aspect;
-            float outer = 2.2f, inner = (float) (0.75 + 0.6 * unit(h = mix(h)));
-            float width = (float) (0.004 + 0.01 * unit(h = mix(h)));
+            hash = mix(hash);
+            float outer = 2.2f, inner = (float) (0.75 + 0.6 * unit(hash));
+            hash = mix(hash);
+            float width = (float) (0.004 + 0.01 * unit(hash));
             float tx = fx + dx * inner, ty = fy + dy * inner;
             float bx = fx + dx * outer, by = fy + dy * outer;
             float px = -dy * width, py = dx * width;
-            int alpha = (int) (strength * (90 + 100 * unit(h = mix(h))));
+            hash = mix(hash);
+            int alpha = (int) (strength * (90 + 100 * unit(hash)));
             ndcVertex(out, tx, ty, 255, 255, 255, alpha);
             ndcVertex(out, bx + px, by + py, 255, 255, 255, alpha);
             ndcVertex(out, bx - px, by - py, 255, 255, 255, alpha);
@@ -683,12 +704,16 @@ final class BurnsSkyEffects {
     private void risingLines(double age, float strength, long seed) {
         VertexConsumer out = screenLines();
         for (int i = 0; i < 40; i++) {
-            long h = mix(seed + 2024L + i);
-            float x = (float) (unit(h) * 2 - 1);
-            float speed = (float) (0.15 + 0.15 * unit(h = mix(h)));
-            float length = (float) (0.3 + 0.5 * unit(h = mix(h)));
-            float y = (float) (((age * speed + unit(h = mix(h)) * 3) % 3) - 1.5 - length);
-            float w = (float) (0.002 + 0.004 * unit(h = mix(h)));
+            long hash = mix(seed + 2024L + i);
+            float x = (float) (unit(hash) * 2 - 1);
+            hash = mix(hash);
+            float speed = (float) (0.15 + 0.15 * unit(hash));
+            hash = mix(hash);
+            float length = (float) (0.3 + 0.5 * unit(hash));
+            hash = mix(hash);
+            float y = (float) (((age * speed + unit(hash) * 3) % 3) - 1.5 - length);
+            hash = mix(hash);
+            float w = (float) (0.002 + 0.004 * unit(hash));
             for (int s = 0; s < 3; s++) {
                 float y0 = y + length * s / 3, y1 = y + length * (s + 1) / 3;
                 int a = (int) (strength * 160 * (s + 1) / 3);
@@ -733,12 +758,8 @@ final class BurnsSkyEffects {
         }
     }
 
-    private Vector3f rel(Vec3 at) {
-        return rel(at.x, at.y, at.z);
-    }
-
-    private Vector3f rel(double x, double y, double z) {
-        return new Vector3f((float) (x - camera.x), (float) (y - camera.y), (float) (z - camera.z));
+    private Vector3f relativeToCamera(Vec3 at) {
+        return new Vector3f((float) (at.x - camera.x), (float) (at.y - camera.y), (float) (at.z - camera.z));
     }
 
     private static Vec3 along(Vec3 from, Vector3f dir, double distance) {
@@ -763,21 +784,23 @@ final class BurnsSkyEffects {
 
     private void flat(VertexConsumer out, Atlas atlas, int frame, Vec3 at, float half, float[] c) {
         float[] uv = atlas.uv(frame);
-        quad(out, rel(at), new Vector3f(half, 0, 0), new Vector3f(0, 0, -half), uv[0], uv[1], uv[2], uv[3], c);
+        quad(out, relativeToCamera(at), new Vector3f(half, 0, 0), new Vector3f(0, 0, -half), uv[0], uv[1], uv[2], uv[3], c);
     }
 
     private void glow(VertexConsumer out, Vec3 at, float half, float[] c) {
         billboard(out, at, half, half, 0f, 0, 0, 1, 1, c);
     }
 
-    private void billboard(VertexConsumer out, Vec3 at, float halfW, float halfH, float angle, float u0, float v0, float u1, float v1, float[] c) {
+    private void billboard(VertexConsumer out, Vec3 at, float halfW, float halfH, float angle,
+                           float u0, float v0, float u1, float v1, float[] c) {
         float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
         Vector3f x = new Vector3f(right).mul(cos * halfW).add(new Vector3f(up).mul(sin * halfW));
         Vector3f y = new Vector3f(up).mul(cos * halfH).sub(new Vector3f(right).mul(sin * halfH));
-        quad(out, rel(at), x, y, u0, v0, u1, v1, c);
+        quad(out, relativeToCamera(at), x, y, u0, v0, u1, v1, c);
     }
 
-    private static void quad(VertexConsumer out, Vector3f centre, Vector3f x, Vector3f y, float u0, float v0, float u1, float v1, float[] c) {
+    private static void quad(VertexConsumer out, Vector3f centre, Vector3f x, Vector3f y,
+                             float u0, float v0, float u1, float v1, float[] c) {
         corner(out, centre, x, y, -1, -1, u0, v1, c);
         corner(out, centre, x, y, 1, -1, u1, v1, c);
         corner(out, centre, x, y, 1, 1, u1, v0, c);
@@ -790,7 +813,7 @@ final class BurnsSkyEffects {
     }
 
     private void ribbon(VertexConsumer out, Vec3 from, Vec3 to, float width, float v0, float v1, float[] c) {
-        Vector3f a = rel(from), b = rel(to);
+        Vector3f a = relativeToCamera(from), b = relativeToCamera(to);
         Vector3f along = new Vector3f(b).sub(a);
         Vector3f side = new Vector3f(along).cross(new Vector3f(a).add(b).mul(0.5f));
         if (side.lengthSquared() < 1e-10f) return;

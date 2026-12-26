@@ -6,7 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** Only taken from a player who hasn't picked yet. */
+/** Tells the server which mode the player picked. */
 public record ModeChoicePayload(String mode) implements CustomPacketPayload {
     public static final Type<ModeChoicePayload> TYPE = new Type<>(Wormholes.id("mode_choice"));
     public static final StreamCodec<ByteBuf, ModeChoicePayload> CODEC =

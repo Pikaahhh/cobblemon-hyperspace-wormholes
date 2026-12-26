@@ -21,10 +21,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * /progression, for operators: shows and changes players' progress and mode. While forceProgressionMode is on,
- * changing a mode only sets their pick for later.
- */
+/** The /progression command, which shows and changes players' progress and mode. */
 final class ProgressionCommand {
     private static final String ALL = "all";
 
@@ -77,7 +74,7 @@ final class ProgressionCommand {
                 ? " (it plays as Standard until Progression is out)." : ".");
     }
 
-    private static int showMode(CommandSourceStack source, Collection<ServerPlayer> targets) throws CommandSyntaxException {
+    private static int showMode(CommandSourceStack source, @Nullable Collection<ServerPlayer> targets) throws CommandSyntaxException {
         if (targets == null) targets = List.of(source.getPlayerOrException());
         for (ServerPlayer player : targets) {
             String text = player.getGameProfile().getName() + modeText(player, HwModes.chosen(player));
@@ -91,21 +88,22 @@ final class ProgressionCommand {
             HwModes.set(player, mode);
             player.sendSystemMessage(HwModes.withForcedNote(player, HwModes.chosenMessage(mode)).withStyle(ChatFormatting.GRAY));
         }
-        String who = targets.size() == 1 ? targets.iterator().next().getGameProfile().getName() : targets.size() + " players";
+        String verb = targets.size() == 1 ? "plays " : "play ";
         String note = HwModes.progressionForced(source.getServer())
                 ? " forceProgressionMode is on, so everyone plays Progression until it's turned off. This pick comes back then." : "";
-        source.sendSuccess(() -> Component.literal(who + " now " + (targets.size() == 1 ? "plays " : "play ") + modeName(mode) + "." + note), true);
+        source.sendSuccess(() -> Component.literal(who(targets) + " now " + verb + modeName(mode) + "." + note), true);
         return targets.size();
     }
 
     private static int resetMode(CommandSourceStack source, Collection<ServerPlayer> targets) {
         for (ServerPlayer player : targets) HwModes.reset(player);
-        String who = targets.size() == 1 ? targets.iterator().next().getGameProfile().getName() : targets.size() + " players";
+        String who = who(targets);
         String cleared = who + (targets.size() == 1 ? " has" : " have") + " no H&W mode now.";
         String text;
         if (HwModes.progressionForced(source.getServer())) {
             text = cleared + " forceProgressionMode is on, so they play Progression"
-                    + (HwModes.modeScreenShown() ? " and are asked to pick once it's off." : ", and Standard once it's off (the mode screen is off).");
+                    + (HwModes.modeScreenShown() ? " and are asked to pick once it's off."
+                    : ", and Standard once it's off (the mode screen is off).");
         } else if (HwModes.modeScreenShown()) {
             text = who + (targets.size() == 1 ? " is" : " are") + " asked to pick an H&W mode again.";
         } else {
@@ -133,17 +131,26 @@ final class ProgressionCommand {
             } else if (HwModes.playsProgression(player)) {
                 mode = "plays Progression";
             } else {
-                mode = "doesn't play Progression (" + (HwModes.chosen(player) == null ? "hasn't picked" : HwModes.of(player).id()) + "), so none of this applies yet";
+                String picked = HwModes.chosen(player) == null ? "hasn't picked" : HwModes.of(player).id();
+                mode = "doesn't play Progression (" + picked + "), so none of this applies yet";
             }
-            String white = progress.necrozma() ? "the game's odds, no pity"
-                    : left.isEmpty() ? "always the Ultra Megalopolis" : "Ultra Beast worlds only, beaten ones less often";
+            String white;
+            if (progress.necrozma()) {
+                white = "the game's odds, no pity";
+            } else if (left.isEmpty()) {
+                white = "always the Ultra Megalopolis";
+            } else {
+                white = "Ultra Beast worlds only, beaten ones less often";
+            }
             String text = player.getGameProfile().getName() + " " + mode + ".\n"
-                    + "  Ultra Beasts beaten: " + beaten.size() + " of " + required.size() + (beaten.isEmpty() ? "" : " (" + String.join(", ", beaten) + ")") + "\n"
+                    + "  Ultra Beasts beaten: " + beaten.size() + " of " + required.size()
+                    + (beaten.isEmpty() ? "" : " (" + String.join(", ", beaten) + ")") + "\n"
                     + "  Still to beat: " + (left.isEmpty() ? "none" : String.join(", ", left)) + "\n"
                     + "  Post-game Ultra Beasts (after Necrozma): " + String.join(", ", Progression.postGame()) + "\n"
                     + "  Necrozma: " + (progress.necrozma() ? "beaten (legendaries and Ultra Beasts can be caught)" : "not beaten") + "\n"
                     + "  White wormholes: " + white + "\n"
-                    + "  Hoopa: " + (progress.hoopa() ? "beaten (Hyperspace legendaries come and can be caught)" : "not beaten (no Hyperspace legendaries)") + "\n"
+                    + "  Hoopa: " + (progress.hoopa() ? "beaten (Hyperspace legendaries come and can be caught)"
+                    : "not beaten (no Hyperspace legendaries)") + "\n"
                     + "  Latest ride counts for them: " + Progression.tripCounts(player);
             source.sendSuccess(() -> Component.literal(text), false);
         }
@@ -160,7 +167,8 @@ final class ProgressionCommand {
         } else {
             String beast = Progression.beastId(name);
             if (!Progression.required().contains(beast)) {
-                source.sendFailure(Component.literal("Unknown Ultra Beast: " + name + ". It must be one of " + String.join(", ", Progression.required()) + "."));
+                source.sendFailure(Component.literal("Unknown Ultra Beast: " + name + ". It must be one of "
+                        + String.join(", ", Progression.required()) + "."));
                 return 0;
             }
             beasts = List.of(beast);
@@ -171,19 +179,22 @@ final class ProgressionCommand {
             Progression.save(player, progress);
         }
         String what = beasts.size() == 1 ? beasts.getFirst() : "every Ultra Beast";
-        source.sendSuccess(() -> Component.literal("Marked " + what + " as " + (beaten ? "beaten" : "not beaten") + " for " + who(targets) + "."), true);
+        source.sendSuccess(() -> Component.literal("Marked " + what + " as " + (beaten ? "beaten" : "not beaten")
+                + " for " + who(targets) + "."), true);
         return targets.size();
     }
 
     private static int necrozma(CommandSourceStack source, Collection<ServerPlayer> targets, boolean beaten) {
         for (ServerPlayer player : targets) Progression.save(player, Progression.progress(player).withNecrozma(beaten));
-        source.sendSuccess(() -> Component.literal("Marked Necrozma as " + (beaten ? "beaten" : "not beaten") + " in Progression for " + who(targets) + "."), true);
+        source.sendSuccess(() -> Component.literal("Marked Necrozma as " + (beaten ? "beaten" : "not beaten")
+                + " in Progression for " + who(targets) + "."), true);
         return targets.size();
     }
 
     private static int hoopa(CommandSourceStack source, Collection<ServerPlayer> targets, boolean beaten) {
         for (ServerPlayer player : targets) Progression.save(player, Progression.progress(player).withHoopa(beaten));
-        source.sendSuccess(() -> Component.literal("Marked Hoopa as " + (beaten ? "beaten" : "not beaten") + " in Progression for " + who(targets) + "."), true);
+        source.sendSuccess(() -> Component.literal("Marked Hoopa as " + (beaten ? "beaten" : "not beaten")
+                + " in Progression for " + who(targets) + "."), true);
         return targets.size();
     }
 

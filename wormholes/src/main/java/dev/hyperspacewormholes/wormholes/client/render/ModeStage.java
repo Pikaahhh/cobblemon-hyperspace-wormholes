@@ -22,12 +22,12 @@ import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.modes.HwMode;
 import dev.hyperspacewormholes.wormholes.ride.WormholeType;
 import dev.hyperspacewormholes.wormholes.zmove.BurnsSkyTimeline;
+import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -43,15 +43,11 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The picture behind the mode screen: Latios and Latias for Standard, Ultra Necrozma for Progression, with a
- * lightning bolt between them.
- */
+/** Draws the Pokemon and background behind the mode screen. */
 public final class ModeStage {
     public static final float LOOP = 12f;
     private static final float TAU = Mth.TWO_PI;
     private static final float PUSH = 0.03f, DIM = 0.5f, LOW_ANGLE = -6f;
-    /** Fractions down and across the picture. */
     private static final float[][] BOLT = {{0, 0.045f}, {0.32f, -0.045f}, {0.68f, 0.045f}, {1, -0.045f}};
     private static final Set<String> ULTRA_NECROZMA = Set.of("ultra-fusion");
     private static final float[] SPACE_SMOKE = {0.143f, 0.143f, 0.43f}, SPACE_CLOUD = {0.09f, 0.13f, 0.44f};
@@ -60,29 +56,22 @@ public final class ModeStage {
     private static final float[] BLUE = {0.55f, 0.78f, 1f}, GOLD = {1f, 0.8f, 0.34f};
     private static final float[] COOL = {0.9f, 0.96f, 1f}, WARM = {1f, 0.95f, 0.86f};
     private static final int MOTES = 14, SPECKS = 9, STREAKS = 22, BLOCK_LIGHT = 15, MARGIN = 3, BOLT_WIDTH = 3;
-    /** Rolled each time the screen opens. */
     private static final float SHINY_CHANCE = 0.2f;
     private static final ResourceLocation BALL_CUBE = Wormholes.id("textures/effect/burns_sky/ball_cube.png");
     private static final ResourceLocation BALL_GLOW = Wormholes.id("textures/effect/burns_sky/glow.png");
-    /** Half sizes, light and spins per loop of each cube, as in BurnsSkyEffects. */
     private static final float[] BALL_SHELLS = {0.42f, 0.62f, 0.8f, 0.95f, 1.08f}, BALL_LIGHT = {1f, 0.9f, 0.55f, 0.3f, 0.12f};
     private static final int[] BALL_SPINS = {1, -2, 1, -1, -1};
     private static final float[] BALL_LIME = {120 / 255f, 1f, 0}, BALL_CHARTREUSE = {189 / 255f, 1f, 0};
     private static final float MASK_Z = 1000, WORMHOLE_Z = -300, BAND_ALPHA = 0.82f;
-    /** How much lower it sits than halfway between the pair. */
     private static final float WORMHOLE_LOWER = 0.09f;
     private static final int BAND_STEPS = 3;
-    /** 15 degrees off facing the viewer. */
     private static final float NECROZMA_YAW = -36.6f + 15;
-    /** Far enough that they're off screen. */
     private static final float FEET_BELOW = 6;
-    /** As a share of the band's height. */
     private static final float PAIR_BELOW = 0.45f;
     private static final float PAIR_GROWTH = 1.18f;
-    /** As a multiple of the distance from the head to the jaw's pivot. */
     private static final float MOUTH_TIP = 1.8f;
-    /** One step every GLOW_STEP pixels. */
     private static final float[] GLOW = {0.5f, 0.28f, 0.12f};
+    private static final float[] LATIAS_AT = {0.38f, 0.33f, 0.6f, 0.6f}, LATIOS_AT = {0.64f, 0.67f, 0.64f, 0.6f};
     private static final int GLOW_STEP = 2;
     private static final float BALL_TILT = 0.35f;
     private static @Nullable ShaderInstance greyShader;
@@ -91,12 +80,11 @@ public final class ModeStage {
     private final Map<String, FloatingState> states = new HashMap<>();
     private long lastNanos;
     private float frameTicks, push, dimLeft, dimRight, greyLeft, greyRight, lookX, lookY;
-    private int px, py, pw, ph, artTop = -1, artBottom = -1, bandEndLeft = -1, bandEndRight = -1;
+    private int stageX, stageY, stageW, stageH, artTop = -1, artBottom = -1, bandEndLeft = -1, bandEndRight = -1;
     private Matrix4f frameMatrix = new Matrix4f();
     private boolean coverLeft;
     private final Set<String> logged = new HashSet<>();
     private int[] seam = new int[0];
-    /** {x, y, radius}, or null if it isn't drawn. */
     private float @Nullable [] ballDraw;
 
     public void draw(GuiGraphics g, int x, int y, int w, int h, HwMode selected, float t, int mouseX, int mouseY) {
@@ -158,7 +146,6 @@ public final class ModeStage {
                 DefaultVertexFormat.POSITION_TEX_COLOR, shader -> greyShader = shader));
     }
 
-    /** The bottom of the picture until this is called. */
     public void bandEnds(int left, int right) {
         bandEndLeft = left;
         bandEndRight = right;
@@ -168,24 +155,22 @@ public final class ModeStage {
         return y + Math.round(h * 2 / 3f);
     }
 
-    /** The whole height until this is called. */
     public void frame(int top, int bottom) {
         artTop = top;
         artBottom = bottom;
     }
 
-    /** Null outside the picture. */
     public @Nullable HwMode sideAt(double mx, double my) {
-        if (seam.length == 0 || mx < px || mx >= px + pw || my < py || my >= py + ph) return null;
-        int row = Mth.clamp((int) (my - py), 0, ph - 1);
+        if (seam.length == 0 || mx < stageX || mx >= stageX + stageW || my < stageY || my >= stageY + stageH) return null;
+        int row = Mth.clamp((int) (my - stageY), 0, stageH - 1);
         return mx < seam[row] ? HwMode.STANDARD : HwMode.PROGRESSION;
     }
 
     private void layout(int x, int y, int w, int h) {
-        px = x;
-        py = y;
-        pw = w;
-        ph = h;
+        stageX = x;
+        stageY = y;
+        stageW = w;
+        stageH = h;
         if (seam.length != h) seam = new int[h];
         for (int row = 0; row < h; row++) seam[row] = boltX(x, w, h, row, push);
     }
@@ -218,63 +203,60 @@ public final class ModeStage {
     }
 
     private float top() {
-        return artTop < 0 ? py : Math.max(py, artTop);
+        return artTop < 0 ? stageY : Math.max(stageY, artTop);
     }
 
     private float bottom() {
-        return artBottom < 0 ? py + ph : Math.min(py + ph, Math.max(artBottom, top() + 20));
+        return artBottom < 0 ? stageY + stageH : Math.min(stageY + stageH, Math.max(artBottom, top() + 20));
     }
 
     private float heroWidth() {
-        return pw * 0.45f;
+        return stageW * 0.45f;
     }
 
     private float heroHeight() {
-        return Math.min(ph * 0.6f, bottom() - top() - 10);
+        return Math.min(stageH * 0.6f, bottom() - top() - 10);
     }
 
-    /** Laid out together, then scaled to fit, so they never drift apart. */
     private void standard(GuiGraphics g, float t) {
         float shiftX = -lookX * 4, shiftY = -lookY * 3;
         float top = top(), bottom = bottom();
-        float boxW = heroWidth() * PAIR_GROWTH, boxH = ph * 0.6f * PAIR_GROWTH;
+        float boxW = heroWidth() * PAIR_GROWTH, boxH = stageH * 0.6f * PAIR_GROWTH;
         float left, up;
         float[] union = pairUnion(boxW, boxH);
         if (union != null) {
-            int bandTop = bandTop(py, ph);
+            int bandTop = bandTop(stageY, stageH);
             float ceiling = top + 3, floor = bandTop + (bandEnd() - bandTop) * PAIR_BELOW;
-            int bolt = px + pw;
-            for (int row = Math.max(0, Math.round(ceiling) - py); row < Math.min(ph, Math.round(floor) - py); row++) {
-                bolt = Math.min(bolt, boltX(px, pw, ph, row, 0));
+            int bolt = stageX + stageW;
+            int firstRow = Math.max(0, Math.round(ceiling) - stageY);
+            int endRow = Math.min(stageH, Math.round(floor) - stageY);
+            for (int row = firstRow; row < endRow; row++) {
+                bolt = Math.min(bolt, boltX(stageX, stageW, stageH, row, 0));
             }
-            float fit = Math.min((floor - ceiling) / (union[3] - union[1]), (bolt - px - 8) / (union[2] - union[0]));
+            float fit = Math.min((floor - ceiling) / (union[3] - union[1]), (bolt - stageX - 8) / (union[2] - union[0]));
             boxW *= fit;
             boxH *= fit;
-            left = (px + bolt) / 2f - fit * (union[0] + union[2]) / 2f;
+            left = (stageX + bolt) / 2f - fit * (union[0] + union[2]) / 2f;
             up = floor - fit * union[3];
         } else {
-            boxW = Math.min(boxW, pw / 2f - 10);
+            boxW = Math.min(boxW, stageW / 2f - 10);
             boxH = Math.min(boxH, bottom - top - 6);
-            left = px + pw * 0.25f - boxW / 2f;
+            left = stageX + stageW * 0.25f - boxW / 2f;
             up = (top + bottom) / 2f - boxH / 2f;
         }
         wormhole(g, t, left, up, boxW, boxH, Math.min(heroHeight() * 0.24f, heroWidth() * 0.16f), shiftX, shiftY);
         float breath = 1 + 0.012f * wave(t, 2, 0);
         freshDepth(g);
         model(g, t, "latias", "latias", Set.of(), PoseType.FLY, left + boxW * LATIAS_AT[0] + shiftX * 0.8f,
-                up + boxH * LATIAS_AT[1] + shiftY * 0.8f + ph * 0.008f * wave(t, 2, 1.3f), boxW * LATIAS_AT[2] * breath,
+                up + boxH * LATIAS_AT[1] + shiftY * 0.8f + stageH * 0.008f * wave(t, 2, 1.3f), boxW * LATIAS_AT[2] * breath,
                 boxH * LATIAS_AT[3] * breath, 0, 312 + 2.5f * wave(t, 1, 0.8f), COOL);
         breath = 1 + 0.012f * wave(t, 2, 0.9f);
         freshDepth(g);
         model(g, t, "latios", "latios", Set.of(), PoseType.FLY, left + boxW * LATIOS_AT[0] + shiftX,
-                up + boxH * LATIOS_AT[1] + shiftY + ph * 0.008f * wave(t, 2, 2.2f), boxW * LATIOS_AT[2] * breath,
+                up + boxH * LATIOS_AT[1] + shiftY + stageH * 0.008f * wave(t, 2, 2.2f), boxW * LATIOS_AT[2] * breath,
                 boxH * LATIOS_AT[3] * breath, 70, 316 + 2.5f * wave(t, 1, 0), COOL);
     }
 
-    /** Centre across and down, then width and height, as shares of the pair's box. */
-    private static final float[] LATIAS_AT = {0.38f, 0.33f, 0.6f, 0.6f}, LATIOS_AT = {0.64f, 0.67f, 0.64f, 0.6f};
-
-    /** {left, top, right, bottom}. */
     private float @Nullable [] pairUnion(float boxW, float boxH) {
         float[] a = fitted("latias", LATIAS_AT, boxW, boxH), b = fitted("latios", LATIOS_AT, boxW, boxH);
         if (a == null || b == null) return null;
@@ -293,10 +275,9 @@ public final class ModeStage {
 
     private float bandEnd() {
         int end = Math.max(bandEndLeft, bandEndRight);
-        return end < 0 ? py + ph : end;
+        return end < 0 ? stageY + stageH : end;
     }
 
-    /** Each Pokemon should only keep depth against itself. The mask over the other half stays. */
     private void freshDepth(GuiGraphics g) {
         g.flush();
         Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
@@ -306,8 +287,8 @@ public final class ModeStage {
 
     private void wormhole(GuiGraphics g, float t, float left, float up, float boxW, float boxH, float radius, float shiftX,
                           float shiftY) {
-        float cx = Math.max(px + radius * 1.1f, left + boxW * 0.12f) + shiftX * 0.6f, cy = up + boxH * (LATIAS_AT[1] + LATIOS_AT[1]) / 2
-                + (bottom() - top()) * WORMHOLE_LOWER + shiftY * 0.6f;
+        float cx = Math.max(stageX + radius * 1.1f, left + boxW * 0.12f) + shiftX * 0.6f;
+        float cy = up + boxH * (LATIAS_AT[1] + LATIOS_AT[1]) / 2 + (bottom() - top()) * WORMHOLE_LOWER + shiftY * 0.6f;
         Quaternionf facing = new Quaternionf().rotateY(30 * Mth.DEG_TO_RAD).rotateX(-6 * Mth.DEG_TO_RAD);
         PoseStack pose = g.pose();
         pose.pushPose();
@@ -320,12 +301,11 @@ public final class ModeStage {
         pose.popPose();
     }
 
-    /** As large as it can be with the whole ball of light still under the title. */
     private void progression(GuiGraphics g, float t) {
         float shiftX = -lookX * 4, shiftY = -lookY * 3;
         float top = top(), artH = bottom() - top;
-        float half = pw / 2f, centre = px + pw * 0.75f + 4 + shiftX;
-        float feet = bandEnd() + FEET_BELOW + shiftY + ph * 0.006f * wave(t, 2, 2.1f);
+        float half = stageW / 2f, centre = stageX + stageW * 0.75f + 4 + shiftX;
+        float feet = bandEnd() + FEET_BELOW + shiftY + stageH * 0.006f * wave(t, 2, 2.1f);
         ballDraw = null;
         freshDepth(g);
         model(g, t, "ultra_necrozma", "necrozma", ULTRA_NECROZMA, PoseType.PROFILE, centre, feet, half, artH, 80,
@@ -337,15 +317,18 @@ public final class ModeStage {
                     float k = ball == null ? artH * 1.3f / (20 * h) : (feet - (top + 6)) / (20 * (bounds[3] - highest));
                     float ox = centre - k * 10 * (bounds[0] + bounds[2]), oy = feet - k * 20 * bounds[3];
                     if (ball != null) {
-                        float bx = ox + k * 20 * ball[0], by = oy + k * 20 * ball[1], br = k * 20 * ball[2], reach = k * 20 * ext;
-                        int bolt = px;
-                        for (int row = Math.max(0, Math.round(by - reach) - py); row < Math.min(ph, Math.round(by + reach) - py); row++) {
-                            bolt = Math.max(bolt, boltX(px, pw, ph, row, -pushReach(pw)));
+                        float ballX = ox + k * 20 * ball[0], ballY = oy + k * 20 * ball[1];
+                        float ballRadius = k * 20 * ball[2], reach = k * 20 * ext;
+                        int bolt = stageX;
+                        int firstRow = Math.max(0, Math.round(ballY - reach) - stageY);
+                        int endRow = Math.min(stageH, Math.round(ballY + reach) - stageY);
+                        for (int row = firstRow; row < endRow; row++) {
+                            bolt = Math.max(bolt, boltX(stageX, stageW, stageH, row, -pushReach(stageW)));
                         }
-                        float shove = Math.max(0, bolt + MARGIN + 2 - (bx - reach));
-                        if (shove == 0) shove = Math.min(0, px + pw - 2 - (bx + reach));
+                        float shove = Math.max(0, bolt + MARGIN + 2 - (ballX - reach));
+                        if (shove == 0) shove = Math.min(0, stageX + stageW - 2 - (ballX + reach));
                         ox += shove;
-                        ballDraw = new float[] {bx + shove, by, br};
+                        ballDraw = new float[] {ballX + shove, ballY, ballRadius};
                     }
                     return new float[] {k, ox, oy};
                 });
@@ -359,7 +342,6 @@ public final class ModeStage {
         ball(g.pose().last().pose(), at[0], at[1], at[2], t);
     }
 
-    /** {x, y, radius} in the box's units. */
     private static float @Nullable [] ballAt(float[] b) {
         if (b.length < 13 || Float.isNaN(b[5]) || Float.isNaN(b[7])) return null;
         double age = ModePoses.NECROZMA_MOMENT * 20;
@@ -420,12 +402,12 @@ public final class ModeStage {
     private static void cube(BufferBuilder buffer, Matrix4f m, float cx, float cy, float half, float spin, int tile, float[] c,
                              float a) {
         float u0 = (tile % 4) / 4f, v0 = (tile / 4) / 4f, u1 = u0 + 0.25f, v1 = v0 + 0.25f;
-        float cos = Mth.cos(spin), sin = Mth.sin(spin), tc = Mth.cos(BALL_TILT), ts = Mth.sin(BALL_TILT);
+        float cos = Mth.cos(spin), sin = Mth.sin(spin), tiltCos = Mth.cos(BALL_TILT), tiltSin = Mth.sin(BALL_TILT);
         float[][] corners = new float[8][2];
         for (int i = 0; i < 8; i++) {
             float x = (i & 1) == 0 ? -half : half, y = (i & 2) == 0 ? -half : half, z = (i & 4) == 0 ? -half : half;
             float rx = x * cos + z * sin, rz = -x * sin + z * cos;
-            float ry = y * tc - rz * ts;
+            float ry = y * tiltCos - rz * tiltSin;
             corners[i][0] = cx + rx;
             corners[i][1] = cy - ry;
         }
@@ -443,22 +425,20 @@ public final class ModeStage {
         return s != null && s.getImplemented() ? s : null;
     }
 
-    /** {scale, x, y} for a measured box. */
     private interface Framer {
         float[] frame(float[] bounds);
     }
 
-    /** Returns {left, top, right, bottom, head x, head y}, or null until it has been measured. */
-    private float @Nullable [] model(GuiGraphics g, float t, String key, String name, Set<String> aspects, PoseType poseType,
-                                     float cx, float cy, float boxW, float boxH, float z, float yaw, float[] grade) {
-        return model(g, t, key, name, aspects, poseType, cx, cy, boxW, boxH, z, yaw, grade, null);
+    private void model(GuiGraphics g, float t, String key, String name, Set<String> aspects, PoseType poseType,
+                       float cx, float cy, float boxW, float boxH, float z, float yaw, float[] grade) {
+        model(g, t, key, name, aspects, poseType, cx, cy, boxW, boxH, z, yaw, grade, null);
     }
 
-    private float @Nullable [] model(GuiGraphics g, float t, String key, String name, Set<String> aspects, PoseType poseType,
-                                     float cx, float cy, float boxW, float boxH, float z, float yaw, float[] grade,
-                                     @Nullable Framer framer) {
+    private void model(GuiGraphics g, float t, String key, String name, Set<String> aspects, PoseType poseType,
+                       float cx, float cy, float boxW, float boxH, float z, float yaw, float[] grade,
+                       @Nullable Framer framer) {
         Species species = species(name);
-        if (species == null || boxW < 4 || boxH < 4) return null;
+        if (species == null || boxW < 4 || boxH < 4) return;
         FloatingState state = states.computeIfAbsent(key, k -> {
             FloatingState made = new FloatingState();
             Set<String> all = new HashSet<>(aspects);
@@ -482,56 +462,52 @@ public final class ModeStage {
             g.disableScissor();
             bounds = ModePoses.bounds(state);
         }
-        float k, kz, ox, oy;
-        float[] drawn = null;
+        float scale, depthScale, originX, originY;
         if (bounds != null) {
             if (framer != null) {
                 float[] f = framer.frame(bounds);
-                k = f[0];
-                ox = f[1];
-                oy = f[2];
+                scale = f[0];
+                originX = f[1];
+                originY = f[2];
             } else {
-                k = Math.min(boxW / (20 * (bounds[2] - bounds[0])), boxH / (20 * (bounds[3] - bounds[1])));
-                ox = cx - k * 10 * (bounds[0] + bounds[2]);
-                oy = cy - k * 10 * (bounds[1] + bounds[3]);
+                scale = Math.min(boxW / (20 * (bounds[2] - bounds[0])), boxH / (20 * (bounds[3] - bounds[1])));
+                originX = cx - scale * 10 * (bounds[0] + bounds[2]);
+                originY = cy - scale * 10 * (bounds[1] + bounds[3]);
             }
-            kz = k * bounds[4] * bounds[4];
-            drawn = new float[] {ox + k * 20 * bounds[0], oy + k * 20 * bounds[1], ox + k * 20 * bounds[2], oy + k * 20 * bounds[3],
-                    ox + k * 20 * bounds[5], oy + k * 20 * bounds[6]};
+            depthScale = scale * bounds[4] * bounds[4];
             if (logged.add(key)) {
                 Wormholes.LOGGER.debug("Mode screen: {} fitted into {}x{} at {},{}: drawn {},{} to {},{} (scale {})", key,
-                        Math.round(boxW), Math.round(boxH), Math.round(cx), Math.round(cy), Math.round(drawn[0]),
-                        Math.round(drawn[1]), Math.round(drawn[2]), Math.round(drawn[3]), bounds[4]);
+                        Math.round(boxW), Math.round(boxH), Math.round(cx), Math.round(cy),
+                        Math.round(originX + scale * 20 * bounds[0]), Math.round(originY + scale * 20 * bounds[1]),
+                        Math.round(originX + scale * 20 * bounds[2]), Math.round(originY + scale * 20 * bounds[3]), bounds[4]);
             }
         } else {
             if (logged.add(key)) Wormholes.LOGGER.warn("Mode screen: {} could not be measured; drawn at a guessed size", key);
             float box = Math.min(boxW, boxH) * 0.6f;
-            k = box / 33f;
-            kz = k * 0.1f;
-            ox = cx;
-            oy = cy - box / 2f - 5 * k;
+            scale = box / 33f;
+            depthScale = scale * 0.1f;
+            originX = cx;
+            originY = cy - box / 2f - 5 * scale;
         }
         pose.pushPose();
-        pose.translate(ox, oy, z);
-        pose.scale(k, k, kz);
+        pose.translate(originX, originY, z);
+        pose.scale(scale, scale, depthScale);
         PokemonGuiUtilsKt.drawProfilePokemon(species.getResourceIdentifier(), pose, new Quaternionf(rotation), poseType, state, frameTicks,
                 20f, ProfileTransformType.SUMMARY, false, true, grade[0], grade[1], grade[2], 1f, 0f, 0f, BLOCK_LIGHT);
         pose.popPose();
         ModePoses.release();
-        return drawn;
     }
 
     private int from(boolean left, int row) {
-        return left ? px : seam[row];
+        return left ? stageX : seam[row];
     }
 
     private int to(boolean left, int row) {
-        return left ? seam[row] : px + pw;
+        return left ? seam[row] : stageX + stageW;
     }
 
-    /** Two layers, with the near one moving more with the mouse. */
     private void background(Matrix4f m, boolean left, float t, float[] middle, float[] smoke, float[] cloud, float stars) {
-        int texel = Math.max(1, Math.round(ph / 90f));
+        int texel = Math.max(1, Math.round(stageH / 90f));
         rows(m, UltraTunnelTextures.PLAIN, false, left, 0, 0, 1, 1, middle[0], middle[1], middle[2], 1f);
         float drift = t / LOOP;
         float sx = -lookX * 2, sy = -lookY * 1.5f;
@@ -546,15 +522,14 @@ public final class ModeStage {
                 256f * texel, 256f * texel, cloud[0] * 1.6f, cloud[1] * 1.6f, cloud[2] * 1.6f, 0.35f);
     }
 
-    /** One row at a time, so it can follow the bolt. */
     private void rows(Matrix4f m, ResourceLocation texture, boolean additive, boolean left, float u0, float v0, float tileW, float tileH,
                       float r, float g, float b, float a) {
         begin(texture, additive);
         BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        for (int row = 0; row < ph; row++) {
-            int x0 = from(left, row), x1 = to(left, row), y0 = py + row;
+        for (int row = 0; row < stageH; row++) {
+            int x0 = from(left, row), x1 = to(left, row), y0 = stageY + row;
             if (x1 <= x0) continue;
-            float ua = u0 + (x0 - px) / tileW, ub = u0 + (x1 - px) / tileW, va = v0 + row / tileH, vb = v0 + (row + 1) / tileH;
+            float ua = u0 + (x0 - stageX) / tileW, ub = u0 + (x1 - stageX) / tileW, va = v0 + row / tileH, vb = v0 + (row + 1) / tileH;
             buffer.addVertex(m, x0, y0, 0).setUv(ua, va).setColor(r, g, b, a);
             buffer.addVertex(m, x0, y0 + 1, 0).setUv(ua, vb).setColor(r, g, b, a);
             buffer.addVertex(m, x1, y0 + 1, 0).setUv(ub, vb).setColor(r, g, b, a);
@@ -594,8 +569,9 @@ public final class ModeStage {
             float along = frac(hash(seed, 1) + (1 + (i & 1)) * t / LOOP);
             float across = frac(hash(seed, 2) + 0.03f * wave(t, 1 + i % 3, hash(seed, 3) * TAU));
             float fx = left ? along : 1 - along;
-            int x = Math.round(px + fx * pw * 0.5f + (left ? 0 : pw * 0.5f)) - 2, y = Math.round(py + across * (ph - 5));
-            int row = Mth.clamp(y + 2 - py, 0, ph - 1);
+            int x = Math.round(stageX + fx * stageW * 0.5f + (left ? 0 : stageW * 0.5f)) - 2;
+            int y = Math.round(stageY + across * (stageH - 5));
+            int row = Mth.clamp(y + 2 - stageY, 0, stageH - 1);
             float gap = left ? seam[row] - (x + 5) : x - seam[row];
             float a = Mth.sin(along * Mth.PI) * Mth.clamp(gap / 10f, 0, 1) * (0.35f + 0.25f * hash(seed, 4));
             if (a <= 0.01f) continue;
@@ -607,7 +583,6 @@ public final class ModeStage {
         end(buffer);
     }
 
-    /** Depth only, so what's drawn next stays on the other side. */
     private void mask(Matrix4f m, boolean coverLeft) {
         RenderSystem.colorMask(false, false, false, false);
         RenderSystem.enableDepthTest();
@@ -615,8 +590,8 @@ public final class ModeStage {
         RenderSystem.depthMask(true);
         RenderSystem.setShader(GameRenderer::getPositionShader);
         BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION);
-        for (int row = 0; row < ph; row++) {
-            int x0 = coverLeft ? px : seam[row] + MARGIN, x1 = coverLeft ? seam[row] - MARGIN : px + pw, y0 = py + row;
+        for (int row = 0; row < stageH; row++) {
+            int x0 = coverLeft ? stageX : seam[row] + MARGIN, x1 = coverLeft ? seam[row] - MARGIN : stageX + stageW, y0 = stageY + row;
             if (x1 <= x0) continue;
             buffer.addVertex(m, x0, y0, MASK_Z);
             buffer.addVertex(m, x0, y0 + 1, MASK_Z);
@@ -634,14 +609,14 @@ public final class ModeStage {
             for (int i = 0; i < STREAKS * 2; i++) {
                 boolean left = i < STREAKS;
                 float along = frac(hash(i, 81) + (2 + i % 3) * t / LOOP);
-                int row = Mth.clamp((int) ((0.1f + 0.75f * hash(i, 82)) * ph), 0, ph - 1);
+                int row = Mth.clamp((int) ((0.1f + 0.75f * hash(i, 82)) * stageH), 0, stageH - 1);
                 int edge = seam[row];
-                float startX = left ? px + pw * 0.22f : px + pw * 0.78f;
+                float startX = left ? stageX + stageW * 0.22f : stageX + stageW * 0.78f;
                 int x = Math.round(Mth.lerp(along * along, startX, edge));
                 int length = 6 + Math.round(hash(i, 83) * 26 * (0.4f + along));
                 float a = Mth.sin(along * Mth.PI) * (0.25f + 0.3f * hash(i, 84));
                 float[] c = left ? new float[]{0.78f, 0.9f, 1f} : prism(i);
-                int y = py + row;
+                int y = stageY + row;
                 if (left) {
                     int x1 = Math.min(x, edge - 2);
                     rect(buffer, m, x1 - length, y, length, 1, c[0], c[1], c[2], a);
@@ -666,9 +641,10 @@ public final class ModeStage {
                 float along = frac(hash(i, 91) + (2 + i % 2) * t / LOOP);
                 float fx = left ? along * 0.5f : 1 - along * 0.5f;
                 int size = 2 + (int) (hash(i, 92) * 2);
-                int x = Math.round(px + fx * pw - lookX * 8), y = Math.round(py + (0.05f + 0.9f * hash(i, 93)) * ph - lookY * 6
+                int x = Math.round(stageX + fx * stageW - lookX * 8);
+                int y = Math.round(stageY + (0.05f + 0.9f * hash(i, 93)) * stageH - lookY * 6
                         + 6 * wave(t, 1 + i % 2, hash(i, 94) * TAU));
-                int row = Mth.clamp(y - py, 0, ph - 1);
+                int row = Mth.clamp(y - stageY, 0, stageH - 1);
                 float gap = left ? seam[row] - (x + size) : x - seam[row];
                 float a = Mth.sin(along * Mth.PI) * Mth.clamp(gap / 12f, 0, 1) * 0.45f;
                 float[] c = left ? BLUE : GOLD;
@@ -678,14 +654,15 @@ public final class ModeStage {
     }
 
     private void band(Matrix4f m, boolean left) {
-        int top = bandTop(py, ph) - py;
-        int end = (left ? bandEndLeft : bandEndRight) < 0 ? ph : Mth.clamp((left ? bandEndLeft : bandEndRight) - py, top + 8, ph);
+        int top = bandTop(stageY, stageH) - stageY;
+        int setEnd = left ? bandEndLeft : bandEndRight;
+        int end = setEnd < 0 ? stageH : Mth.clamp(setEnd - stageY, top + 8, stageH);
         fills(buffer -> {
             for (int row = Math.max(0, top); row < end; row++) {
                 int step = Math.min(row - top, end - 1 - row) / 2;
                 float alpha = step >= BAND_STEPS ? BAND_ALPHA : BAND_ALPHA * (step + 1) / (BAND_STEPS + 1);
                 int x0 = from(left, row), x1 = to(left, row);
-                rect(buffer, m, x0, py + row, x1 - x0, 1, 0.02f, 0.02f, 0.035f, alpha);
+                rect(buffer, m, x0, stageY + row, x1 - x0, 1, 0.02f, 0.02f, 0.035f, alpha);
             }
         }, false);
     }
@@ -714,8 +691,8 @@ public final class ModeStage {
             boolean left = side == 0;
             float amount = left ? greyLeft : greyRight;
             if (amount <= 0.004f) continue;
-            for (int row = 0; row < ph; row++) {
-                int x0 = from(left, row), x1 = to(left, row), y0 = py + row;
+            for (int row = 0; row < stageH; row++) {
+                int x0 = from(left, row), x1 = to(left, row), y0 = stageY + row;
                 if (x1 <= x0) continue;
                 buffer.addVertex(m, x0, y0, 0).setUv(x0 * su, 1 - y0 * sv).setColor(1, 1, 1, amount);
                 buffer.addVertex(m, x0, y0 + 1, 0).setUv(x0 * su, 1 - (y0 + 1) * sv).setColor(1, 1, 1, amount);
@@ -730,9 +707,9 @@ public final class ModeStage {
     private void shade(Matrix4f m, boolean left, float alpha) {
         if (alpha <= 0.004f) return;
         fills(buffer -> {
-            for (int row = 0; row < ph; row++) {
+            for (int row = 0; row < stageH; row++) {
                 int x0 = from(left, row), x1 = to(left, row);
-                rect(buffer, m, x0, py + row, x1 - x0, 1, 0, 0, 0, alpha);
+                rect(buffer, m, x0, stageY + row, x1 - x0, 1, 0, 0, 0, alpha);
             }
         }, false);
     }
@@ -740,21 +717,21 @@ public final class ModeStage {
     private void bolt(Matrix4f m, float t) {
         float pulse = 0.8f + 0.2f * wave(t, 3, 0);
         fills(buffer -> {
-            for (int row = 0; row < ph; row++) {
-                int a = seam[row], b = seam[Math.min(ph - 1, row + 1)];
+            for (int row = 0; row < stageH; row++) {
+                int a = seam[row], b = seam[Math.min(stageH - 1, row + 1)];
                 int lo = Math.min(a, b) - BOLT_WIDTH / 2, hi = Math.max(a, b) + BOLT_WIDTH / 2;
                 for (int i = 0; i < GLOW.length; i++) {
                     float light = GLOW[i] * pulse;
-                    rect(buffer, m, lo - (i + 1) * GLOW_STEP, py + row, GLOW_STEP, 1, BLUE[0], BLUE[1], BLUE[2], light);
-                    rect(buffer, m, hi + 1 + i * GLOW_STEP, py + row, GLOW_STEP, 1, GOLD[0], GOLD[1], GOLD[2], light);
+                    rect(buffer, m, lo - (i + 1) * GLOW_STEP, stageY + row, GLOW_STEP, 1, BLUE[0], BLUE[1], BLUE[2], light);
+                    rect(buffer, m, hi + 1 + i * GLOW_STEP, stageY + row, GLOW_STEP, 1, GOLD[0], GOLD[1], GOLD[2], light);
                 }
             }
         }, true);
         fills(buffer -> {
-            for (int row = 0; row < ph; row++) {
-                int a = seam[row], b = seam[Math.min(ph - 1, row + 1)];
+            for (int row = 0; row < stageH; row++) {
+                int a = seam[row], b = seam[Math.min(stageH - 1, row + 1)];
                 int lo = Math.min(a, b) - BOLT_WIDTH / 2, hi = Math.max(a, b) + BOLT_WIDTH / 2;
-                rect(buffer, m, lo, py + row, hi - lo + 1, 1, 1, 1, 1, 1);
+                rect(buffer, m, lo, stageY + row, hi - lo + 1, 1, 1, 1, 1, 1);
             }
         }, false);
     }

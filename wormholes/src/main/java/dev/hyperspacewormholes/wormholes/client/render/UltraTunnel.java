@@ -9,7 +9,7 @@ import org.joml.Matrix4f;
 
 import java.util.Arrays;
 
-/** The walls, motes and streaks of Ultra Space. The walls are drawn far end first, as the sky pass has no depth. */
+/** Draws the walls, motes and streaks of the Ultra Space tunnel. */
 final class UltraTunnel {
     interface Batch {
         VertexConsumer begin(ResourceLocation texture, boolean additive);
@@ -29,7 +29,6 @@ final class UltraTunnel {
     private static final float[][] PATCH = {{0.42f, 0.10f, 0.40f}, {0.50f, 0.16f, 0.22f}, {0.46f, 0.08f, 0.44f},
             {0.42f, 0.30f, 0.30f}};
     private static final float MOTE_SPACING = 4.5f;
-    /** Also used for the cloud round the mouth of the opening's corridor. */
     static final float[][] CLOUDS = {{0.09f, 0.13f, 0.44f}, {0.26f, 0.26f, 0.78f}};
 
     static {
@@ -41,27 +40,27 @@ final class UltraTunnel {
 
     private final Batch batch;
     private final Matrix4f pose;
-    private final float time, pt, length, heldBack, offX, offY, boost;
+    private final float time, partialTick, length, heldBack, offX, offY, boost;
     private final double progress;
     private final float[] patch;
 
-    private UltraTunnel(Batch batch, Matrix4f pose, float time, float pt, float length, float heldBack) {
+    private UltraTunnel(Batch batch, Matrix4f pose, float time, float partialTick, float length, float heldBack) {
         this.batch = batch;
         this.pose = pose;
         this.time = time;
-        this.pt = pt;
+        this.partialTick = partialTick;
         this.length = length;
         this.heldBack = heldBack;
-        progress = RideClient.progress(pt);
-        offX = RideClient.offX(pt);
-        offY = RideClient.offY(pt);
+        progress = RideClient.progress(partialTick);
+        offX = RideClient.offX(partialTick);
+        offY = RideClient.offY(partialTick);
         patch = PATCH[RideClient.mount().ordinal()];
-        boost = Mth.clamp((RideClient.speed(pt) - WarpTunnel.CRUISE_SPEED) / (WarpTunnel.BOOST_SPEED - WarpTunnel.CRUISE_SPEED),
+        boost = Mth.clamp((RideClient.speed(partialTick) - WarpTunnel.CRUISE_SPEED) / (WarpTunnel.BOOST_SPEED - WarpTunnel.CRUISE_SPEED),
                 0, 1);
     }
 
-    static void draw(Batch batch, Matrix4f atRide, float time, float pt, float length, float heldBack) {
-        UltraTunnel tunnel = new UltraTunnel(batch, atRide, time, pt, length, heldBack);
+    static void draw(Batch batch, Matrix4f atRide, float time, float partialTick, float length, float heldBack) {
+        UltraTunnel tunnel = new UltraTunnel(batch, atRide, time, partialTick, length, heldBack);
         tunnel.middle();
         tunnel.walls();
         tunnel.motes();
@@ -173,7 +172,8 @@ final class UltraTunnel {
     private float patches(float round, float z, float seed) {
         float p = (float) ((z + progress) % 100_000.0);
         float a = round * Mth.TWO_PI;
-        float wave = Mth.sin(a + p * 0.011f + seed) + 0.8f * Mth.sin(2 * a - p * 0.017f + seed * 2.3f) + 0.6f * Mth.sin(3 * a + p * 0.029f + seed * 0.7f);
+        float wave = Mth.sin(a + p * 0.011f + seed) + 0.8f * Mth.sin(2 * a - p * 0.017f + seed * 2.3f)
+                + 0.6f * Mth.sin(3 * a + p * 0.029f + seed * 0.7f);
         return smoothstep(0.6f, 1.9f, wave);
     }
 
@@ -203,16 +203,18 @@ final class UltraTunnel {
 
     private void streaks() {
         VertexConsumer vc = batch.begin(UltraTunnelTextures.PLAIN, true);
-        float stretch = RideClient.speed(pt) / WarpTunnel.CRUISE_SPEED, strength = 0.42f + 0.58f * boost;
+        float stretch = RideClient.speed(partialTick) / WarpTunnel.CRUISE_SPEED, strength = 0.42f + 0.58f * boost;
         for (RideClient.Streak streak : RideClient.streaks()) {
-            float z = Mth.lerp(RideClient.travelled(pt), streak.prevZ, streak.z);
+            float z = Mth.lerp(RideClient.travelled(partialTick), streak.prevZ, streak.z);
             if (z > length) continue;
             float z1 = z + streak.length * 0.28f * stretch * (0.6f + 1.6f * boost);
             float a = strength * streak.brightness * smoothstep(-6, 18, z) * (1 - smoothstep(0.3f, 0.75f, z / length));
             if (a < 0.02f) continue;
             float cos = Mth.cos(streak.angle), sin = Mth.sin(streak.angle), half = streak.width * (0.42f + 0.22f * boost);
-            float x0 = WarpTunnel.bendX(z, time) - offX + cos * streak.radius, y0 = WarpTunnel.bendY(z, time) - offY + sin * streak.radius;
-            float x1 = WarpTunnel.bendX(z1, time) - offX + cos * streak.radius, y1 = WarpTunnel.bendY(z1, time) - offY + sin * streak.radius;
+            float x0 = WarpTunnel.bendX(z, time) - offX + cos * streak.radius;
+            float y0 = WarpTunnel.bendY(z, time) - offY + sin * streak.radius;
+            float x1 = WarpTunnel.bendX(z1, time) - offX + cos * streak.radius;
+            float y1 = WarpTunnel.bendY(z1, time) - offY + sin * streak.radius;
             float wx = -sin * half, wy = cos * half;
             vc.addVertex(pose, x0 - wx, y0 - wy, z).setUv(0, 0).setColor(0.7f, 0.85f, 1f, a);
             vc.addVertex(pose, x0 + wx, y0 + wy, z).setUv(1, 0).setColor(0.7f, 0.85f, 1f, a);

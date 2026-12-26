@@ -9,10 +9,7 @@ import net.minecraft.util.Mth;
 
 import java.util.Random;
 
-/**
- * Pixel art for UltraTunnel, painted in code the first time it's needed. SMOKE is opaque and ARCS keeps its
- * shape in alpha.
- */
+/** Makes the pixel art textures for the Ultra Space tunnel. */
 final class UltraTunnelTextures {
     static final ResourceLocation SMOKE = Wormholes.id("dynamic/tunnel_smoke");
     static final ResourceLocation ARCS = Wormholes.id("dynamic/tunnel_arcs");

@@ -20,6 +20,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Brightness;
@@ -44,21 +45,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.DoubleFunction;
 
-/** Hoopa throws a ring and a Pokemon steps out of it, as in Hoopa and the Clash of Ages. */
+/** Runs the scene where Hoopa throws a ring and a Pokemon comes out of it. */
 public class HoopaSummon {
     private static final String TAG = "hyperspace_wormholes_hoopa_summon";
 
-    /**
-     * Clip names and ring positions for one form of Hoopa, in model pixels (left, up, ahead). Without a catch
-     * clip the ring just vanishes.
-     */
     private record Thrower(String summon, String hold, String grab, int throwAt, int clipEnd, double[] ringFrom,
                            double[] ringTo, float ringPx, int catchAt, int catchEnd) {
     }
 
     private static final Thrower CONFINED = new Thrower("summon", null, null, 83, 99, HoopaFeed.RING_FROM, HoopaFeed.RING_FROM,
             HoopaFeed.RING_PX, 0, 0);
-    /** Thrown from the wrist_ring_right3 bone 3 s into the clip. */
     private static final Thrower UNBOUND = new Thrower("hoopa_unbound_hyperspace/summon", "hoopa_unbound_hyperspace/hold",
             "hoopa_unbound_hyperspace/catch", 60, 90, new double[]{-15.45, 71.93, 49.17}, new double[]{-22.33, 79.85, 40.46},
             8, 10, 36);
@@ -67,15 +63,11 @@ public class HoopaSummon {
     private static final int GROW = 8, SETTLE = 4, FILL = 13, OUT_AT = 22, CRY_AFTER = 2, CLOSE_AFTER = 16, SHRINK = 12;
     private static final int LAND_AFTER = 4, LAND = 30, MIN_EMERGE = 30, CLIP_OFF_AFTER = 3;
     private static final double HOOPA_REACH = 24, MIN_INSIDE = 1.8, ROOM = 1.4, PAD = 0.8, GROUND_GAP = 0.3;
-    /** Blocks and blocks a tick. */
     private static final double SPEED = 0.075, LEAP = 0.3, OUT_PAST = 0.9, FLY_PAST = 1.4, START_BEHIND = 0.3, DEPTH = 0.7;
-    /** For a ring overhead. */
     private static final double DROP_SPEED = 0.2, ABOVE_HEAD = 3, ABOVE_HEIGHT = 0.6;
     private static final double HOVER_DRIFT = 0.5, BOB = 0.1;
-    /** The ring model at scale 1, in blocks. */
     private static final float INSIDE = 36.4f / 16f, BAR = 5.2f / 16f, RIM = 20.8f / 16f;
     private static final float WIDTH = 46.8f / 16f, HOOP = 0.45f / WIDTH;
-    // how far a ring overshoots its size as it opens
     private static final float SPRING = 1.4f;
     private static final double EASE = 1.6;
     private static final double BACK_SPEED = 1.1;
@@ -89,7 +81,6 @@ public class HoopaSummon {
     private static final List<Flight> flights = new ArrayList<>();
     private static final Set<UUID> ours = new HashSet<>();
 
-    /** Where a ring sits on Hoopa's arm, in model pixels at yaw 0. Rings leave and come back along the forearm. */
     public record Wrist(double[] at, double[] fore, float[] turn) {
     }
 
@@ -155,10 +146,20 @@ public class HoopaSummon {
         Display.ItemDisplay thrown, portal;
     }
 
-    private record Resize(Display display, float to, int ticks, Quaternionfc turn, int[] age) {
+    private static class Resize {
+        Display display;
+        Quaternionfc turn;
+        float to;
+        int ticks, age = -1;
     }
 
-    private record Flight(ServerLevel level, Display.ItemDisplay ring, Vec3 from, Vec3 to, Vec3 bend, int ticks, boolean homing, @Nullable Runnable done, int[] age) {
+    private static class Flight {
+        ServerLevel level;
+        Display.ItemDisplay ring;
+        Vec3 from, to, bend;
+        boolean homing;
+        int ticks, age = -1;
+        @Nullable Runnable done;
     }
 
     public static final class Summoning {
@@ -189,7 +190,6 @@ public class HoopaSummon {
         }
     }
 
-    /** For the boss fight: the ring lies flat over the ground and the Pokemon drops out of it. */
     public static Summoning ringIn(PokemonEntity hoopa, PokemonEntity summoned, Vec3 ground, Vec3 toward, int throwAt,
                                    Wrist off, Wrist on, float ringPx, Vec3 thrownFrom, double ringY, double inside) {
         Run run = new Run();
@@ -246,7 +246,6 @@ public class HoopaSummon {
         });
     }
 
-    /** Returns why it can't, or null. */
     public static String start(ServerPlayer player, String properties, double distance) {
         ServerLevel level = player.serverLevel();
         PokemonEntity summoned;
@@ -272,7 +271,6 @@ public class HoopaSummon {
         run.normal = ahead.scale(-1);
         run.facing = HoopaFeed.yawTo(Vec3.ZERO, run.normal);
         run.centre = ground.add(0, inside / 2 + run.scale * BAR + GROUND_GAP, 0);
-        // models often reach past their hitbox, so start further back and come out further
         double depth = Math.max(summoned.getBbWidth(), summoned.getBbHeight()) * DEPTH;
         double feet = run.centre.y - summoned.getBbHeight() / 2;
         run.in = new Vec3(run.centre.x, feet, run.centre.z).subtract(run.normal.scale(depth + START_BEHIND));
@@ -333,12 +331,12 @@ public class HoopaSummon {
     private static PokemonEntity nearestHoopa(ServerPlayer player) {
         PokemonEntity best = null;
         double bestScore = Double.MAX_VALUE;
-        for (PokemonEntity p : player.level().getEntitiesOfClass(PokemonEntity.class, player.getBoundingBox().inflate(HOOPA_REACH),
-                e -> e.getPokemon().getSpecies().getResourceIdentifier().getPath().equals("hoopa"))) {
-            if (busy(p)) continue;
-            double score = p.distanceToSqr(player) - (player.getUUID().equals(p.getOwnerUUID()) ? 1.0E6 : 0);
+        for (PokemonEntity hoopa : player.level().getEntitiesOfClass(PokemonEntity.class, player.getBoundingBox().inflate(HOOPA_REACH),
+                pokemon -> pokemon.getPokemon().getSpecies().getResourceIdentifier().getPath().equals("hoopa"))) {
+            if (busy(hoopa)) continue;
+            double score = hoopa.distanceToSqr(player) - (player.getUUID().equals(hoopa.getOwnerUUID()) ? 1.0E6 : 0);
             if (score < bestScore) {
-                best = p;
+                best = hoopa;
                 bestScore = score;
             }
         }
@@ -380,15 +378,13 @@ public class HoopaSummon {
         int age = run.age;
         ServerLevel level = run.level;
         if (run.hoopa != null && (run.hoopa.isRemoved() || run.hoopa.level() != level)) run.hoopa = null;
-        Thrower th = run.thrower;
+        Thrower thrower = run.thrower;
         if (run.hoopa != null) {
-            if (age == 0 && th.summon != null) HoopaFeed.send(run.hoopa, th.summon, run.hoopaYaw);
-            // a little early, so the clip never runs out into the idle
-            if (th.hold != null && age == th.clipEnd - HOLD_EARLY) HoopaFeed.send(run.hoopa, th.hold, run.hoopaYaw);
-            // Confined carries on after its clip, Unbound stays put until it has its ring back
-            if (age <= th.clipEnd || th.hold != null) hold(run);
-            if (age < th.throwAt && !run.keep) charge(run, age);
-            if (age == th.throwAt) throwRing(run);
+            if (age == 0 && thrower.summon != null) HoopaFeed.send(run.hoopa, thrower.summon, run.hoopaYaw);
+            if (thrower.hold != null && age == thrower.clipEnd - HOLD_EARLY) HoopaFeed.send(run.hoopa, thrower.hold, run.hoopaYaw);
+            if (age <= thrower.clipEnd || thrower.hold != null) hold(run);
+            if (age < thrower.throwAt && !run.keep) charge(run, age);
+            if (age == thrower.throwAt) throwRing(run);
         }
         if (run.thrown != null && run.backAt < 0) flyRing(run);
 
@@ -401,20 +397,22 @@ public class HoopaSummon {
         }
         if (since == GROW + SETTLE + FILL) fill(run);
 
-        PokemonEntity p = run.summoned;
+        PokemonEntity summoned = run.summoned;
         if (age == run.emerge) bringOut(run);
-        boolean here = p != null && !p.isRemoved() && age >= run.emerge;
+        boolean here = summoned != null && !summoned.isRemoved() && age >= run.emerge;
         if (here && age > run.emerge && age <= run.done) carry(run, (age - run.emerge) / (float) (run.done - run.emerge));
         if (age > run.emerge && age < run.done && age % 2 == 0) rimSparkle(run, 3);
         if (age == run.done) {
-            if (run.flier) run.hovered = here ? p.position() : run.out;
+            if (run.flier) run.hovered = here ? summoned.position() : run.out;
             else if (run.keep) run.released = true;
             else release(run);
-            if (here) level.sendParticles(ParticleTypes.END_ROD, p.getX(), p.getY() + p.getBbHeight() / 2, p.getZ(), 8, 0.4, 0.4, 0.4, 0.05);
+            if (here) {
+                level.sendParticles(ParticleTypes.END_ROD, summoned.getX(), summoned.getY() + summoned.getBbHeight() / 2, summoned.getZ(),
+                        8, 0.4, 0.4, 0.4, 0.05);
+            }
             level.playSound(null, run.centre.x, run.centre.y, run.centre.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 1f, 1.2f);
         }
-        if (age == run.done + CRY_AFTER && here) p.cry();
-        // walkers are let go straight away and may wander off
+        if (age == run.done + CRY_AFTER && here) summoned.cry();
         if (!run.flier && age == run.done + CLIP_OFF_AFTER) clip(run, false);
         if (run.flier && here && run.hovered != null && run.landAt < 0) hover(run);
 
@@ -431,14 +429,14 @@ public class HoopaSummon {
         if (run.flier && run.home >= 0 && run.landAt < 0 && age >= run.home + LAND_AFTER) startLanding(run);
         if (run.landAt >= 0 && !run.released) land(run, (age - run.landAt) / (float) LAND);
 
-        boolean caught = run.home >= 0 && age >= run.home + Math.max(0, th.catchEnd - th.catchAt);
-        boolean settled = run.released || p == null || p.isRemoved();
+        boolean caught = run.home >= 0 && age >= run.home + Math.max(0, thrower.catchEnd - thrower.catchAt);
+        boolean settled = run.released || summoned == null || summoned.isRemoved();
         return !(caught && settled);
     }
 
     private static void charge(Run run, int age) {
-        Thrower th = run.thrower;
-        int sparkA = th.throwAt * 23 / 83, sparkB = th.throwAt * 58 / 83;
+        Thrower thrower = run.thrower;
+        int sparkA = thrower.throwAt * 23 / 83, sparkB = thrower.throwAt * 58 / 83;
         ServerLevel level = run.level;
         PokemonEntity hoopa = run.hoopa;
         Vec3 middle = hoopa.position().add(0, hoopa.getBbHeight() / 2, 0);
@@ -495,7 +493,8 @@ public class HoopaSummon {
             run.bend = bend(run, run.ringFrom, run.centre);
         }
         run.thrown = ringDisplay(run.level, run.ringFrom, held, run.ringSize);
-        track(run.thrown, flightPoses(s -> curve(run.ringFrom, run.bend, run.centre, s), run.arrive - run.thrower.throwAt, false, held, portalTurn(run), run.ringSize));
+        int flight = run.arrive - run.thrower.throwAt;
+        track(run.thrown, flightPoses(s -> curve(run.ringFrom, run.bend, run.centre, s), flight, false, held, portalTurn(run), run.ringSize));
         run.level.playSound(null, run.ringFrom.x, run.ringFrom.y, run.ringFrom.z, SoundEvents.TRIDENT_THROW.value(), SoundSource.NEUTRAL, 1f, 1.3f);
         run.level.playSound(null, run.ringFrom.x, run.ringFrom.y, run.ringFrom.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.NEUTRAL, 0.6f, 1.6f);
     }
@@ -523,7 +522,6 @@ public class HoopaSummon {
         return homing ? Math.pow(t, EASE) : 1 - Math.pow(1 - t, EASE);
     }
 
-    /** The spin ends on a quarter turn, since the ring is square. */
     private static float[] flightPoses(DoubleFunction<Vec3> way, int ticks, boolean homing, Quaternionfc from, Quaternionfc to, float size) {
         float[] poses = new float[ticks * POSE];
         Vec3 start = way.apply(0);
@@ -580,7 +578,6 @@ public class HoopaSummon {
         return from.scale(r * r).add(bend.scale(2 * r * s)).add(to.scale(s * s));
     }
 
-    // for rings that aren't part of a summon
     static void fly(ServerLevel level, Vec3 from, Vec3 to, float yaw, Wrist wrist, float size, int ticks, boolean homing, @Nullable Runnable done) {
         Quaternionf held = turnOf(yaw, wrist), lying = turned(yaw, FLAT);
         Display.ItemDisplay ring = ringDisplay(level, from, homing ? lying : held, size);
@@ -590,19 +587,31 @@ public class HoopaSummon {
         }
         Vec3 bend = (homing ? to : from).add(handWay(yaw, wrist.fore()).scale(from.distanceTo(to) * THROW_OUT));
         track(ring, flightPoses(s -> curve(from, bend, to, s), ticks, homing, homing ? lying : held, homing ? held : lying, size));
-        flights.add(new Flight(level, ring, from, to, bend, ticks, homing, done, new int[]{-1}));
-        level.playSound(null, from.x, from.y, from.z, homing ? SoundEvents.TRIDENT_RETURN : SoundEvents.TRIDENT_THROW.value(), SoundSource.NEUTRAL, 1f, 1.3f);
+        Flight flight = new Flight();
+        flight.level = level;
+        flight.ring = ring;
+        flight.from = from;
+        flight.to = to;
+        flight.bend = bend;
+        flight.homing = homing;
+        flight.ticks = ticks;
+        flight.done = done;
+        flights.add(flight);
+        SoundEvent sound = homing ? SoundEvents.TRIDENT_RETURN : SoundEvents.TRIDENT_THROW.value();
+        level.playSound(null, from.x, from.y, from.z, sound, SoundSource.NEUTRAL, 1f, 1.3f);
     }
 
-    private static boolean flying(Flight f) {
-        int age = ++f.age[0];
-        if (age >= f.ticks || f.ring.isRemoved()) {
-            remove(f.ring);
-            if (f.homing) f.level.sendParticles(dust(0xFFE145, 1.1f), f.to.x, f.to.y, f.to.z, 10, 0.12, 0.12, 0.12, 0);
-            if (f.done != null) f.done.run();
+    private static boolean flying(Flight flight) {
+        flight.age++;
+        int age = flight.age;
+        if (age >= flight.ticks || flight.ring.isRemoved()) {
+            remove(flight.ring);
+            if (flight.homing) flight.level.sendParticles(dust(0xFFE145, 1.1f), flight.to.x, flight.to.y, flight.to.z, 10, 0.12, 0.12, 0.12, 0);
+            if (flight.done != null) flight.done.run();
             return true;
         }
-        trail(f.level, s -> curve(f.from, f.bend, f.to, s), along((double) age / f.ticks, f.homing), along((age + 0.5) / f.ticks, f.homing));
+        double now = along((double) age / flight.ticks, flight.homing), halfTickOn = along((age + 0.5) / flight.ticks, flight.homing);
+        trail(flight.level, s -> curve(flight.from, flight.bend, flight.to, s), now, halfTickOn);
         return false;
     }
 
@@ -615,45 +624,50 @@ public class HoopaSummon {
             pose(poses, i - 1, Vec3.ZERO, turn, from + (to - from) * eased);
         }
         track(display, poses);
-        resizes.add(new Resize(display, to, ticks, turn, new int[]{-1}));
+        Resize resize = new Resize();
+        resize.display = display;
+        resize.turn = turn;
+        resize.to = to;
+        resize.ticks = ticks;
+        resizes.add(resize);
     }
 
-    private static boolean resizing(Resize r) {
-        int age = ++r.age[0];
-        if (r.display.isRemoved()) return true;
-        if (age < r.ticks) return false;
-        HoopaFeed.pose(r.display, pose(r.turn, r.to), 1);
+    private static boolean resizing(Resize resize) {
+        resize.age++;
+        if (resize.display.isRemoved()) return true;
+        if (resize.age < resize.ticks) return false;
+        HoopaFeed.pose(resize.display, pose(resize.turn, resize.to), 1);
         return true;
     }
 
     private static void goHome(Run run) {
-        Vec3 c = run.centre;
+        Vec3 centre = run.centre;
         remove(run.portal);
         run.portal = null;
         run.backAt = run.age;
         if (run.hoopa == null) {
             run.level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(ModItems.HOOPA_PORTAL_CLOSED)),
-                    c.x, c.y, c.z, 30, 0.3, 0.3, 0.3, 0.12);
-            run.level.sendParticles(dust(0xF3FF00, 1.2f), c.x, c.y, c.z, 12, 0.35, 0.35, 0.35, 0);
-            run.level.playSound(null, c.x, c.y, c.z, SoundEvents.ITEM_BREAK, SoundSource.NEUTRAL, 0.8f, 1.2f);
+                    centre.x, centre.y, centre.z, 30, 0.3, 0.3, 0.3, 0.12);
+            run.level.sendParticles(dust(0xF3FF00, 1.2f), centre.x, centre.y, centre.z, 12, 0.35, 0.35, 0.35, 0);
+            run.level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.ITEM_BREAK, SoundSource.NEUTRAL, 0.8f, 1.2f);
             run.home = run.age;
             return;
         }
-        run.backFrom = c;
+        run.backFrom = centre;
         float yaw = homeYaw(run);
         run.backTo = hand(run, run.hoopa.position(), yaw, run.thrower.ringTo);
         run.backTicks = run.land > run.age ? run.land - run.age : backTicks(run, run.backTo);
         Quaternionf lying = portalTurn(run), held;
         if (run.on != null) {
             held = turnOf(yaw, run.on);
-            run.bend = run.backTo.add(handWay(yaw, run.on.fore()).scale(c.distanceTo(run.backTo) * THROW_OUT));
+            run.bend = run.backTo.add(handWay(yaw, run.on.fore()).scale(centre.distanceTo(run.backTo) * THROW_OUT));
         } else {
             held = turned(yaw, HoopaFeed.RING_TURN);
-            run.bend = bend(run, run.backTo, c);
+            run.bend = bend(run, run.backTo, centre);
         }
-        run.thrown = ringDisplay(run.level, c, lying, run.ringSize);
+        run.thrown = ringDisplay(run.level, centre, lying, run.ringSize);
         track(run.thrown, flightPoses(s -> curve(run.backFrom, run.bend, run.backTo, s), run.backTicks, true, lying, held, run.ringSize));
-        run.level.playSound(null, c.x, c.y, c.z, SoundEvents.TRIDENT_RETURN, SoundSource.NEUTRAL, 1f, 1.4f);
+        run.level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.TRIDENT_RETURN, SoundSource.NEUTRAL, 1f, 1.4f);
         if (run.thrower.grab != null && run.thrower.catchAt >= run.backTicks) HoopaFeed.send(run.hoopa, run.thrower.grab, run.hoopaYaw);
     }
 
@@ -669,8 +683,8 @@ public class HoopaSummon {
             run.home = run.age;
             return;
         }
-        Thrower th = run.thrower;
-        if (th.grab != null && th.catchAt < flight && age == flight - th.catchAt) HoopaFeed.send(run.hoopa, th.grab, run.hoopaYaw);
+        Thrower thrower = run.thrower;
+        if (thrower.grab != null && thrower.catchAt < flight && age == flight - thrower.catchAt) HoopaFeed.send(run.hoopa, thrower.grab, run.hoopaYaw);
         Vec3 to = run.backTo;
         if (age >= flight) {
             remove(run.thrown);
@@ -695,20 +709,20 @@ public class HoopaSummon {
         ((DisplayAccessor) portal).hyperspace_wormholes$setTransformation(pose(run.above ? FLAT : UPRIGHT, run.hoop));
         add(run.level, portal);
         run.portal = portal;
-        Vec3 c = run.centre;
-        run.level.sendParticles(ParticleTypes.END_ROD, c.x, c.y, c.z, 14, 0.25, 0.25, 0.25, 0.1);
-        run.level.sendParticles(dust(0xF3FF00, 1.2f), c.x, c.y, c.z, 12, 0.3, 0.3, 0.3, 0);
-        run.level.playSound(null, c.x, c.y, c.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.NEUTRAL, 1f, 1.4f);
-        run.level.playSound(null, c.x, c.y, c.z, SoundEvents.BEACON_ACTIVATE, SoundSource.NEUTRAL, 0.7f, 1.8f);
+        Vec3 centre = run.centre;
+        run.level.sendParticles(ParticleTypes.END_ROD, centre.x, centre.y, centre.z, 14, 0.25, 0.25, 0.25, 0.1);
+        run.level.sendParticles(dust(0xF3FF00, 1.2f), centre.x, centre.y, centre.z, 12, 0.3, 0.3, 0.3, 0);
+        run.level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.NEUTRAL, 1f, 1.4f);
+        run.level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.BEACON_ACTIVATE, SoundSource.NEUTRAL, 0.7f, 1.8f);
     }
 
     private static void fill(Run run) {
         item(run.portal, ModItems.HOOPA_PORTAL);
-        Vec3 c = run.centre;
+        Vec3 centre = run.centre;
         double r = run.scale * INSIDE / 2;
-        run.level.sendParticles(ParticleTypes.END_ROD, c.x, c.y, c.z, 24, r * 0.5, r * 0.5, r * 0.5, 0.06);
-        run.level.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 40, r * 0.4, r * 0.4, r * 0.4, 0.2);
-        run.level.playSound(null, c.x, c.y, c.z, SoundEvents.BEACON_POWER_SELECT, SoundSource.NEUTRAL, 1f, 1.2f);
+        run.level.sendParticles(ParticleTypes.END_ROD, centre.x, centre.y, centre.z, 24, r * 0.5, r * 0.5, r * 0.5, 0.06);
+        run.level.sendParticles(ParticleTypes.REVERSE_PORTAL, centre.x, centre.y, centre.z, 40, r * 0.4, r * 0.4, r * 0.4, 0.2);
+        run.level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.BEACON_POWER_SELECT, SoundSource.NEUTRAL, 1f, 1.2f);
     }
 
     private static void rimSparkle(Run run, int count) {
@@ -726,13 +740,13 @@ public class HoopaSummon {
     }
 
     private static void bringOut(Run run) {
-        PokemonEntity p = run.summoned;
-        p.moveTo(run.in.x, run.in.y, run.in.z, run.facing, 0f);
-        run.noGravity = p.isNoGravity();
-        p.setNoGravity(true);
-        p.setNoAi(true);
-        if (run.flier) p.setFlying(true);
-        run.level.addFreshEntity(p);
+        PokemonEntity summoned = run.summoned;
+        summoned.moveTo(run.in.x, run.in.y, run.in.z, run.facing, 0f);
+        run.noGravity = summoned.isNoGravity();
+        summoned.setNoGravity(true);
+        summoned.setNoAi(true);
+        if (run.flier) summoned.setFlying(true);
+        run.level.addFreshEntity(summoned);
         clip(run, true);
         run.level.playSound(null, run.centre.x, run.centre.y, run.centre.z, SoundEvents.PORTAL_TRAVEL, SoundSource.NEUTRAL, 0.25f, 1.8f);
     }
@@ -756,21 +770,21 @@ public class HoopaSummon {
     }
 
     private static void startLanding(Run run) {
-        PokemonEntity p = run.summoned;
-        if (p == null || p.isRemoved()) return;
+        PokemonEntity summoned = run.summoned;
+        if (summoned == null || summoned.isRemoved()) return;
         run.landAt = run.age;
-        run.landFrom = p.position();
+        run.landFrom = summoned.position();
         Vec3 ground = null;
         for (int down = 0; ground == null && down <= 24; down += 4) ground = ground(run.level, run.landFrom.add(0, -down, 0));
         run.landTo = ground != null ? ground : new Vec3(run.landFrom.x, run.landFrom.y - 2, run.landFrom.z);
     }
 
     private static void land(Run run, float t) {
-        PokemonEntity p = run.summoned;
-        if (p == null || p.isRemoved()) return;
+        PokemonEntity summoned = run.summoned;
+        if (summoned == null || summoned.isRemoved()) return;
         if (t >= 1) {
             place(run, run.landTo);
-            p.setFlying(false);
+            summoned.setFlying(false);
             release(run);
             return;
         }
@@ -779,22 +793,22 @@ public class HoopaSummon {
     }
 
     private static void place(Run run, Vec3 at) {
-        PokemonEntity p = run.summoned;
-        if (p == null || p.isRemoved()) return;
-        p.setPos(at);
-        p.setDeltaMovement(Vec3.ZERO);
-        p.setYRot(run.facing);
-        p.setYBodyRot(run.facing);
-        p.setYHeadRot(run.facing);
-        p.fallDistance = 0;
+        PokemonEntity summoned = run.summoned;
+        if (summoned == null || summoned.isRemoved()) return;
+        summoned.setPos(at);
+        summoned.setDeltaMovement(Vec3.ZERO);
+        summoned.setYRot(run.facing);
+        summoned.setYBodyRot(run.facing);
+        summoned.setYHeadRot(run.facing);
+        summoned.fallDistance = 0;
     }
 
     private static void release(Run run) {
-        PokemonEntity p = run.summoned;
+        PokemonEntity summoned = run.summoned;
         run.released = true;
-        if (p == null || p.isRemoved()) return;
-        p.setNoGravity(run.noGravity);
-        p.setNoAi(false);
+        if (summoned == null || summoned.isRemoved()) return;
+        summoned.setNoGravity(run.noGravity);
+        summoned.setNoAi(false);
     }
 
     private static void clip(Run run, boolean on) {
@@ -803,7 +817,6 @@ public class HoopaSummon {
         sendClip(run.level, run.summoned, run.centre, run.normal, on);
     }
 
-    // the normal points to the side that still shows
     static void sendClip(ServerLevel level, Entity entity, Vec3 point, Vec3 normal, boolean on) {
         Clip clip = new Clip(entity.getId(), point.x, point.y, point.z, (float) normal.x, (float) normal.y, (float) normal.z, on);
         for (ServerPlayer player : level.players()) {
@@ -835,13 +848,12 @@ public class HoopaSummon {
         remove(run.thrown);
         remove(run.portal);
         clip(run, false);
-        PokemonEntity p = run.summoned;
-        if (p != null && !p.isRemoved() && run.age >= run.emerge && !run.released) {
-            if (run.flier) p.setFlying(false);
+        PokemonEntity summoned = run.summoned;
+        if (summoned != null && !summoned.isRemoved() && run.age >= run.emerge && !run.released) {
+            if (run.flier) summoned.setFlying(false);
             release(run);
         }
-        if (run.hoopa != null && !run.hoopa.isRemoved() && !run.keep && (run.age < run.thrower.clipEnd || (run.thrower.hold != null && run.home < 0))) {
-            HoopaFeed.send(run.hoopa, "", run.hoopaYaw);
-        }
+        if (run.hoopa == null || run.hoopa.isRemoved() || run.keep) return;
+        if (run.age < run.thrower.clipEnd || run.thrower.hold != null && run.home < 0) HoopaFeed.send(run.hoopa, "", run.hoopaYaw);
     }
 }

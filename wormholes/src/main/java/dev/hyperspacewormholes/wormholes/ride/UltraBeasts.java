@@ -3,6 +3,7 @@ package dev.hyperspacewormholes.wormholes.ride;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.hyperspacewormholes.wormholes.PokemonEntry;
 import dev.hyperspacewormholes.wormholes.UltraBeastProviders;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -34,62 +35,45 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-/**
- * The Ultra Beasts white wormholes lead to. Each has a file in
- * data/&lt;namespace&gt;/hyperspace_wormholes/ultra_beasts/. A datapack file at the same id replaces ours, and
- * so does one anywhere for the same species.
- * <pre>
- * {
- *   "species": "cobblemon:nihilego",  // default: the file's name
- *   "white_wormhole_odds": [60, 2, 1, 1],  // weight with no rings, one, two and three
- *   "home": "hyperspace_wormholes:ultra_deep_sea",  // dimension, default the End
- *   "progression": "required",  // beaten before Necrozma; or post_game (default) or none
- *   "progress_as": "cobblemon:poipole",  // counts as that one in Progression
- *   "from_wormholes": false,  // default true; the odds can be left out when false
- *   "disabled": true
- * }
- * </pre>
- * The odds are only used with the game's wormhole colours. Without those they're all equally likely. A species
- * Cobblemon hasn't implemented is skipped.
- */
+/** Loads the Ultra Beasts that white wormholes lead to from datapack files. */
 public final class UltraBeasts implements SimpleSynchronousResourceReloadListener {
     private static final String DIRECTORY = Wormholes.MOD_ID + "/ultra_beasts";
     private static final int RINGS = 4;
-    /** Any others come after these, by id. */
     private static final List<String> ORDER = List.of("nihilego", "buzzwole", "pheromosa", "xurkitree", "kartana",
             "celesteela", "guzzlord", "necrozma", "stakataka", "blacephalon", "poipole");
-    /** AllTheMons x Mega Showdown has a spawn file for this one but no model. */
     private static final Set<String> ATM_LACKS = Set.of("celesteela");
-    public static final Beast NECROZMA = new Beast(Wormholes.id("necrozma"), "cobblemon:necrozma", "necrozma",
+    public static final Beast NECROZMA = new Beast(Wormholes.id("necrozma"), "cobblemon:necrozma",
+            PokemonEntry.of("cobblemon:necrozma"), "necrozma",
             new double[]{1, 1, 1, 1}, Wormholes.ULTRA_MEGALOPOLIS, Counts.NONE, null, true, false);
     private static volatile Loaded loaded = Loaded.of(Map.of());
-    /** From the last check, leaving out the expected ones. */
     private static volatile List<String> missing = List.of();
 
     public enum Counts { REQUIRED, POST_GAME, NONE }
 
-    /** name is the species without its namespace, as in the settings and saved progress. */
-    public record Beast(ResourceLocation id, String species, String name, double[] odds, @Nullable ResourceKey<Level> home,
-                        Counts counts, @Nullable String progressAs, boolean fromWormholes, boolean disabled) {}
+    public record Beast(ResourceLocation id, String species, PokemonEntry entry, String name, double[] odds,
+                        @Nullable ResourceKey<Level> home, Counts counts, @Nullable String progressAs, boolean fromWormholes,
+                        boolean disabled) {}
 
-    /** table has Necrozma in it too. */
     private record Loaded(List<Beast> table, Map<String, Beast> byName, Set<String> disabled) {
         static Loaded of(Map<ResourceLocation, Beast> files) {
             Map<String, Beast> byName = new LinkedHashMap<>();
             Set<String> disabled = new TreeSet<>();
             for (Beast beast : new TreeMap<>(files).values()) {
                 if (beast.name().equals(NECROZMA.name())) {
-                    Wormholes.LOGGER.warn("Skipping Ultra Beast file {}: Necrozma isn't an Ultra Beast here (ultraBeastWorldWeights can weight it)", beast.id());
+                    Wormholes.LOGGER.warn(
+                            "Skipping Ultra Beast file {}: Necrozma isn't an Ultra Beast here (ultraBeastWorldWeights can weight it)",
+                            beast.id());
                     continue;
                 }
                 if (beast.disabled()) {
                     disabled.add(beast.name());
                     continue;
                 }
-                Beast had = byName.get(beast.name());
-                if (had != null) {
-                    Beast kept = had.id().getNamespace().equals(Wormholes.MOD_ID) ? beast : had;
-                    Wormholes.LOGGER.warn("Ultra Beast files {} and {} are both {}: using {}", had.id(), beast.id(), beast.species(), kept.id());
+                Beast previous = byName.get(beast.name());
+                if (previous != null) {
+                    Beast kept = previous.id().getNamespace().equals(Wormholes.MOD_ID) ? beast : previous;
+                    Wormholes.LOGGER.warn("Ultra Beast files {} and {} are both {}: using {}",
+                            previous.id(), beast.id(), beast.species(), kept.id());
                     beast = kept;
                 }
                 byName.put(beast.name(), beast);
@@ -114,12 +98,10 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> tellOp(handler.getPlayer()));
     }
 
-    /** In weighing order, with Necrozma. */
     public static List<Beast> table() {
         return loaded.table();
     }
 
-    /** The namespace is optional. Null if it has no file or is disabled. */
     public static @Nullable Beast named(String species) {
         return loaded.byName().get(nameOf(species));
     }
@@ -130,6 +112,10 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
 
     public static boolean listed(String species) {
         return loaded.byName().containsKey(nameOf(species));
+    }
+
+    static ResourceLocation file(Beast beast) {
+        return beast.id().withPath(DIRECTORY + "/" + beast.id().getPath() + ".json");
     }
 
     public static @Nullable ResourceKey<Level> homeOf(String species) {
@@ -154,7 +140,8 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
     @Override
     public void onResourceManagerReload(ResourceManager manager) {
         Map<ResourceLocation, Beast> files = new LinkedHashMap<>();
-        for (Map.Entry<ResourceLocation, Resource> entry : manager.listResources(DIRECTORY, file -> file.getPath().endsWith(".json")).entrySet()) {
+        Map<ResourceLocation, Resource> resources = manager.listResources(DIRECTORY, file -> file.getPath().endsWith(".json"));
+        for (Map.Entry<ResourceLocation, Resource> entry : resources.entrySet()) {
             ResourceLocation file = entry.getKey();
             String path = file.getPath();
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(),
@@ -162,7 +149,8 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
             try (Reader reader = entry.getValue().openAsReader()) {
                 files.put(id, parse(id, JsonParser.parseReader(reader).getAsJsonObject()));
             } catch (IOException | RuntimeException e) {
-                Wormholes.LOGGER.error("Skipping Ultra Beast file {} from {}: {}", file, entry.getValue().sourcePackId(), e.getMessage());
+                Wormholes.LOGGER.error("Skipping Ultra Beast file {} from {}: {}",
+                        file, entry.getValue().sourcePackId(), e.getMessage());
             }
         }
         Loaded now = Loaded.of(files);
@@ -171,10 +159,10 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
                 now.disabled().isEmpty() ? "" : " (disabled: " + String.join(", ", now.disabled()) + ")");
     }
 
-    /** Throws IllegalArgumentException if something in it is wrong. */
     private static Beast parse(ResourceLocation id, JsonObject json) {
-        String species = json.has("species") ? json.get("species").getAsString().trim().toLowerCase(Locale.ROOT) : id.getPath();
-        if (!species.contains(":")) species = "cobblemon:" + species;
+        String pokemon = PokemonEntry.clean(json.has("species") ? json.get("species").getAsString() : id.getPath());
+        if (!pokemon.split(" ")[0].contains(":")) pokemon = "cobblemon:" + pokemon;
+        String species = pokemon.split(" ")[0];
         if (ResourceLocation.tryParse(species) == null) throw new IllegalArgumentException("bad species " + species);
         boolean disabled = json.has("disabled") && json.get("disabled").getAsBoolean();
         boolean fromWormholes = !json.has("from_wormholes") || json.get("from_wormholes").getAsBoolean();
@@ -192,7 +180,9 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
         }
         Counts counts = json.has("progression") ? counts(json.get("progression").getAsString()) : Counts.POST_GAME;
         String progressAs = json.has("progress_as") ? nameOf(json.get("progress_as").getAsString()) : null;
-        return new Beast(id, species, nameOf(species), odds, home, counts, progressAs, fromWormholes, disabled);
+        int[] levels = PokemonEntry.levels(json);
+        PokemonEntry entry = new PokemonEntry(pokemon, 1, levels[0], levels[1], List.of());
+        return new Beast(id, species, entry, nameOf(species), odds, home, counts, progressAs, fromWormholes, disabled);
     }
 
     private static double[] odds(JsonArray list) {
@@ -215,11 +205,8 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
         };
     }
 
-    /**
-     * Logs the ones Cobblemon hasn't implemented. The ones in ATM_LACKS only get an info line, as they're
-     * expected without Complete Cobblemon Collection.
-     */
     private static void check() {
+        WormholePools.check();
         List<String> skipped = new ArrayList<>(), expected = new ArrayList<>();
         boolean atmOnly = !UltraBeastProviders.cccLoaded();
         for (Beast beast : loaded.byName().values()) {
@@ -228,7 +215,8 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
                 else skipped.add(beast.name());
             }
             if (beast.progressAs() != null && named(beast.progressAs()) == null) {
-                Wormholes.LOGGER.warn("Ultra Beast {} counts as {} in Progression, which has no Ultra Beast file", beast.id(), beast.progressAs());
+                Wormholes.LOGGER.warn("Ultra Beast {} counts as {} in Progression, which has no Ultra Beast file",
+                        beast.id(), beast.progressAs());
             }
         }
         missing = List.copyOf(skipped);

@@ -12,11 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 
-/**
- * Skips Veil's Sodium shader mixin when it can't apply. The older Veil packed inside Effective hooks a GlShader
- * constructor newer Sodium doesn't have, which crashes the game. Both classes are read as bytes so they're never
- * loaded.
- */
+/** Skips an old Veil mixin that crashes the game with newer Sodium versions. */
 public class VeilShaderFix implements MixinCanceller {
     private static final String VEIL_MIXIN = "foundry.veil.fabric.mixin.compat.sodium.ShaderLoaderMixin";
     private static final String GL_SHADER = "net/caffeinemc/mods/sodium/client/gl/shader/GlShader";

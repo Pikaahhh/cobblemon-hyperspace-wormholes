@@ -4,7 +4,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 
-/** In Progression, legendaries and Ultra Beasts are earned by beating their bosses. Saved by name. */
+/** The two ways to play H&W, Standard and Progression. */
 public enum HwMode {
     STANDARD,
     PROGRESSION;

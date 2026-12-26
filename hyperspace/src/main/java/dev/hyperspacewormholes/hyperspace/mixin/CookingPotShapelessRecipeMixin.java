@@ -16,10 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Remembers the berries put round a plain donut, up to 8 as in Legends Z-A. Cobblemon only records the seasoning
- * slots, which donuts don't use.
- */
+/** Saves the berries placed around a plain donut when it's cooked. */
 @Mixin(value = CookingPotShapelessRecipe.class, remap = false)
 public abstract class CookingPotShapelessRecipeMixin {
     @Inject(method = "matches", at = @At("HEAD"), cancellable = true)
@@ -30,7 +27,8 @@ public abstract class CookingPotShapelessRecipeMixin {
     }
 
     @Inject(method = "assemble", at = @At("RETURN"))
-    private void hyperspace_wormholes$keepGridBerries(CraftingInput input, HolderLookup.Provider registries, CallbackInfoReturnable<ItemStack> cir) {
+    private void hyperspace_wormholes$keepGridBerries(CraftingInput input, HolderLookup.Provider registries,
+                                                      CallbackInfoReturnable<ItemStack> cir) {
         ItemStack result = cir.getReturnValue();
         if (!result.is(ModItems.DONUT)) return;
         List<String> berries = new ArrayList<>();

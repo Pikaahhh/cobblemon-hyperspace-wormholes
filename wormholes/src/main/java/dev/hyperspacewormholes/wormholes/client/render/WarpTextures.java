@@ -9,7 +9,7 @@ import net.minecraft.util.Mth;
 
 import java.util.Random;
 
-/** Pixel art made in code the first time it's needed. Mostly greyscale with the shape in alpha, so it can be tinted. */
+/** Makes the pixel art textures for wormholes and rides. */
 public final class WarpTextures {
     public static final ResourceLocation GLOW = Wormholes.id("dynamic/glow");
     public static final ResourceLocation CLOUD = Wormholes.id("dynamic/cloud");
@@ -70,11 +70,7 @@ public final class WarpTextures {
     private static void put(NativeImage img, int x, int y, float grey, float alpha) {
         int a = Mth.clamp((int) (alpha * 255f), 0, 255);
         int g = Mth.clamp((int) (grey * 255f), 0, 255);
-        pixel(img, x, y, (a << 24) | (g << 16) | (g << 8) | g);
-    }
-
-    private static void pixel(NativeImage img, int x, int y, int abgr) {
-        img.setPixelRGBA(x, y, abgr);
+        img.setPixelRGBA(x, y, (a << 24) | (g << 16) | (g << 8) | g);
     }
 
     private static float radius(int x, int y, int size) {
@@ -171,23 +167,23 @@ public final class WarpTextures {
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 float u = (float) x / width, v = (float) y / height, s = (y + 0.5f) / height;
-                float[] rgb = flat(s + (edges.sample(u, v) - 0.5f) * 0.1f);
+                float[] rgb = wallColour(s + (edges.sample(u, v) - 0.5f) * 0.1f);
                 float patch = patches.sample(u, v) - 0.5f;
                 if (patch > 0) {
-                    float[] other = flat(s >= 0.3f ? s + 0.64f : s < 0.06f ? 0.13f : 0f);
+                    float[] other = wallColour(s >= 0.3f ? s + 0.64f : s < 0.06f ? 0.13f : 0f);
                     float much = (s > 0.74f ? 0.6f : s < 0.24f ? near : 0.2f) * (patch > 0.07f ? 1f : 0.5f);
                     for (int k = 0; k < 3; k++) rgb[k] = Mth.lerp(much, rgb[k], other[k]);
                 }
                 float light = bright + 0.05f * Mth.clamp((int) (shades.sample(u, v) * 5) - 1, 0, 2)
                         + 0.015f * (random.nextInt(3) - 1);
-                pixel(img, x, y, 0xFF000000 | channel(rgb[2] * light) << 16 | channel(rgb[1] * light) << 8
+                img.setPixelRGBA(x, y, 0xFF000000 | channel(rgb[2] * light) << 16 | channel(rgb[1] * light) << 8
                         | channel(rgb[0] * light));
             }
         }
         return img;
     }
 
-    private static float[] flat(float s) {
+    private static float[] wallColour(float s) {
         return RideOpeningRenderer.wall((Mth.floor(s * 20) + 0.5f) / 20f);
     }
 
@@ -221,7 +217,7 @@ public final class WarpTextures {
             int x = random.nextInt(size), y = random.nextInt(size), length = 1 + random.nextInt(3);
             int colour = colours[random.nextInt(colours.length)];
             int alpha = 85 * (1 + random.nextInt(3));
-            for (int k = 0; k < length; k++) pixel(img, x, (y + k) % size, (alpha << 24) | colour);
+            for (int k = 0; k < length; k++) img.setPixelRGBA(x, (y + k) % size, (alpha << 24) | colour);
         }
         return img;
     }
@@ -267,7 +263,10 @@ public final class WarpTextures {
     private static NativeImage star() {
         return white(5, (x, y) -> {
             int dx = Math.abs(x - 2), dy = Math.abs(y - 2);
-            return dx == 0 && dy == 0 ? 1f : (dx == 0 || dy == 0) && dx + dy == 1 ? 0.6f : (dx == 0 || dy == 0) ? 0.2f : 0f;
+            if (dx != 0 && dy != 0) return 0f;
+            int distance = dx + dy;
+            if (distance == 0) return 1f;
+            return distance == 1 ? 0.6f : 0.2f;
         });
     }
 

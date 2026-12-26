@@ -1,21 +1,19 @@
 package dev.hyperspacewormholes.wormholes.client;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.CosmicJar;
 import dev.hyperspacewormholes.wormholes.ForestBlocks;
+import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.LuminescentIce;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.client.battlecamera.BattleCamera;
+import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
 import dev.hyperspacewormholes.wormholes.client.render.LodestoneLabelRenderer;
 import dev.hyperspacewormholes.wormholes.client.render.TunnelRenderer;
-import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
 import dev.hyperspacewormholes.wormholes.client.render.WarpRenderTypes;
 import dev.hyperspacewormholes.wormholes.client.render.WormholeEntityRenderer;
 import dev.hyperspacewormholes.wormholes.lodestone.Lodestones;
 import dev.hyperspacewormholes.wormholes.network.BossHudPayload;
-import dev.hyperspacewormholes.wormholes.network.MinibossCameraPayload;
-import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
+import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.RideEndPayload;
 import dev.hyperspacewormholes.wormholes.network.RideFollowPayload;
 import dev.hyperspacewormholes.wormholes.network.RideMusicPayload;
@@ -23,31 +21,38 @@ import dev.hyperspacewormholes.wormholes.network.RideStartPayload;
 import dev.hyperspacewormholes.wormholes.network.RiderEmergePayload;
 import dev.hyperspacewormholes.wormholes.network.RoarPayload;
 import dev.hyperspacewormholes.wormholes.network.UltraBurstPayload;
+import dev.hyperspacewormholes.wormholes.network.UltraWorldsPayload;
 import dev.hyperspacewormholes.wormholes.network.WarpFlashPayload;
+import dev.hyperspacewormholes.wormholes.ride.UltraWorlds;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
-import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.renderer.BiomeColors;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
+import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.world.level.FoliageColor;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Map;
+
+/** Registers everything the mod needs on the client. */
 public class WormholesClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientPlayNetworking.registerGlobalReceiver(GameplayConfig.Sync.TYPE, (payload, context) -> GameplayConfig.receive(payload));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> GameplayConfig.forgetServer());
+        ClientPlayNetworking.registerGlobalReceiver(UltraWorldsPayload.TYPE, (payload, context) -> UltraWorlds.receive(payload.worlds()));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> UltraWorlds.receive(Map.of()));
         ModeScreen.register();
         EntityRendererRegistry.register(Wormholes.WORMHOLE, WormholeEntityRenderer::new);
         BlockEntityRenderers.register(Lodestones.BLOCK_ENTITY, LodestoneLabelRenderer::new);
@@ -92,7 +97,6 @@ public class WormholesClient implements ClientModInitializer {
         WorldRenderEvents.BEFORE_ENTITIES.register(ShadowThroughWater::saveTerrainDepth);
         WorldRenderEvents.LAST.register(ShadowThroughWater::drawLast);
         WorldRenderEvents.AFTER_ENTITIES.register(LandingShadow::renderInWorld);
-        // for shader packs, back to front. The light shafts and battle effects add theirs after these
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_PLANT, UltraPlantSky::render);
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_FOREST, UltraForestSky::render);
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_MEGALOPOLIS, UltraMegalopolisSky::renderFinished);
@@ -116,9 +120,6 @@ public class WormholesClient implements ClientModInitializer {
         UltraBurstScene.register();
         ClientPlayNetworking.registerGlobalReceiver(BossTransitionPayload.TYPE, (p, c) -> BossTransition.start(p));
         ClientTickEvents.END_CLIENT_TICK.register(BossTransition::tick);
-        ClientPlayNetworking.registerGlobalReceiver(MinibossCameraPayload.TYPE,
-                (p, c) -> BattleCamera.fixedShot(
-                        new Vec3(p.x(), p.y(), p.z()), new Vec3(p.lookX(), p.lookY(), p.lookZ()), p.fov()));
         WarpRenderTypes.register();
         BurnsSkyClient.register();
         BossClient.register();
@@ -165,7 +166,6 @@ public class WormholesClient implements ClientModInitializer {
         }
     }
 
-    /** Nothing but the biome's fog colour, whatever the time of day. */
     private static final class UltraRuinEffects extends DimensionSpecialEffects {
         UltraRuinEffects() {
             super(Float.NaN, true, SkyType.NONE, false, false);

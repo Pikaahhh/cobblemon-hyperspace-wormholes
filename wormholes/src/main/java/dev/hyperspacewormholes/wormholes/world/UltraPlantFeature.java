@@ -8,10 +8,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 
 import java.util.stream.IntStream;
 
-/**
- * The Ultra Plant's towers outside its zone. The pieces are read on first use, as they need our slab and stair
- * blocks registered.
- */
+/** Generates the Ultra Plant's towers outside its zone. */
 public class UltraPlantFeature extends CellFeature {
     private static final String ZONE = "plant_282";
     private static final int TOWERS = 3, OUTERS = 14;
@@ -49,8 +46,8 @@ public class UltraPlantFeature extends CellFeature {
     }
 
     private static boolean nearCore(Ground ground, int x, int z, int r) {
-        for (int[] d : PieceLayer.spread(r)) {
-            if (Layers.CORE.covered(ground, x + d[0], z + d[1], FOOT_SPREAD)) return true;
+        for (int[] offset : PieceLayer.spread(r)) {
+            if (Layers.CORE.covered(ground, x + offset[0], z + offset[1], FOOT_SPREAD)) return true;
         }
         return false;
     }

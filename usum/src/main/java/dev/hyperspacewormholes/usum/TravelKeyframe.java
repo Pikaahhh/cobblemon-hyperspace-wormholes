@@ -12,11 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Waits while a projectile crosses the gap to its target, so the impact after it lands on time. speed is in
- * blocks a second. min, max, add (extra time) and fallback (for when there's no target) are in seconds.
- * {"type": "horizons_movefx:travel", "speed": 14, "min": 0.1, "max": 2.5}
- */
+/** A move animation step that waits for a projectile to reach its target. */
 public class TravelKeyframe implements ActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:travel";
 

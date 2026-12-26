@@ -8,11 +8,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+/** Stops mobs from targeting another player's own Pokemon. */
 @Mixin(TargetingConditions.class)
 public abstract class OwnTargetingMixin {
     @Inject(method = "test", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$unseen(LivingEntity targeter, LivingEntity target,
                                              CallbackInfoReturnable<Boolean> cir) {
-        if (OwnEncounters.apart(targeter, target)) cir.setReturnValue(false);
+        if (OwnEncounters.cannotInteract(targeter, target)) cir.setReturnValue(false);
     }
 }

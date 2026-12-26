@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-/** The boss's side in one trainer's battle. It waits for every trainer's choice (Boss.round) before it picks a move. */
+/** The boss's side in one trainer's battle. */
 public final class BossActor extends PokemonBattleActor {
     private final BattleAI ai;
     boolean waiting, wave, lopsided;
@@ -46,56 +46,52 @@ public final class BossActor extends PokemonBattleActor {
         if (request == null || waveAi == null) return;
         List<ShowdownActionResponse> chosen;
         try {
-            chosen = request.iterate(getActivePokemon(), (active, moveset, forceSwitch) -> waveAi.choose(active, getBattle(), getSide(), moveset, forceSwitch));
+            chosen = request.iterate(getActivePokemon(),
+                    (active, moveset, forceSwitch) -> waveAi.choose(active, getBattle(), getSide(), moveset, forceSwitch));
         } catch (RuntimeException e) {
-            // its tracker doesn't know a legendary on its first turn. Showdown takes no pass from a Pokemon that
-            // can move and would wait forever, so use default, which settles every slot
             Wormholes.LOGGER.warn("[wave] the AI failed to choose: {}", e.toString());
             chosen = request.iterate(getActivePokemon(), (active, moveset, forceSwitch) -> new DefaultActionResponse());
         }
         setActionResponses(chosen);
     }
 
-    /**
-     * None while a wave fights, or a fainted legendary would be recalled to it. Once they're all down it has to
-     * be back: a trainer's next send-out looks for an actor with an entity, and throws without one.
-     */
     @Override
     public @Nullable PokemonEntity getEntity() {
         if (wave) {
-            for (ActiveBattlePokemon slot : getActivePokemon()) if (slot.getBattlePokemon() != null) return null;
+            for (ActiveBattlePokemon slot : getActivePokemon()) {
+                if (slot.getBattlePokemon() != null) return null;
+            }
         }
         return super.getEntity();
     }
 
-    /** Without a position, PokemonBattle.checkFlee calls the battle fled. */
     @Override
     public @Nullable Pair<ServerLevel, Vec3> getWorldAndPosition() {
         PokemonEntity boss = getPokemon().getEntity();
         return boss == null ? null : new Pair<>((ServerLevel) boss.level(), boss.position());
     }
 
-    /** Has to run before Showdown sends anything that names the slots (WaveSlotsMixin). */
     public static void fitSlots(PokemonBattle battle) {
         for (BattleActor actor : battle.getSide2().getActors()) {
             if (!(actor instanceof BossActor boss) || !boss.lopsided) continue;
-            slots(boss, 1);
-            for (BattleActor trainer : battle.getSide1().getActors()) slots(trainer, boss.trainerSlots);
+            trimSlots(boss, 1);
+            for (BattleActor trainer : battle.getSide1().getActors()) trimSlots(trainer, boss.trainerSlots);
         }
     }
 
-    /** Null unless the fight is lopsided. */
     public static @Nullable ActiveBattlePokemon opposite(ActiveBattlePokemon active) {
         List<ActiveBattlePokemon> foes = active.getActor().getSide().getOppositeSide().getActivePokemon();
         for (BattleActor actor : active.getActor().getBattle().getSide2().getActors()) {
             if (!(actor instanceof BossActor boss) || !boss.lopsided || foes.isEmpty()) continue;
-            for (ActiveBattlePokemon foe : foes) if (foe.getBattlePokemon() != null) return foe;
+            for (ActiveBattlePokemon foe : foes) {
+                if (foe.getBattlePokemon() != null) return foe;
+            }
             return foes.getFirst();
         }
         return null;
     }
 
-    private static void slots(BattleActor actor, int keep) {
+    private static void trimSlots(BattleActor actor, int keep) {
         List<ActiveBattlePokemon> slots = actor.getActivePokemon();
         while (slots.size() > keep) slots.removeLast();
     }

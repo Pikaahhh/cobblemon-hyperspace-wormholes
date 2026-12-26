@@ -6,7 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** Sent by the rider every tick. */
+/** Tells the server where the rider is in the tunnel. */
 public record RideStatePayload(double progress, float offX, float offY) implements CustomPacketPayload {
     public static final Type<RideStatePayload> TYPE = new Type<>(Wormholes.id("ride_state"));
     public static final StreamCodec<ByteBuf, RideStatePayload> CODEC = StreamCodec.composite(

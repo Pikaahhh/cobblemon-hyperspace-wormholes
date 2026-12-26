@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import io.netty.buffer.ByteBuf;
 import kotlin.Unit;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -32,6 +33,7 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 
+/** The tasks you get in Hyperspace and the rewards for finishing them. */
 public class Tasks {
     public enum Kind {
         DEFEAT("Defeat 3 Pokémon.", 3),
@@ -116,7 +118,7 @@ public class Tasks {
         MinecraftServer server = player.server;
         WorldData data = WorldData.get(server);
         CompoundTag board = data.tasks.computeIfAbsent(trip.island, island -> create(player.getRandom()));
-        if (!board.contains("special") && trip.legendaryPending) {
+        if (!board.contains("special") && trip.legendaryPending && HwModes.hyperspaceLegendaryAvailable(player)) {
             board.putInt("special", Kind.LEGENDARY.ordinal());
             board.putIntArray("kinds", new int[0]);
             board.putIntArray("progress", new int[0]);
@@ -146,8 +148,8 @@ public class Tasks {
         WorldData data = WorldData.get(server);
         CompoundTag board = data.tasks.get(island);
         if (board == null) return;
-        int[] kinds = ints(board, "kinds");
-        int[] progress = ints(board, "progress");
+        int[] kinds = board.getIntArray("kinds");
+        int[] progress = board.getIntArray("progress");
         boolean changed = false;
         for (int i = 0; i < kinds.length; i++) {
             if (kinds[i] != kind.ordinal() || progress[i] >= kind.goal) continue;
@@ -194,8 +196,8 @@ public class Tasks {
     }
 
     private static boolean complete(CompoundTag board) {
-        int[] kinds = ints(board, "kinds");
-        int[] progress = ints(board, "progress");
+        int[] kinds = board.getIntArray("kinds");
+        int[] progress = board.getIntArray("progress");
         for (int i = 0; i < kinds.length; i++) {
             if (progress[i] < Kind.values()[kinds[i]].goal) return false;
         }
@@ -236,8 +238,8 @@ public class Tasks {
         }
         String candy = HoopaStars.candyName(player);
         List<Line> tasks = new ArrayList<>();
-        int[] kinds = ints(board, "kinds");
-        int[] progress = ints(board, "progress");
+        int[] kinds = board.getIntArray("kinds");
+        int[] progress = board.getIntArray("progress");
         for (int i = 0; i < kinds.length; i++) {
             Kind kind = Kind.values()[kinds[i]];
             tasks.add(new Line(kind.text, candy + " x1", Math.min(progress[i], kind.goal), kind.goal));
@@ -245,13 +247,10 @@ public class Tasks {
         List<Line> missions = new ArrayList<>();
         if (board.contains("special")) {
             Kind kind = Kind.values()[board.getInt("special")];
-            missions.add(new Line(kind.text, "Enchanted Golden Apple x1, " + candy + " x3", board.getBoolean("specialDone") ? 1 : 0, 1));
+            missions.add(new Line(kind.text, "Enchanted Golden Apple x1, " + candy + " x3",
+                    board.getBoolean("specialDone") ? 1 : 0, 1));
         }
         ServerPlayNetworking.send(player, new Sync(tasks, missions));
-    }
-
-    private static int[] ints(CompoundTag board, String key) {
-        return board.getIntArray(key);
     }
 
     private static void give(ServerPlayer player, Item item, int count) {

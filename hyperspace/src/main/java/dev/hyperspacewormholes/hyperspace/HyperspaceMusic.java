@@ -1,6 +1,8 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import com.cobblemon.mod.common.client.CobblemonClient;
+import com.cobblemon.mod.common.client.sound.BattleMusicController;
+import com.cobblemon.mod.common.client.sound.instances.BattleMusicInstance;
 import com.mojang.blaze3d.audio.Channel;
 import dev.hyperspacewormholes.hyperspace.mixin.SoundEngineAccessor;
 import dev.hyperspacewormholes.hyperspace.mixin.SoundManagerAccessor;
@@ -11,6 +13,7 @@ import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.ChannelAccess;
 import net.minecraft.client.sounds.SoundManager;
+import net.minecraft.client.sounds.WeighedSoundEvents;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -18,11 +21,10 @@ import net.minecraft.util.Mth;
 import java.util.List;
 import java.util.Map;
 
-/** Hyperspace's music. It keeps going through battles and turns Reactive Music down while it plays. */
+/** Plays Hyperspace's music and blends from one song into the next. */
 public class HyperspaceMusic {
-    private static final int PASSES = 2, BLEND_TICKS = 120, TEAR_TICKS = 3;
+    private static final int PASSES = 2, BLEND_TICKS = 120, TEAR_TICKS = 3, RETURN_TICKS = 60;
     private static final Mix UNKNOWN = new Mix(0.75f, 0);
-    /** Evens out the volume between songs (-17.9 LUFS). Songs without loop points have their length in seconds too. */
     private static final Map<String, Mix> MIXES = Map.of(
             "hyperspace_wormholes:sounds/music/hyperspace.ogg", new Mix(0.75f, 203),
             "hyperspace_wormholes:sounds/music/dream_az.ogg", new Mix(0.6f, 212),
@@ -31,7 +33,7 @@ public class HyperspaceMusic {
             "hyperspace_wormholes:sounds/music/za/hyperspace_special_field.ogg", new Mix(1f, 0));
     private static Track playing, leaving;
     private static int song = -1;
-    private static boolean quietened, silent;
+    private static boolean quietened, silent, held;
 
     private record Mix(float volume, int seconds) {
     }
@@ -39,7 +41,7 @@ public class HyperspaceMusic {
     private static class Track extends AbstractTickableSoundInstance {
         private final float level;
         private int age, fadeAt = -1, glitchLeft, glitchLength;
-        private float glitchFrom;
+        private float glitchFrom, returnVolume = 1;
         private boolean dropped;
 
         Track(SoundEvent sound, SoundManager manager) {
@@ -64,18 +66,23 @@ public class HyperspaceMusic {
 
         @Override
         public void tick() {
-            age++;
             if (glitchLength > 0) {
                 tear();
                 return;
             }
+            if (held) {
+                volume = 0;
+                returnVolume = 0;
+                return;
+            }
+            age++;
+            returnVolume = Math.min(1f, returnVolume + 1f / RETURN_TICKS);
             float blend = Math.min(1f, age / (float) BLEND_TICKS);
             if (fadeAt >= 0 && age >= fadeAt) blend = Math.min(blend, 1f - (age - fadeAt) / (float) BLEND_TICKS);
-            volume = level * Mth.sin(Math.max(0f, blend) * Mth.HALF_PI);
+            volume = level * returnVolume * Mth.sin(Math.max(0f, blend) * Mth.HALF_PI);
             if (fadeAt >= 0 && age >= fadeAt + BLEND_TICKS) stop();
         }
 
-        /** More of the tears are silent as the song dies. */
         private void tear() {
             float t = 1f - glitchLeft / (float) glitchLength;
             if (glitchLeft % TEAR_TICKS == 0) {
@@ -88,7 +95,8 @@ public class HyperspaceMusic {
 
         void glitch(int ticks) {
             if (ticks <= 0 || glitchLength > 0) return;
-            glitchLeft = glitchLength = ticks;
+            glitchLength = ticks;
+            glitchLeft = ticks;
             glitchFrom = volume;
         }
 
@@ -105,7 +113,16 @@ public class HyperspaceMusic {
         ClientTickEvents.END_CLIENT_TICK.register(HyperspaceMusic::tick);
     }
 
-    /** Breaks the music up over this many ticks, then keeps it silent; 0 lets it play again. */
+    public static boolean inside() {
+        Minecraft client = Minecraft.getInstance();
+        return client.level != null && client.level.dimension().equals(Hyperspace.HYPERSPACE);
+    }
+
+    public static boolean hasSong(SoundInstance theme) {
+        WeighedSoundEvents songs = Minecraft.getInstance().getSoundManager().getSoundEvent(theme.getLocation());
+        return songs != null && songs.getWeight() > 0;
+    }
+
     static void glitch(int ticks) {
         silent = ticks > 0;
         if (playing != null) playing.glitch(ticks);
@@ -113,12 +130,12 @@ public class HyperspaceMusic {
     }
 
     private static void tick(Minecraft client) {
-        boolean inside = client.level != null && client.level.dimension().equals(Hyperspace.HYPERSPACE);
-        if (!inside) {
+        if (!inside()) {
             end(client, playing);
             end(client, leaving);
             playing = null;
             leaving = null;
+            held = false;
             silent = false;
             song = -1;
             return;
@@ -129,7 +146,15 @@ public class HyperspaceMusic {
         }
         client.getMusicManager().stopPlaying();
         if (leaving != null && !client.getSoundManager().isActive(leaving)) leaving = null;
+        BattleMusicInstance theme = BattleMusicController.INSTANCE.getMusic();
+        boolean battleSong = client.getSoundManager().isActive(theme);
+        held = battleSong && !theme.isFading();
         if (silent) return;
+        if (battleSong) {
+            if (!held && playing != null) keepRunning(client, playing);
+            if (!held && leaving != null) keepRunning(client, leaving);
+            return;
+        }
         if (playing != null && playing.blending() && leaving == null) {
             leaving = playing;
             playing = null;

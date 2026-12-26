@@ -9,10 +9,7 @@ import net.minecraft.world.level.Level;
 
 import java.util.function.Function;
 
-/**
- * Spatial distortions on Xaero's World Map. This copies the map's own point to screen maths: (block - camera) x
- * scale framebuffer pixels from the middle of the window.
- */
+/** Draws spatial distortions on Xaero's World Map if it's installed. */
 public final class WorldMapIcons {
     private static final float ICON = 1.125f;
     private static final float HOVERED = 1.25f;

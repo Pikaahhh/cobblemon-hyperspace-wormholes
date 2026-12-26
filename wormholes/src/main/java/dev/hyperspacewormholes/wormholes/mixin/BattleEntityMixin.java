@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Hides whatever BattleCamera wants out of its shot. */
+/** Hides the entities the battle camera wants out of its shot. */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class BattleEntityMixin {
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true, require = 0)

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Never sends a player someone else's own Pokemon (OwnEncounters). */
+/** Hides a player's own Pokemon from everyone else. */
 @Mixin(Entity.class)
 public abstract class BossPrizeTrackingMixin {
     @Inject(method = "broadcastToPlayer", at = @At("HEAD"), cancellable = true)

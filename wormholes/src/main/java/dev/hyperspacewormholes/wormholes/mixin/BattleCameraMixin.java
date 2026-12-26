@@ -15,10 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Priority 900 runs this before our camera shake, which then turns this shot, and before the cutscene camera at
- * 1500, which wins.
- */
+/** Moves the camera to the battle camera's current shot. */
 @Mixin(value = Camera.class, priority = 900)
 public abstract class BattleCameraMixin {
     @Shadow

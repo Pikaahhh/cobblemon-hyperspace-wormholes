@@ -25,6 +25,7 @@ public class OtherPlayersLegendaries {
     public static final Set<Integer> hidden = ConcurrentHashMap.newKeySet();
 
     private static final Map<UUID, List<Integer>> SENT = new HashMap<>();
+
     public record Payload(List<Integer> ids) implements CustomPacketPayload {
         public static final Type<Payload> TYPE = new Type<>(Hyperspace.id("hidden_bosses"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Payload> CODEC =

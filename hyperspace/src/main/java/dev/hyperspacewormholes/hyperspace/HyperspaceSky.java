@@ -13,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
+/** Draws the slowly turning sky in Hyperspace. */
 public class HyperspaceSky {
     public static final ResourceLocation TEXTURE = Hyperspace.id("textures/environment/hyperspace_sky.png");
     private static final int COLUMNS = 48;

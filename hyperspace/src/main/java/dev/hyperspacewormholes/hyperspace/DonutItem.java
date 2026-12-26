@@ -16,10 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The berries, icing, sprinkles and glint are kept on the stack. The strongest flavour picks the icing, as in
- * Legends Z-A.
- */
+/** The donut item, which looks different depending on what it was made from. */
 public class DonutItem extends Item {
     public static final List<String> ICINGS = List.of(
             "plain", "orangey", "pink", "lime", "green", "violet", "blue", "skyblue", "aqua", "deep_blue",

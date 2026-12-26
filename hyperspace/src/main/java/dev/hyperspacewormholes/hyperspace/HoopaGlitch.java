@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.RandomSource;
 
-/** The task list glitching out when the Hoopa event gives itself away. */
+/** Makes the task list glitch out when the Hoopa Unbound event gives itself away. */
 public final class HoopaGlitch {
     private static final int[] COLOURS = {0xFF00FF, 0x00FFFF, 0x000000, 0x6A00FF, 0xFFFFFF, 0xF3FF00};
     private static final int LINGER_MS = 660;
@@ -42,18 +42,17 @@ public final class HoopaGlitch {
         return hidden;
     }
 
-    /** How many characters have gone so far. */
     static int eaten(int total, int step) {
         if (until < 0) return 0;
-        float t = 1 - (until - System.currentTimeMillis()) / (length * 50f);
-        return Math.min(total, (int) Math.ceil(total * t / step) * step);
+        float progress = 1 - (until - System.currentTimeMillis()) / (length * 50f);
+        return Math.min(total, (int) Math.ceil(total * progress / step) * step);
     }
 
     static void draw(GuiGraphics graphics, int left, int top, int w, int h) {
         long now = System.currentTimeMillis();
         if (now >= glitchEnd || w <= 0 || h <= 0) return;
-        float t = 1 - (glitchEnd - now) / (length * 50f + LINGER_MS);
-        float strength = (float) Math.sin(Math.PI * t);
+        float progress = 1 - (glitchEnd - now) / (length * 50f + LINGER_MS);
+        float strength = (float) Math.sin(Math.PI * progress);
         RandomSource random = RandomSource.create(now / 33);
         graphics.fill(left, top, left + w, top + h, argb(0x1A0033, 0.25f * strength));
         int bands = 4 + (int) (14 * strength);
@@ -65,12 +64,15 @@ public final class HoopaGlitch {
             float alpha = (0.25f + 0.6f * random.nextFloat()) * strength;
             int from = left + Math.max(0, shift), to = left + Math.min(w, w + shift);
             graphics.fill(from, y, to, y + height, argb(colour, alpha));
-            // a thin offset copy in the opposite hue
-            if (y + height < top + h) graphics.fill(from + 3, y + height, Math.min(left + w, to + 3), y + height + 1, argb(colour ^ 0xFFFFFF, alpha * 0.7f));
+            int below = y + height;
+            if (below < top + h) {
+                graphics.fill(from + 3, below, Math.min(left + w, to + 3), below + 1, argb(colour ^ 0xFFFFFF, alpha * 0.7f));
+            }
         }
         for (int i = 0; i < 30 * strength; i++) {
             int x = left + random.nextInt(w), y = top + random.nextInt(h), size = 1 + random.nextInt(4);
-            graphics.fill(x, y, Math.min(left + w, x + size * 3), Math.min(top + h, y + size), argb(COLOURS[random.nextInt(COLOURS.length)], 0.8f * strength));
+            int colour = argb(COLOURS[random.nextInt(COLOURS.length)], 0.8f * strength);
+            graphics.fill(x, y, Math.min(left + w, x + size * 3), Math.min(top + h, y + size), colour);
         }
     }
 

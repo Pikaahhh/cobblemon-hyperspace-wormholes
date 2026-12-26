@@ -20,16 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Lumps of Luminescent Ice in caves under tundra, grown by the same rules as Cobblemon's type gems so they look
- * alike. There's no bud block for it, so buds only exist while a lump grows.
- */
+/** Grows lumps of Luminescent Ice in caves under tundra. */
 public class LuminescentIceFeature extends CellFeature {
-    /** Cobblemon's defaults for typeGemInitialExpansionCycles, typeGemGrowthChance and typeGemMaxConnected. */
     private static final int CYCLES = 100;
     private static final float BUD_CHANCE = 0.1f;
     private static final int MAX_CONNECTED = 16;
-    /** Keeps it inside the chunks a feature may write to. Growth never gets this far. */
     private static final int REACH = 8;
     private static final Direction[] DIRECTIONS = Direction.values();
 
@@ -52,7 +47,7 @@ public class LuminescentIceFeature extends CellFeature {
         List<BlockPos> open = new ArrayList<>();
         for (Direction d : DIRECTIONS) {
             BlockPos pos = origin.relative(d);
-            if (air(level, pos)) open.add(pos);
+            if (isAir(level, pos)) open.add(pos);
         }
         if (open.isEmpty()) return false;
 
@@ -60,9 +55,9 @@ public class LuminescentIceFeature extends CellFeature {
         ice.add(open.get(random.nextInt(open.size())));
         Map<BlockPos, Bud> buds = new HashMap<>();
         for (int cycle = 0; cycle < CYCLES; cycle++) {
-            for (BlockPos pos : lump(origin, ice)) {
-                if (!pos.equals(origin)) sprout(level, origin, pos, ice, buds, random);
-                ripen(origin, pos, ice, buds);
+            for (BlockPos pos : connectedIce(origin, ice)) {
+                if (!pos.equals(origin)) growBuds(level, origin, pos, ice, buds, random);
+                ageBuds(origin, pos, ice, buds);
             }
         }
 
@@ -71,8 +66,7 @@ public class LuminescentIceFeature extends CellFeature {
         return true;
     }
 
-    /** Nearest first, like Cobblemon's getConnectedGemBlocks. */
-    private static List<BlockPos> lump(BlockPos origin, Set<BlockPos> ice) {
+    private static List<BlockPos> connectedIce(BlockPos origin, Set<BlockPos> ice) {
         List<BlockPos> out = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
@@ -92,31 +86,30 @@ public class LuminescentIceFeature extends CellFeature {
         return out;
     }
 
-    /** Cobblemon's addClustersToBlock. */
-    private static void sprout(WorldGenLevel level, BlockPos origin, BlockPos pos, Set<BlockPos> ice,
+    private static void growBuds(WorldGenLevel level, BlockPos origin, BlockPos pos, Set<BlockPos> ice,
                                Map<BlockPos, Bud> buds, RandomSource random) {
         for (Direction d : DIRECTIONS) {
             if (random.nextFloat() >= BUD_CHANCE) continue;
             Growth growth = growth(ice.size(), random);
             BlockPos next = pos.relative(d);
-            if (ice.contains(next) || buds.containsKey(next) || !near(origin, next) || !air(level, next)) continue;
+            if (ice.contains(next) || buds.containsKey(next) || !inReach(origin, next) || !isAir(level, next)) continue;
             buds.put(next, new Bud(d, growth));
         }
     }
 
-    /** Cobblemon's decideClusterGrowthType: decoration, full and stunted at 1:2:1, with no full ones past 16 blocks. */
     private static Growth growth(int connected, RandomSource random) {
         if (connected > MAX_CONNECTED) return random.nextBoolean() ? Growth.DECORATION : Growth.STUNTED;
         float roll = random.nextFloat();
-        return roll < 0.25f ? Growth.DECORATION : roll < 0.75f ? Growth.FULL : Growth.STUNTED;
+        if (roll < 0.25f) return Growth.DECORATION;
+        return roll < 0.75f ? Growth.FULL : Growth.STUNTED;
     }
 
-    /** Cobblemon's forced growClusters and advanceGrowth. */
-    private static void ripen(BlockPos origin, BlockPos pos, Set<BlockPos> ice, Map<BlockPos, Bud> buds) {
+    private static void ageBuds(BlockPos origin, BlockPos pos, Set<BlockPos> ice, Map<BlockPos, Bud> buds) {
         for (Direction d : DIRECTIONS) {
             BlockPos at = pos.relative(d);
             Bud bud = buds.get(at);
-            if (bud == null || bud.growth == Growth.DECORATION || bud.growth == Growth.STUNTED && bud.stage == 3) continue;
+            if (bud == null || bud.growth == Growth.DECORATION) continue;
+            if (bud.growth == Growth.STUNTED && bud.stage == 3) continue;
             BlockPos support = at.relative(bud.facing.getOpposite());
             if (!ice.contains(support) && !support.equals(origin)) continue;
             if (bud.stage < 3) {
@@ -128,12 +121,12 @@ public class LuminescentIceFeature extends CellFeature {
         }
     }
 
-    private static boolean near(BlockPos origin, BlockPos pos) {
+    private static boolean inReach(BlockPos origin, BlockPos pos) {
         return Math.abs(pos.getX() - origin.getX()) <= REACH && Math.abs(pos.getY() - origin.getY()) <= REACH
                 && Math.abs(pos.getZ() - origin.getZ()) <= REACH;
     }
 
-    private static boolean air(WorldGenLevel level, BlockPos pos) {
+    private static boolean isAir(WorldGenLevel level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         return state.is(Blocks.AIR) || state.is(Blocks.CAVE_AIR);
     }

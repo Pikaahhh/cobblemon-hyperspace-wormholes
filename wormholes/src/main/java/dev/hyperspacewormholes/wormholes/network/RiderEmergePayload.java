@@ -9,7 +9,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 
-public record RiderEmergePayload(int riderId, List<Integer> passengerIds, Vec3 mouth, Vec3 landing, int emergeTicks, int settleTicks, boolean airborne)
+/** Starts the animation of a rider coming out of a wormhole. */
+public record RiderEmergePayload(int riderId, List<Integer> passengerIds, Vec3 mouth, Vec3 landing, int emergeTicks,
+                                 int settleTicks, boolean airborne)
         implements CustomPacketPayload {
     public static final Type<RiderEmergePayload> TYPE = new Type<>(Wormholes.id("rider_emerge"));
     public static final StreamCodec<ByteBuf, RiderEmergePayload> CODEC = StreamCodec.of(
@@ -23,7 +25,8 @@ public record RiderEmergePayload(int riderId, List<Integer> passengerIds, Vec3 m
                 buf.writeInt(p.settleTicks);
                 buf.writeBoolean(p.airborne);
             },
-            buf -> new RiderEmergePayload(buf.readInt(), readIds(buf), readVec(buf), readVec(buf), buf.readInt(), buf.readInt(), buf.readBoolean()));
+            buf -> new RiderEmergePayload(buf.readInt(), readIds(buf), readVec(buf), readVec(buf), buf.readInt(), buf.readInt(),
+                    buf.readBoolean()));
 
     private static void writeVec(ByteBuf buf, Vec3 v) {
         buf.writeDouble(v.x);
@@ -32,9 +35,9 @@ public record RiderEmergePayload(int riderId, List<Integer> passengerIds, Vec3 m
     }
 
     private static List<Integer> readIds(ByteBuf buf) {
-        int n = buf.readInt();
-        List<Integer> ids = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) ids.add(buf.readInt());
+        int count = buf.readInt();
+        List<Integer> ids = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) ids.add(buf.readInt());
         return ids;
     }
 

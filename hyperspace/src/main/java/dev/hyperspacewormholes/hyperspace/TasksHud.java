@@ -18,10 +18,7 @@ import net.minecraft.network.chat.MutableComponent;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * The trip's task list, above Cobblemon's party icons, or beside them if a big GUI scale leaves no room. It
- * stays hidden for a moment after a battle so it doesn't flash on the way in or out.
- */
+/** Draws the trip's task list on the HUD. */
 public class TasksHud {
     private static final int BOX = 7;
     private static final int INDENT = BOX + 4;
@@ -29,11 +26,8 @@ public class TasksHud {
     private static final int GAP = 4;
     private static final int ENTRY = 20;
     private static final float SCALE = 0.9f, SMALLEST_SCALE = 0.5f;
-    /** Margins and gaps. */
     private static final int LEFT = 4, TOP = 4, CLEAR = 4;
-    /** Cobblemon's party slots are 62 wide, and the selected one sticks out 6 more. */
     private static final int PARTY_SLOT = 30, PARTY_RIGHT = 68;
-    /** Room for the chat box and hotbar. */
     private static final int BOTTOM_KEEP = 48;
     private static final int LINGER = 20;
     private static final int WHITE = 0xFFFFFFFF;
@@ -41,12 +35,13 @@ public class TasksHud {
     private static final int DARK = 0xFF555555;
     private static final int GREEN = 0xFF55FF55;
     private static final int GLITCH_STEP = 3;
-    private static final String TITLE = "Current Hyperspace Tasks:", ALL_DONE = "All Tasks Complete! A Golden Pokeball can now be found.",
-            MISSION_TITLE = "Hyperspace Task:";
+    private static final String TITLE = "Current Hyperspace Tasks:";
+    private static final String ALL_DONE = "All Tasks Complete! A Golden Pokeball can now be found.";
+    private static final String MISSION_TITLE = "Hyperspace Task:";
 
     private static List<Tasks.Line> tasks = List.of();
     private static List<Tasks.Line> missions = List.of();
-    private static int eaten, counted, total, widest, tall;
+    private static int eaten, drawnChars, lastDrawnChars, widest, tall;
     private static float shown = SCALE;
     private static int atX, atY;
     private static long ticks, lastHidden = -1000;
@@ -83,8 +78,8 @@ public class TasksHud {
         boolean all = !tasks.isEmpty() && tasks.stream().allMatch(Tasks.Line::done);
         measure(font, all);
         place(graphics.guiWidth(), graphics.guiHeight());
-        eaten = HoopaGlitch.eaten(total, GLITCH_STEP);
-        counted = 0;
+        eaten = HoopaGlitch.eaten(lastDrawnChars, GLITCH_STEP);
+        drawnChars = 0;
         graphics.pose().pushPose();
         graphics.pose().translate(atX, atY, 0);
         graphics.pose().scale(shown, shown, 1f);
@@ -112,10 +107,9 @@ public class TasksHud {
         }
         graphics.pose().popPose();
         glitch(graphics, shown);
-        total = counted;
+        lastDrawnChars = drawnChars;
     }
 
-    /** Before scaling. */
     private static void measure(Font font, boolean all) {
         widest = 0;
         tall = 0;
@@ -142,25 +136,24 @@ public class TasksHud {
         }
     }
 
-    /** The corner above the party icons if the list fits there, else whichever spot shows it bigger. */
     private static void place(int width, int height) {
         if (widest <= 0 || tall <= 0) return;
-        // either spot can run up to the middle of the screen, as the hotbar is far below
         int right = width / 2 - CLEAR;
         List<Pokemon> party = CobblemonClient.INSTANCE.getStorage().getParty().getSlots();
-        // Cobblemon draws nothing for an empty party, and otherwise every slot, empty or not
         boolean drawn = party.stream().anyMatch(Objects::nonNull);
         int partyTop = drawn ? height / 2 - party.size() * PARTY_SLOT / 2 - 10 - CLEAR : height - BOTTOM_KEEP;
         float corner = fit(partyTop - TOP, right - LEFT);
         int besideX = PARTY_RIGHT + CLEAR;
         float beside = fit(height - BOTTOM_KEEP - TOP, right - besideX);
-        if (!drawn || corner >= SMALLEST_SCALE && (corner >= SCALE || corner >= beside))
+        if (!drawn || corner >= SMALLEST_SCALE && (corner >= SCALE || corner >= beside)) {
             set(LEFT, TOP, Math.max(corner, SMALLEST_SCALE));
-        else set(besideX, TOP, Math.max(beside, SMALLEST_SCALE));
+        } else {
+            set(besideX, TOP, Math.max(beside, SMALLEST_SCALE));
+        }
     }
 
-    private static float fit(int room, int wide) {
-        return Math.min(SCALE, Math.min(Math.max(0, room) / (float) tall, Math.max(0, wide) / (float) widest));
+    private static float fit(int room, int width) {
+        return Math.min(SCALE, Math.min(Math.max(0, room) / (float) tall, Math.max(0, width) / (float) widest));
     }
 
     private static void set(int x, int y, float scale) {
@@ -180,7 +173,7 @@ public class TasksHud {
     private static MutableComponent chars(String text) {
         int gone = Math.min(eaten, text.length());
         eaten -= gone;
-        counted += text.length();
+        drawnChars += text.length();
         return HoopaEvent.scrambled(text, gone);
     }
 
@@ -201,12 +194,13 @@ public class TasksHud {
     }
 
     private static void line(GuiGraphics graphics, Font font, Tasks.Line line, int y, boolean faded) {
-        int left = 0;
-        graphics.renderOutline(left, y, BOX, BOX, faded ? DARK : WHITE);
-        if (line.done()) graphics.drawString(font, "✔", left, y - 1, GREEN, true);
+        graphics.renderOutline(0, y, BOX, BOX, faded ? DARK : WHITE);
+        if (line.done()) graphics.drawString(font, "✔", 0, y - 1, GREEN, true);
         MutableComponent text = chars(text(line));
         text.withStyle(style -> style.withStrikethrough(line.done()));
-        graphics.drawString(font, text, left + INDENT, y, faded ? DARK : WHITE, !faded);
-        graphics.drawString(font, chars(reward(line)).withStyle(style -> style.withStrikethrough(line.done())), left + INDENT, y + LINE - 1, faded ? DARK : GREY, !faded);
+        graphics.drawString(font, text, INDENT, y, faded ? DARK : WHITE, !faded);
+        MutableComponent reward = chars(reward(line));
+        reward.withStyle(style -> style.withStrikethrough(line.done()));
+        graphics.drawString(font, reward, INDENT, y + LINE - 1, faded ? DARK : GREY, !faded);
     }
 }

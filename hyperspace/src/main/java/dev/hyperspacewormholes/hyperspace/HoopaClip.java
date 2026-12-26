@@ -14,15 +14,13 @@ import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Cuts off the part of a Pokemon that hasn't come through Hoopa's ring yet. */
+/** Hides the part of a Pokemon that hasn't come through Hoopa's ring yet. */
 public class HoopaClip {
-    /** Hides points with (p - point) . normal < 0, in world space. */
     private record Plane(Vec3 point, Vec3 normal, long until) {
     }
 
     private static final Map<Integer, Plane> planes = new HashMap<>();
     private static final long LONGEST = 20 * 60;
-    /** Camera-relative plane of the entity being drawn, or null. */
     private static float[] current;
     private static ClipSource source;
 
@@ -44,7 +42,7 @@ public class HoopaClip {
                 return;
             }
             long now = mc.level.getGameTime();
-            planes.values().removeIf(p -> p.until < now);
+            planes.values().removeIf(plane -> plane.until < now);
         });
     }
 
@@ -69,7 +67,6 @@ public class HoopaClip {
         return source;
     }
 
-    /** Only entity model buffers are clipped. A consumer holds its last quad back, so it has to be flushed first. */
     private static class ClipSource implements MultiBufferSource {
         private final MultiBufferSource buffers;
         private final float[] plane;
@@ -95,41 +92,58 @@ public class HoopaClip {
         }
     }
 
-    /** Sutherland-Hodgman clipping, one quad at a time. */
     static class ClipConsumer implements VertexConsumer {
         private static final int COLOR = 1, UV0 = 2, UV1 = 4, UV2 = 8, NORMAL = 16;
 
-        private static class V {
-            float x, y, z, u, v, nx, ny, nz, d;
+        private static class Vertex {
+            float x, y, z, u, v, nx, ny, nz, distance;
             int color = -1, uv1, uv2, mask;
 
-            void copy(V o) {
-                x = o.x; y = o.y; z = o.z; u = o.u; v = o.v; nx = o.nx; ny = o.ny; nz = o.nz;
-                d = o.d; color = o.color; uv1 = o.uv1; uv2 = o.uv2; mask = o.mask;
+            void copy(Vertex other) {
+                x = other.x;
+                y = other.y;
+                z = other.z;
+                u = other.u;
+                v = other.v;
+                nx = other.nx;
+                ny = other.ny;
+                nz = other.nz;
+                distance = other.distance;
+                color = other.color;
+                uv1 = other.uv1;
+                uv2 = other.uv2;
+                mask = other.mask;
             }
         }
 
         private final VertexConsumer out;
         private final float px, py, pz, nx, ny, nz;
-        private final V[] quad = {new V(), new V(), new V(), new V()};
-        private final V[] poly = new V[8];
+        private final Vertex[] quad = {new Vertex(), new Vertex(), new Vertex(), new Vertex()};
+        private final Vertex[] poly = new Vertex[8];
         private int count;
-        private V at;
+        private Vertex current;
 
         ClipConsumer(VertexConsumer out, float[] plane) {
             this.out = out;
-            px = plane[0]; py = plane[1]; pz = plane[2]; nx = plane[3]; ny = plane[4]; nz = plane[5];
-            for (int i = 0; i < poly.length; i++) poly[i] = new V();
+            px = plane[0];
+            py = plane[1];
+            pz = plane[2];
+            nx = plane[3];
+            ny = plane[4];
+            nz = plane[5];
+            for (int i = 0; i < poly.length; i++) poly[i] = new Vertex();
         }
 
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
             if (count == 4) emit();
-            at = quad[count++];
-            at.mask = 0;
-            at.color = -1;
-            at.x = x; at.y = y; at.z = z;
-            at.d = (x - px) * nx + (y - py) * ny + (z - pz) * nz;
+            current = quad[count++];
+            current.mask = 0;
+            current.color = -1;
+            current.x = x;
+            current.y = y;
+            current.z = z;
+            current.distance = (x - px) * nx + (y - py) * ny + (z - pz) * nz;
             return this;
         }
 
@@ -140,78 +154,95 @@ public class HoopaClip {
 
         @Override
         public VertexConsumer setColor(int argb) {
-            if (at != null) { at.color = argb; at.mask |= COLOR; }
+            if (current == null) return this;
+            current.color = argb;
+            current.mask |= COLOR;
             return this;
         }
 
         @Override
         public VertexConsumer setUv(float u, float v) {
-            if (at != null) { at.u = u; at.v = v; at.mask |= UV0; }
+            if (current == null) return this;
+            current.u = u;
+            current.v = v;
+            current.mask |= UV0;
             return this;
         }
 
         @Override
         public VertexConsumer setUv1(int u, int v) {
-            if (at != null) { at.uv1 = (u & 0xFFFF) | v << 16; at.mask |= UV1; }
+            if (current == null) return this;
+            current.uv1 = (u & 0xFFFF) | v << 16;
+            current.mask |= UV1;
             return this;
         }
 
         @Override
         public VertexConsumer setUv2(int u, int v) {
-            if (at != null) { at.uv2 = (u & 0xFFFF) | v << 16; at.mask |= UV2; }
+            if (current == null) return this;
+            current.uv2 = (u & 0xFFFF) | v << 16;
+            current.mask |= UV2;
             return this;
         }
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
-            if (at != null) { at.nx = x; at.ny = y; at.nz = z; at.mask |= NORMAL; }
+            if (current == null) return this;
+            current.nx = x;
+            current.ny = y;
+            current.nz = z;
+            current.mask |= NORMAL;
             return this;
         }
 
         void flush() {
             if (count == 4) emit();
-            // a partial quad can't be cut
             for (int i = 0; i < count; i++) put(quad[i]);
             count = 0;
-            at = null;
+            current = null;
         }
 
         private void emit() {
             count = 0;
-            at = null;
+            current = null;
             boolean anyIn = false, anyOut = false;
-            for (V v : quad) {
-                if (v.d >= 0) anyIn = true;
+            for (Vertex vertex : quad) {
+                if (vertex.distance >= 0) anyIn = true;
                 else anyOut = true;
             }
             if (!anyIn) return;
             if (!anyOut) {
-                for (V v : quad) put(v);
+                for (Vertex vertex : quad) put(vertex);
                 return;
             }
-            int n = 0;
+            int corners = 0;
             for (int i = 0; i < 4; i++) {
-                V a = quad[i], b = quad[(i + 1) % 4];
-                if (a.d >= 0) poly[n++].copy(a);
-                if ((a.d >= 0) != (b.d >= 0)) lerp(poly[n++], a, b, a.d / (a.d - b.d));
+                Vertex a = quad[i], b = quad[(i + 1) % 4];
+                if (a.distance >= 0) poly[corners++].copy(a);
+                if ((a.distance >= 0) != (b.distance >= 0)) lerp(poly[corners++], a, b, a.distance / (a.distance - b.distance));
             }
-            if (n < 3) return;
-            put(poly[0]); put(poly[1]); put(poly[2]); put(poly[n >= 4 ? 3 : 2]);
-            if (n == 5) {
-                put(poly[0]); put(poly[3]); put(poly[4]); put(poly[4]);
+            if (corners < 3) return;
+            put(poly[0]);
+            put(poly[1]);
+            put(poly[2]);
+            put(poly[corners >= 4 ? 3 : 2]);
+            if (corners == 5) {
+                put(poly[0]);
+                put(poly[3]);
+                put(poly[4]);
+                put(poly[4]);
             }
         }
 
-        private static void lerp(V into, V a, V b, float t) {
-            V keep = a.d >= 0 ? a : b;
-            into.copy(keep);
+        private static void lerp(Vertex into, Vertex a, Vertex b, float t) {
+            into.copy(a.distance >= 0 ? a : b);
             into.x = a.x + (b.x - a.x) * t;
             into.y = a.y + (b.y - a.y) * t;
             into.z = a.z + (b.z - a.z) * t;
             into.u = a.u + (b.u - a.u) * t;
             into.v = a.v + (b.v - a.v) * t;
             into.color = mix(a.color, b.color, t);
-            into.d = 0;
+            into.distance = 0;
         }
 
         private static int mix(int a, int b, float t) {
@@ -223,13 +254,13 @@ public class HoopaClip {
             return out;
         }
 
-        private void put(V v) {
-            out.addVertex(v.x, v.y, v.z);
-            if ((v.mask & COLOR) != 0) out.setColor(v.color);
-            if ((v.mask & UV0) != 0) out.setUv(v.u, v.v);
-            if ((v.mask & UV1) != 0) out.setUv1(v.uv1 & 0xFFFF, v.uv1 >>> 16);
-            if ((v.mask & UV2) != 0) out.setUv2(v.uv2 & 0xFFFF, v.uv2 >>> 16);
-            if ((v.mask & NORMAL) != 0) out.setNormal(v.nx, v.ny, v.nz);
+        private void put(Vertex vertex) {
+            out.addVertex(vertex.x, vertex.y, vertex.z);
+            if ((vertex.mask & COLOR) != 0) out.setColor(vertex.color);
+            if ((vertex.mask & UV0) != 0) out.setUv(vertex.u, vertex.v);
+            if ((vertex.mask & UV1) != 0) out.setUv1(vertex.uv1 & 0xFFFF, vertex.uv1 >>> 16);
+            if ((vertex.mask & UV2) != 0) out.setUv2(vertex.uv2 & 0xFFFF, vertex.uv2 >>> 16);
+            if ((vertex.mask & NORMAL) != 0) out.setNormal(vertex.nx, vertex.ny, vertex.nz);
         }
     }
 }

@@ -7,10 +7,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
-/**
- * The Megalo Tower's glowing blocks. They have no items, and register before NaturalShapes, which makes slabs of
- * them.
- */
+/** Registers the Megalo Tower's glowing blocks. */
 public final class MegaloLights {
     private static final int LIGHT = 13;
     private static final int SHARD_LIGHT = 10;

@@ -1,6 +1,5 @@
 package dev.hyperspacewormholes.wormholes;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
@@ -12,24 +11,21 @@ import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Pokemon tags from datapacks, in data/namespace/tags/pokemon/name.json. They work like vanilla tags, with forms
- * or aspects after the species.
- */
+/** Loads Pokemon tags from the tags/pokemon folder in datapacks. */
 public final class PokemonTags implements SimpleSynchronousResourceReloadListener {
     private static final String DIRECTORY = "tags/pokemon";
-    private static Map<ResourceLocation, List<String>> tags = Map.of();
+    private static Map<ResourceLocation, List<PokemonEntry>> tags = Map.of();
 
     public static void register() {
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(new PokemonTags());
     }
 
-    public static List<String> get(ResourceLocation tag) {
+    public static List<PokemonEntry> get(ResourceLocation tag) {
         return tags.getOrDefault(tag, List.of());
     }
 
@@ -40,24 +36,22 @@ public final class PokemonTags implements SimpleSynchronousResourceReloadListene
 
     @Override
     public void onResourceManagerReload(ResourceManager manager) {
-        Map<ResourceLocation, List<String>> loaded = new HashMap<>();
+        Map<ResourceLocation, List<PokemonEntry>> loaded = new HashMap<>();
         manager.listResourceStacks(DIRECTORY, path -> path.getPath().endsWith(".json")).forEach((file, stack) -> {
             String path = file.getPath();
             ResourceLocation tag = ResourceLocation.fromNamespaceAndPath(file.getNamespace(),
                     path.substring(DIRECTORY.length() + 1, path.length() - ".json".length()));
-            List<String> values = new ArrayList<>();
+            Map<String, PokemonEntry> values = new LinkedHashMap<>();
             for (Resource resource : stack) {
                 try (Reader reader = resource.openAsReader()) {
                     JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
                     if (json.has("replace") && json.get("replace").getAsBoolean()) values.clear();
-                    for (JsonElement value : json.getAsJsonArray("values")) {
-                        if (!values.contains(value.getAsString())) values.add(value.getAsString());
-                    }
+                    PokemonEntry.readAll(json.getAsJsonArray("values"), values, file.toString());
                 } catch (IOException | RuntimeException e) {
                     Wormholes.LOGGER.error("Couldn't read Pokémon tag {} from {}", tag, resource.sourcePackId(), e);
                 }
             }
-            loaded.put(tag, List.copyOf(values));
+            loaded.put(tag, PokemonEntry.weighted(values));
         });
         tags = loaded;
     }

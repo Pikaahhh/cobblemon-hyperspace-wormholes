@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Toasts are drawn outside the HUD, so they need hiding too. They keep their timers and show again after the scene. */
+/** Hides toasts during cutscenes and boss transitions. */
 @Mixin(ToastComponent.class)
 public abstract class CinematicToastMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)

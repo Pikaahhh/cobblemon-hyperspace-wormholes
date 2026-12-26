@@ -9,10 +9,7 @@ import net.minecraft.util.Mth;
 
 import java.util.Random;
 
-/**
- * The pixel art for WarpCloseLook, painted in code the first time it's needed. White with the shape in alpha, so
- * it can be tinted.
- */
+/** Makes the pixel art textures for a closing wormhole. */
 final class WarpCloseTextures {
     record Sprite(float u0, float v0, float u1, float v1) {}
 
@@ -28,7 +25,6 @@ final class WarpCloseTextures {
     static final float RING_AT = 0.82f;
     static final float REACH = 4.6f;
     private static final int SPIRAL = 144;
-    /** One pixel of the spirals. */
     static final float PIXEL = 2 * REACH / SPIRAL;
     static final int ARMS = 12;
     static final Sprite[] SPIKES = new Sprite[3], LUMPS = new Sprite[4];
@@ -96,7 +92,6 @@ final class WarpCloseTextures {
         });
     }
 
-    /** The arms wind anticlockwise outwards, 1.45 radians for every e-fold of the radius. */
     private static Sprite spiral(boolean core) {
         return round(SPIRAL, (r, angle) -> {
             float d = r * REACH;
@@ -104,14 +99,17 @@ final class WarpCloseTextures {
             float arm = (angle - 1.45f * (float) Math.log(d)) / Mth.TWO_PI * ARMS;
             int which = Math.floorMod(Math.round(arm), 3);
             float off = (arm - Math.round(arm)) / ARMS * Mth.TWO_PI * d, grow = Math.min(1.5f, 0.3f + 0.35f * d);
-            float wide = (which == 0 ? 0.3f : which == 1 ? 0.12f : 0.2f) * grow, alpha;
+            float wide = (which == 0 ? 0.3f : which == 1 ? 0.12f : 0.2f) * grow;
+            float alpha;
             if (core) {
                 float near = d < 1.2f ? 1 : 0.2f + 0.8f * Math.max(0, 1 - (d - 1.2f) / 0.6f);
-                alpha = Math.abs(off) > wide * 0.8f ? 0 : near * (which == 2 ? 0.6f : which == 0 && d > 1.7f ? 0.75f : 0.95f);
+                float light = which == 2 ? 0.6f : which == 0 && d > 1.7f ? 0.75f : 0.95f;
+                alpha = Math.abs(off) > wide * 0.8f ? 0 : near * light;
                 alpha *= Math.min(1, (1 - r) * 2.5f);
             } else {
-                boolean edge = Math.abs(off - wide) < 0.06f * grow;
-                alpha = edge ? 0.85f : Math.abs(off) < wide ? which == 0 ? 0.32f : 0.55f : Math.abs(off) < wide * 2 ? 0.12f : 0;
+                if (Math.abs(off - wide) < 0.06f * grow) alpha = 0.85f;
+                else if (Math.abs(off) < wide) alpha = which == 0 ? 0.32f : 0.55f;
+                else alpha = Math.abs(off) < wide * 2 ? 0.12f : 0;
                 alpha *= Math.min(1, (1 - r) * 1.7f) * Mth.clamp((d - 0.95f) * 2.5f, 0, 1);
             }
             return step(alpha, 8);
@@ -128,7 +126,8 @@ final class WarpCloseTextures {
         return round(72, (r, angle) -> {
             float at = turns(angle) * tall.length;
             float top = Math.min(1, tall[(int) at % tall.length]) * (1 - 0.36f * Math.abs(at - (int) at - 0.5f) * 2);
-            return r < top ? r < top * 0.8f ? 1 : 0.6f : 0;
+            if (r >= top) return 0;
+            return r < top * 0.8f ? 1 : 0.6f;
         });
     }
 
@@ -139,7 +138,8 @@ final class WarpCloseTextures {
             float a = turns(angle) * at.length;
             int k = (int) a % at.length;
             float wide = Mth.lerp(a - (int) a, at[k], at[(k + 1) % at.length]), off = r - RING_AT;
-            return off < -0.01f || r >= 1 ? 0 : off < wide * 0.6f ? 0.55f : off < wide ? 0.25f : 0;
+            if (off < -0.01f || r >= 1 || off >= wide) return 0;
+            return off < wide * 0.6f ? 0.55f : 0.25f;
         });
     }
 

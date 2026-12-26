@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Stops the player from looking around during a cutscene. */
 @Mixin(MouseHandler.class)
 public abstract class CinematicMouseMixin {
     @Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)

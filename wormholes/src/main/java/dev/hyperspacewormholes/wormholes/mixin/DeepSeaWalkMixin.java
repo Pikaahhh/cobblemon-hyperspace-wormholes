@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Walking in the Ultra Deep Sea works like on land. */
+/** Makes walking in the Ultra Deep Sea work like on land. */
 @Mixin(Player.class)
 public abstract class DeepSeaWalkMixin {
     @Inject(method = "isAffectedByFluids", at = @At("HEAD"), cancellable = true)

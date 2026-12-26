@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Poses the Pokemon models shown on the mode screen. */
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class PosableModelModePoseMixin {
     @Inject(method = "applyAnimations", at = @At("TAIL"))

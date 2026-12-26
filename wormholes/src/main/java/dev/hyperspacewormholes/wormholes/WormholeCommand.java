@@ -31,7 +31,7 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The /wormhole commands. Anyone can use unstuck; the rest are for operators. */
+/** The /wormhole commands. */
 public final class WormholeCommand {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("wormhole")
@@ -71,7 +71,6 @@ public final class WormholeCommand {
         }
     }
 
-    /** Rolls the Item Analyser many times for a gem type and logs the tally. */
     private static int machineRoll(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         String type = StringArgumentType.getString(ctx, "type");
@@ -79,15 +78,16 @@ public final class WormholeCommand {
         Map<String, Integer> tally = new TreeMap<>();
         int minLevel = Integer.MAX_VALUE, maxLevel = 0;
         for (int i = 0; i < count; i++) {
-            String spawned = WormholePokemon.regularOfType(type, player.getRandom());
-            Matcher m = spawned == null ? null : Pattern.compile("species=(\\S+).* level=(\\d+)").matcher(spawned);
-            if (m == null || !m.find()) {
+            String spawned = WormholePokemon.regularOfType(type, player.getRandom(), player);
+            Matcher matcher = spawned == null ? null : Pattern.compile("species=(\\S+).* level=(\\d+)").matcher(spawned);
+            if (matcher == null || !matcher.find()) {
                 tally.merge("(none)", 1, Integer::sum);
                 continue;
             }
-            tally.merge(m.group(1), 1, Integer::sum);
-            minLevel = Math.min(minLevel, Integer.parseInt(m.group(2)));
-            maxLevel = Math.max(maxLevel, Integer.parseInt(m.group(2)));
+            tally.merge(matcher.group(1), 1, Integer::sum);
+            int level = Integer.parseInt(matcher.group(2));
+            minLevel = Math.min(minLevel, level);
+            maxLevel = Math.max(maxLevel, level);
         }
         String line = "[machineroll] " + type + " n=" + count + " levels=" + minLevel + "-" + maxLevel + " " + tally;
         Wormholes.LOGGER.debug(line);
@@ -95,7 +95,6 @@ public final class WormholeCommand {
         return 1;
     }
 
-    /** Rolls a Wilds world's Pokemon many times, as at 5,000 light-years, and logs the tally. */
     private static int poolRoll(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "world");
@@ -108,20 +107,22 @@ public final class WormholeCommand {
         Map<String, Integer> tally = new TreeMap<>();
         int shiny = 0, minLevel = Integer.MAX_VALUE, maxLevel = 0;
         for (int i = 0; i < count; i++) {
-            String spawned = WormholePokemon.wilds(player.server, world, WormholeDestinations.colourOf(world), rings, 5_000, player.getRandom(), player);
+            String spawned = WormholePokemon.wilds(player.server, world, WormholeDestinations.colourOf(world), rings, 5_000,
+                    player.getRandom(), player);
             if (spawned == null) {
                 tally.merge("(none)", 1, Integer::sum);
                 continue;
             }
-            Matcher m = Pattern.compile("species=(\\S+).* level=(\\d+) shiny=(\\w+)").matcher(spawned);
-            if (!m.find()) continue;
-            tally.merge(m.group(1), 1, Integer::sum);
-            int level = Integer.parseInt(m.group(2));
+            Matcher matcher = Pattern.compile("species=(\\S+).* level=(\\d+) shiny=(\\w+)").matcher(spawned);
+            if (!matcher.find()) continue;
+            tally.merge(matcher.group(1), 1, Integer::sum);
+            int level = Integer.parseInt(matcher.group(2));
             minLevel = Math.min(minLevel, level);
             maxLevel = Math.max(maxLevel, level);
-            if (m.group(3).equals("true")) shiny++;
+            if (matcher.group(3).equals("true")) shiny++;
         }
-        String line = "[poolroll] " + name + " rings=" + rings + " n=" + count + " shiny=" + shiny + " levels=" + minLevel + "-" + maxLevel + " " + tally;
+        String line = "[poolroll] " + name + " rings=" + rings + " n=" + count + " shiny=" + shiny
+                + " levels=" + minLevel + "-" + maxLevel + " " + tally;
         Wormholes.LOGGER.debug(line);
         ctx.getSource().sendSuccess(() -> Component.literal(line), false);
         return 1;
@@ -178,9 +179,9 @@ public final class WormholeCommand {
             ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.pity_negative"));
             return 0;
         }
-        int most = GameplayConfig.get().necrozmaPity;
-        if (amount > most) {
-            ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.pity_high", most));
+        int max = GameplayConfig.get().necrozmaPity;
+        if (amount > max) {
+            ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.pity_high", max));
             return 0;
         }
         player.setAttached(Wormholes.WHITE_WITHOUT_NECROZMA, amount);
@@ -199,12 +200,14 @@ public final class WormholeCommand {
         return 1;
     }
 
-    private static int bossCleared(CommandContext<CommandSourceStack> ctx, @Nullable Collection<ServerPlayer> targets) throws CommandSyntaxException {
+    private static int bossCleared(CommandContext<CommandSourceStack> ctx, @Nullable Collection<ServerPlayer> targets)
+            throws CommandSyntaxException {
         boolean cleared = BoolArgumentType.getBool(ctx, "cleared");
         Collection<ServerPlayer> players = targets == null ? List.of(ctx.getSource().getPlayerOrException()) : targets;
         for (ServerPlayer player : players) player.setAttached(Wormholes.NECROZMA_BEATEN, cleared);
         String who = players.size() == 1 ? players.iterator().next().getScoreboardName() : players.size() + " players";
-        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.boss_cleared", String.valueOf(cleared), who), true);
+        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.boss_cleared",
+                String.valueOf(cleared), who), true);
         return players.size();
     }
 

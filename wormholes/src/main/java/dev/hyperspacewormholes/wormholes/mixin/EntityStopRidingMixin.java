@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Nothing can knock you off your legend during a ride. */
+/** Stops players from being knocked off their mount during a ride. */
 @Mixin(Entity.class)
 public abstract class EntityStopRidingMixin {
     @Inject(method = "stopRiding", at = @At("HEAD"), cancellable = true)

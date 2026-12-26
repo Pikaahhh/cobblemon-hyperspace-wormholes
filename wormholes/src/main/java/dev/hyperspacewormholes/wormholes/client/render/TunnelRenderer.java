@@ -14,9 +14,9 @@ import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.client.RideCamera;
 import dev.hyperspacewormholes.wormholes.client.RideClient;
 import dev.hyperspacewormholes.wormholes.client.RideOpening;
+import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.client.WarpEntryCamera;
 import dev.hyperspacewormholes.wormholes.client.WarpEntryClose;
-import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.ride.TunnelLayout;
 import dev.hyperspacewormholes.wormholes.ride.WarpTunnel;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -37,8 +37,7 @@ import org.joml.Vector3f;
 /** Draws the tunnel, wormholes, rings and light trail of a ride. */
 public final class TunnelRenderer {
     private static final float MAX_LENGTH = 440f;
-    private static float heldBack;
-
+    private static final float BACKDROP = 16;
     private static final float[][][] TRAIL_COLORS = {
             {{1f, 1f, 1f}, {0.5f, 0.9f, 1f}, {0.3f, 0.4f, 1f}},
             {{1f, 0.9f, 0.4f}, {1f, 0.55f, 0.25f}, {1f, 0.35f, 0.5f}},
@@ -46,9 +45,8 @@ public final class TunnelRenderer {
             {{1f, 1f, 0.85f}, {1f, 0.8f, 0.3f}, {0.5f, 0.7f, 1f}},
     };
 
-    /** Half of its width, in blocks. */
-    private static final float BACKDROP = 16;
     private static final Vector3f SCRATCH_A = new Vector3f(), SCRATCH_B = new Vector3f();
+    private static float heldBack;
 
     private static float length() {
         return Math.min(MAX_LENGTH, Minecraft.getInstance().gameRenderer.getDepthFar() * 0.8f);
@@ -124,18 +122,12 @@ public final class TunnelRenderer {
         drawSky(context);
     }
 
-    /**
-     * With a shader pack on, the sky is drawn here instead: BSL adds its own sky colour to anything that isn't
-     * solid, which makes the purple a pale teal by day. The pack only takes light and glow from this one, as
-     * renderFinished draws over it.
-     */
     public static void renderAfterWater(WorldRenderContext context) {
         Minecraft mc = Minecraft.getInstance();
         if (!ShaderPacks.inUse() || mc.player == null || mc.player.level().dimension() != Wormholes.ULTRA_WARP) return;
         ShaderPacks.behindWorld(() -> drawSky(context));
     }
 
-    /** For after a shader pack's last pass. */
     public static void renderFinished(WorldRenderContext context) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.level().dimension() != Wormholes.ULTRA_WARP) return;
@@ -146,7 +138,6 @@ public final class TunnelRenderer {
         drawWorld(context);
     }
 
-    /** What the frame is cleared to without a pack. */
     private static void backdrop(WorldRenderContext context) {
         float[] fog = RenderSystem.getShaderFogColor();
         Matrix4f pose = context.positionMatrix();
@@ -172,9 +163,9 @@ public final class TunnelRenderer {
         WarpTextures.ensureReady();
         UltraTunnelTextures.ensureReady();
 
-        float pt = context.tickCounter().getGameTimeDeltaPartialTick(false);
-        heldBack = WarpEntryCamera.heldBack(pt);
-        float time = RideClient.time(pt);
+        float partialTick = context.tickCounter().getGameTimeDeltaPartialTick(false);
+        heldBack = WarpEntryCamera.heldBack(partialTick);
+        float time = RideClient.time(partialTick);
         RenderSystem.disableCull();
         ShaderPacks.skyDepthTest();
         RenderSystem.depthMask(false);
@@ -183,18 +174,18 @@ public final class TunnelRenderer {
         RenderSystem.setShaderColor(1, 1, 1, 1);
 
         Vec3 cam = context.camera().getPosition();
-        Vec3 center = rideCenter(pt);
-        float shrink = Math.min(1f, Minecraft.getInstance().gameRenderer.getDepthFar() * 0.8f / (MAX_LENGTH + (float) center.distanceTo(cam)));
-        Matrix4f atRide = new Matrix4f(context.positionMatrix()).scale(shrink).translate((float) (center.x - cam.x), (float) (center.y - cam.y),
-                (float) (center.z - cam.z));
-        boolean opening = RideOpening.playing(pt);
-        if (!opening || RideOpening.frame(pt) >= RideOpening.HOLE_OPENS) {
-            UltraTunnel.draw(TUNNEL, atRide, time, pt, MAX_LENGTH, heldBack);
+        Vec3 center = rideCenter(partialTick);
+        float depthFar = Minecraft.getInstance().gameRenderer.getDepthFar();
+        float shrink = Math.min(1f, depthFar * 0.8f / (MAX_LENGTH + (float) center.distanceTo(cam)));
+        Matrix4f atRide = new Matrix4f(context.positionMatrix()).scale(shrink)
+                .translate((float) (center.x - cam.x), (float) (center.y - cam.y), (float) (center.z - cam.z));
+        boolean opening = RideOpening.playing(partialTick);
+        if (!opening || RideOpening.frame(partialTick) >= RideOpening.HOLE_OPENS) {
+            UltraTunnel.draw(TUNNEL, atRide, time, partialTick, MAX_LENGTH, heldBack);
         }
         if (opening) {
             RideOpeningRenderer.render(OPENING, context.positionMatrix(), (float) (cam.x - center.x), (float) (cam.y - center.y),
-                    (float) (cam.z - center.z), RideCamera.unit(body()),
-                    Minecraft.getInstance().gameRenderer.getDepthFar(), RideOpening.frame(pt),
+                    (float) (cam.z - center.z), RideCamera.blocksPerGameUnit(body()), depthFar, RideOpening.frame(partialTick),
                     UltraTunnel.CLOUDS);
         }
 
@@ -215,27 +206,27 @@ public final class TunnelRenderer {
         WarpTextures.ensureReady();
         WarpCloseTextures.ensureReady();
 
-        float pt = context.tickCounter().getGameTimeDeltaPartialTick(false);
-        heldBack = WarpEntryCamera.heldBack(pt);
-        float time = RideClient.time(pt);
-        double progress = RideClient.progress(pt);
-        float offX = RideClient.offX(pt);
-        float offY = RideClient.offY(pt);
+        float partialTick = context.tickCounter().getGameTimeDeltaPartialTick(false);
+        heldBack = WarpEntryCamera.heldBack(partialTick);
+        float time = RideClient.time(partialTick);
+        double progress = RideClient.progress(partialTick);
+        float offX = RideClient.offX(partialTick);
+        float offY = RideClient.offY(partialTick);
         float length = length();
         Quaternionf cameraRotation = context.camera().rotation();
         Vec3 cam = context.camera().getPosition();
-        Vec3 center = rideCenter(pt);
+        Vec3 center = rideCenter(partialTick);
         PoseStack poseStack = new PoseStack();
         poseStack.translate(center.x - cam.x, center.y - cam.y, center.z - cam.z);
         Vector3f toCamera = new Vector3f((float) (cam.x - center.x), (float) (cam.y - center.y), (float) (cam.z - center.z));
 
         MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
-        float arrival = RideClient.arrival(pt);
+        float arrival = RideClient.arrival(partialTick);
         if (arrival <= 0f) return;
-        renderWormholes(buffers, poseStack, cameraRotation, time, progress, offX, offY, length, pt, arrival,
+        renderWormholes(buffers, poseStack, cameraRotation, time, progress, offX, offY, length, partialTick, arrival,
                 context.projectionMatrix().m11());
-        renderGoldRings(buffers, poseStack, time, progress, offX, offY, length, pt, arrival);
-        renderTrail(buffers, poseStack.last().pose(), toCamera, progress, offX, offY, arrival * WarpEntryClose.trail(pt));
+        renderGoldRings(buffers, poseStack, time, progress, offX, offY, length, partialTick, arrival);
+        renderTrail(buffers, poseStack.last().pose(), toCamera, progress, offX, offY, arrival * WarpEntryClose.trail(partialTick));
 
         for (ResourceLocation texture : new ResourceLocation[]{WarpTextures.GLOW, WarpTextures.FUNNEL,
                 WarpTextures.STAR, WarpTextures.RING, WarpTextures.RING_GLOW}) {
@@ -245,7 +236,8 @@ public final class TunnelRenderer {
     }
 
     private static void renderWormholes(MultiBufferSource buffers, PoseStack poseStack, Quaternionf cameraRotation,
-                                        float time, double progress, float offX, float offY, float length, float pt, float arrival, float zoom) {
+                                        float time, double progress, float offX, float offY, float length, float partialTick, float arrival,
+                                        float zoom) {
         TunnelLayout layout = RideClient.layout();
         Matrix4f light = null;
         for (int i = layout.firstIndexAtOrAfter(progress - 60); ; i++) {
@@ -256,16 +248,16 @@ public final class TunnelRenderer {
 
             float scale = 1f, alpha = 1f;
             int age = RideClient.touchedAge(i);
-            boolean closing = WarpEntryClose.of(i);
+            boolean closing = WarpEntryClose.isFor(i);
             if (closing) {
-                scale = WarpEntryClose.holeScale(pt);
-                alpha = WarpEntryClose.holeLight(pt);
+                scale = WarpEntryClose.holeScale(partialTick);
+                alpha = WarpEntryClose.holeLight(partialTick);
             } else if (age >= 0) {
                 continue;
             }
             alpha *= arrival * (1 - smoothstep(0.65f, 1f, z / length));
             alpha *= Mth.clamp(1 + (z + heldBack) / 40f, 0f, 1f);
-            if (WarpEntryClose.before(w.distance())) alpha *= WarpEntryClose.trail(pt);
+            if (WarpEntryClose.isBeforeHole(w.distance())) alpha *= WarpEntryClose.trail(partialTick);
             if (alpha <= 0.01f && !closing) continue;
 
             poseStack.pushPose();
@@ -275,14 +267,14 @@ public final class TunnelRenderer {
                         w.radius() * scale, w.rings(), w.type(), w.rainbow(), alpha);
             }
             String name = layout.name(i);
-            float named = alpha * (closing ? WarpEntryClose.trail(pt) : 1f);
+            float named = alpha * (closing ? WarpEntryClose.trail(partialTick) : 1f);
             if (name != null && named > 0.04f) drawName(buffers, poseStack, cameraRotation, name, w.radius() * 2.4f, named);
             if (closing) light = new Matrix4f(poseStack.last().pose());
             poseStack.popPose();
         }
         if (light != null) {
             WarpCloseLook.draw(buffers.getBuffer(WarpRenderTypes.additive(WarpCloseTextures.SHEET)), light, cameraRotation,
-                    zoom, WarpEntryClose.frame(pt), WarpEntryClose.strength(pt), WarpEntryClose.sun());
+                    zoom, WarpEntryClose.frame(partialTick), WarpEntryClose.strength(partialTick), WarpEntryClose.isSolgaleo());
         }
     }
 
@@ -293,7 +285,6 @@ public final class TunnelRenderer {
     }
 
     private static void drawName(MultiBufferSource buffers, PoseStack poseStack, Quaternionf cameraRotation,
-
                                  String name, float above, float alpha) {
         Font font = Minecraft.getInstance().font;
         poseStack.pushPose();
@@ -307,7 +298,7 @@ public final class TunnelRenderer {
     }
 
     private static void renderGoldRings(MultiBufferSource buffers, PoseStack poseStack, float time, double progress,
-                                        float offX, float offY, float length, float pt, float arrival) {
+                                        float offX, float offY, float length, float partialTick, float arrival) {
         long seed = RideClient.seed();
         for (int i = WarpTunnel.firstGoldSlotAtOrAfter(progress - 60); ; i++) {
             WarpTunnel.GoldRing ring = WarpTunnel.goldRing(seed, i);
@@ -319,14 +310,14 @@ public final class TunnelRenderer {
             float scale = 1f, alpha = 1f;
             int age = RideClient.collectedAge(i);
             if (age >= 0) {
-                float f = (age + pt) / 12f;
+                float f = (age + partialTick) / 12f;
                 if (f >= 1) continue;
                 scale = 1 + f * 1.8f;
                 alpha = 1 - f;
             }
             alpha *= arrival * (1 - smoothstep(0.55f, 0.9f, z / length));
             alpha *= Mth.clamp(1 + (z + heldBack) / 20f, 0f, 1f);
-            if (WarpEntryClose.before(at)) alpha *= WarpEntryClose.trail(pt);
+            if (WarpEntryClose.isBeforeHole(at)) alpha *= WarpEntryClose.trail(partialTick);
             if (alpha <= 0.01f) continue;
             float pulse = 1f + 0.06f * Mth.sin(Mth.floor(time / 3) * 0.6f + i);
             poseStack.pushPose();
@@ -356,8 +347,8 @@ public final class TunnelRenderer {
             float f0 = (float) k / (n - 1), f1 = (float) (k + 1) / (n - 1);
             trailSide(points, k, toCamera, (1.4f - f0) * 1.3f, side0);
             trailSide(points, k + 1, toCamera, (1.4f - f1) * 1.3f, side1);
-            palette(colors, f0, c0, 0);
-            palette(colors, f1, c1, 0);
+            palette(colors, f0, c0);
+            palette(colors, f1, c1);
             Vector3f p0 = points[k], p1 = points[k + 1];
             float a0 = 0.9f * arrival * (1 - f0), a1 = 0.9f * arrival * (1 - f1);
             vc.addVertex(pose, p0.x - side0.x, p0.y - side0.y, p0.z - side0.z).setUv(0, 0.5f).setColor(c0[0], c0[1], c0[2], a0);
@@ -377,10 +368,10 @@ public final class TunnelRenderer {
         out.normalize().mul(halfWidth);
     }
 
-    private static void palette(float[][] colors, float f, float[] out, int at) {
+    private static void palette(float[][] colors, float f, float[] out) {
         float t = f * (colors.length - 1);
         int i = Math.min((int) t, colors.length - 2);
         float g = t - i;
-        for (int k = 0; k < 3; k++) out[at + k] = Mth.lerp(g, colors[i][k], colors[i + 1][k]);
+        for (int k = 0; k < 3; k++) out[k] = Mth.lerp(g, colors[i][k], colors[i + 1][k]);
     }
 }

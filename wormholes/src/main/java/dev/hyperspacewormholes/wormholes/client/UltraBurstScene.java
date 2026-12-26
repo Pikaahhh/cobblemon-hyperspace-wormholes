@@ -59,18 +59,19 @@ public final class UltraBurstScene {
         int gather = (int) (2 + 10 * t);
         RandomSource random = mc.level.getRandom();
         for (int i = 0; i < gather; i++) {
-            double a = random.nextDouble() * Math.PI * 2, b = (random.nextDouble() - 0.5) * Math.PI;
-            double r = 5 + random.nextDouble() * 4;
-            Vec3 from = centre.add(Math.cos(a) * Math.cos(b) * r, Math.sin(b) * r, Math.sin(a) * Math.cos(b) * r);
-            Vec3 v = centre.subtract(from).scale(0.09);
-            mc.level.addParticle(ParticleTypes.END_ROD, from.x, from.y, from.z, v.x, v.y, v.z);
+            double yaw = random.nextDouble() * Math.PI * 2, pitch = (random.nextDouble() - 0.5) * Math.PI;
+            double radius = 5 + random.nextDouble() * 4;
+            Vec3 from = centre.add(Math.cos(yaw) * Math.cos(pitch) * radius, Math.sin(pitch) * radius,
+                    Math.sin(yaw) * Math.cos(pitch) * radius);
+            Vec3 speed = centre.subtract(from).scale(0.09);
+            mc.level.addParticle(ParticleTypes.END_ROD, from.x, from.y, from.z, speed.x, speed.y, speed.z);
         }
         double spin = age * (0.15 + 0.5 * t);
         for (int k = 0; k < 3; k++) {
-            double a = spin + k * Math.PI * 2 / 3;
-            double r = 3.2 * (1 - 0.6 * t);
-            mc.level.addParticle(ParticleTypes.ELECTRIC_SPARK, centre.x + Math.cos(a) * r, centre.y + Math.sin(age * 0.2 + k) * 1.2,
-                    centre.z + Math.sin(a) * r, 0, 0.02, 0);
+            double angle = spin + k * Math.PI * 2 / 3;
+            double radius = 3.2 * (1 - 0.6 * t);
+            mc.level.addParticle(ParticleTypes.ELECTRIC_SPARK, centre.x + Math.cos(angle) * radius,
+                    centre.y + Math.sin(age * 0.2 + k) * 1.2, centre.z + Math.sin(angle) * radius, 0, 0.02, 0);
         }
         if (age == 1) sound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.5f);
         if (age == total * 2 / 5) sound(SoundEvents.BEACON_AMBIENT, 3f, 0.7f);
@@ -78,8 +79,9 @@ public final class UltraBurstScene {
         if (age == total) {
             sound(SoundEvents.TOTEM_USE, 2f, 1.2f);
             for (int i = 0; i < 80; i++) {
-                double a = i * Math.PI * 2 / 80;
-                mc.level.addParticle(ParticleTypes.END_ROD, centre.x, centre.y, centre.z, Math.cos(a) * 0.6, (i % 5 - 2) * 0.12, Math.sin(a) * 0.6);
+                double angle = i * Math.PI * 2 / 80;
+                mc.level.addParticle(ParticleTypes.END_ROD, centre.x, centre.y, centre.z,
+                        Math.cos(angle) * 0.6, (i % 5 - 2) * 0.12, Math.sin(angle) * 0.6);
             }
         }
     }

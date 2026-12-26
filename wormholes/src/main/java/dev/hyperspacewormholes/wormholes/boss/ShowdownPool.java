@@ -9,11 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Shares one pool of HP and stat changes between all of a boss's battles, by adding a hook to Showdown itself.
- * Cobblemon runs every battle in one JavaScript context. It's reached by reflection, as GraalVM isn't on our
- * compile path.
- */
+/** Shares a boss's HP and stat changes between all of its battles. */
 public final class ShowdownPool {
     private static final String HOOK = """
             (function () {
@@ -107,13 +103,9 @@ public final class ShowdownPool {
                   this.hwHeld = true;
                 };
               };
-              // A boss with a z item counts as holding that Z-Crystal while Showdown works out its Z-Moves, and only
-              // then, so it keeps its real held item.
               const withZ = function (p, fn) {
                 const pool = p && p.hwBoss !== undefined ? pools.get(p.hwBoss) : null;
                 if (!pool || !pool.zItem) return fn();
-                // its Z-Moves are rationed by the boss (BossDef.Ultimate), not by Showdown's one per battle, so hard
-                // mode's second Light That Burns the Sky can go
                 const was = p.item, used = p.side.zMoveUsed;
                 p.item = pool.zItem;
                 p.side.zMoveUsed = false;
@@ -128,9 +120,6 @@ public final class ShowdownPool {
                 a.getZMove = function (m, p, skip) { return withZ(p, () => get.call(this, m, p, skip)); };
                 a.getActiveZMove = function (m, p) { return withZ(p, () => active.call(this, m, p)); };
               };
-              // A wave (Hoopa Unbound's legendaries, LegendWave): each member's HP and stages are shared by every trainer's
-              // battle like a boss's, but it can faint (floor 0) and its battles run their turns as usual; a member
-              // knocked out in another battle faints here before the next action runs.
               const share = function (p, pool) {
                 Object.defineProperty(p, 'hp', { configurable: true, enumerable: true,
                   get() { return pool.hp; },
@@ -152,14 +141,6 @@ public final class ShowdownPool {
                 }
                 if (any) battle.faintMessages();
               };
-              // One trainer's Pokemon against a boss and then the whole wave; each player has one Pokemon out at a time.
-              // Cobblemon asks for doubles, and before anyone is sent out each side
-              // becomes one slot; callIn grows the wild side later, so no slot is ever null. A doubles game counts
-              // everyone on the field as adjacent (activePerHalf 2), which is what this needs: spread moves reach every
-              // legendary, they all reach the trainer, and triples' rules (shifting, the swap to the centre at the end)
-              // never run on odd sides. Only validTargetLoc assumes equal sides, so this battle gets its own. Once the
-              // whole wild side has fainted the next turn waits for sendBack, or the trainer would be asked for a move
-              // with nobody to use it on.
               const lopside = function (battle, wild, slots) {
                 if (battle.gameType !== 'doubles') return;
                 const trainer = battle.sides[1 - wild.n];
@@ -174,26 +155,16 @@ public final class ShowdownPool {
                 };
                 battle.validTargetLoc = function (targetLoc, source, targetType) {
                   if (targetLoc === 0) return true;
-                  const sourceLoc = source.getLocOf(source);
-                  const isFoe = targetLoc > 0;
-                  if (Math.abs(targetLoc) > (isFoe ? source.side.foe : source.side).active.length) return false;
-                  const isSelf = sourceLoc === targetLoc;
-                  const isAdjacent = isFoe || Math.abs(targetLoc - sourceLoc) === 1;
-                  switch (targetType) {
-                    case 'randomNormal':
-                    case 'scripted':
-                    case 'normal':
-                      return isAdjacent;
-                    case 'adjacentAlly':
-                      return isAdjacent && !isFoe;
-                    case 'adjacentAllyOrSelf':
-                      return isAdjacent && !isFoe || isSelf;
-                    case 'adjacentFoe':
-                      return isAdjacent && isFoe;
-                    case 'any':
-                      return !isSelf;
-                  }
-                  return false;
+                  const ownLoc = source.getLocOf(source);
+                  const atFoe = targetLoc > 0;
+                  const side = atFoe ? source.side.foe : source.side;
+                  if (Math.abs(targetLoc) > side.active.length) return false;
+                  if (targetLoc === ownLoc) return targetType === 'adjacentAllyOrSelf';
+                  if (targetType === 'any') return true;
+                  if (targetType === 'adjacentFoe') return atFoe;
+                  const nextTo = atFoe || Math.abs(targetLoc - ownLoc) === 1;
+                  if (targetType === 'adjacentAlly' || targetType === 'adjacentAllyOrSelf') return nextTo && !atFoe;
+                  return nextTo && ['normal', 'randomNormal', 'scripted'].includes(targetType);
                 };
               };
               const wavewrap = function (battle) {
@@ -542,7 +513,6 @@ public final class ShowdownPool {
                   boss.isStarted = true;
                   boss.activeTurns = 0;
                   b.hwAway = null;
-                  // a move locked in on the third legendary (Outrage) would aim past the one slot left
                   for (const p of b.sides[1 - wild.n].pokemon) if (p.lastMoveTargetLoc > 1) p.lastMoveTargetLoc = 1;
                   return 'ok';
                 },
@@ -578,6 +548,7 @@ public final class ShowdownPool {
             })()
             """;
 
+    public static boolean ohkoTest;
     private static @Nullable Object installedFor;
     private static @Nullable Object hook;
     private static @Nullable Method invokeMember, asString, getContext;
@@ -615,9 +586,9 @@ public final class ShowdownPool {
         }
     }
 
-    static void stages(String csv, int[] into) {
+    static void stages(String csv, int[] out) {
         String[] values = csv.split(",");
-        for (int i = 0; i < into.length && i < values.length; i++) into[i] = Integer.parseInt(values[i]);
+        for (int i = 0; i < out.length && i < values.length; i++) out[i] = Integer.parseInt(values[i]);
     }
 
     public static void setup(String id, @Nullable String moves) {
@@ -668,9 +639,6 @@ public final class ShowdownPool {
         if (ohkoTest) call("ohkoTest", true);
     }
 
-    /** For /boss ohkotest: one-hit KO moves always hit, so one that gets past the ban shows up. */
-    public static boolean ohkoTest;
-
     public static @Nullable String ohkoTest(boolean on) {
         ohkoTest = on;
         return call("ohkoTest", on);
@@ -697,7 +665,6 @@ public final class ShowdownPool {
         return number(call("attach", battleId));
     }
 
-    /** A wave's pool can faint, and its battles aren't held. */
     public static void wave(String id) {
         call("wave", id);
     }
@@ -710,7 +677,6 @@ public final class ShowdownPool {
         return text("callIn", battleId, packed);
     }
 
-    /** Faints any whose shared HP ran out in another battle. */
     public static void settle(String battleId) {
         call("settle", battleId);
     }
@@ -719,7 +685,6 @@ public final class ShowdownPool {
         return "yes".equals(call("switching", battleId));
     }
 
-    /** Runs a switch that was chosen while the boss was paused. Returns how many ran. */
     public static int flush(String battleId) {
         return number(call("flush", battleId));
     }
@@ -780,7 +745,10 @@ public final class ShowdownPool {
                 try {
                     getContext = service.getClass().getMethod("getContext");
                 } catch (NoSuchMethodException e) {
-                    if (!warned) Wormholes.LOGGER.warn("Showdown runner {} has no script context, so boss battles can't be shared", service.getClass().getName());
+                    if (!warned) {
+                        Wormholes.LOGGER.warn("Showdown runner {} has no script context, so boss battles can't be shared",
+                                service.getClass().getName());
+                    }
                     warned = true;
                     return null;
                 }

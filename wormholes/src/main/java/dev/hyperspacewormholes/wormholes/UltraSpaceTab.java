@@ -9,18 +9,18 @@ import net.minecraft.world.item.Item;
 
 import java.util.List;
 
-/** The Ultra Space creative tab. Building it also loads the item classes, so they get registered. */
+/** The Ultra Space creative tab. */
 public final class UltraSpaceTab {
     public static void register() {
         Item jar = CosmicJar.ITEM;
-        List<Item> after = List.of(LuminescentIce.ITEM, ItemAnalyser.ERROR_SCREEN);
+        List<Item> otherItems = List.of(LuminescentIce.ITEM, ItemAnalyser.ERROR_SCREEN);
         Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, Wormholes.id("ultra_space"), FabricItemGroup.builder()
                 .title(Component.translatable("itemGroup.hyperspace_wormholes.ultra_space"))
                 .icon(CosmicJar::full)
                 .displayItems((params, output) -> {
                     output.accept(jar);
                     output.accept(CosmicJar.full());
-                    after.forEach(output::accept);
+                    otherItems.forEach(output::accept);
                 })
                 .build());
     }

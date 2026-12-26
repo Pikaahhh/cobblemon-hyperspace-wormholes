@@ -1,3 +1,4 @@
+// Builds the Fabric jar for Hyperspace & Wormholes.
 plugins {
     id 'fabric-loom' version "${loom_version}"
     id 'maven-publish'
@@ -31,11 +32,10 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
     modCompileOnly("com.cobblemon:fabric:${project.cobblemon_version}") { transitive = false }
-    modCompileOnly("maven.modrinth:cobblemon-pokenav:BV5KiAcY") { transitive = false }  // CobbleNav 2.4.1
+    modCompileOnly("maven.modrinth:cobblemon-pokenav:BV5KiAcY") { transitive = false }
     modCompileOnly("maven.modrinth:modmenu:11.0.3") { transitive = false }
     compileOnly "org.jetbrains.kotlin:kotlin-stdlib:${project.kotlin_stdlib_version}"
 
-    // Radical Cobblemon Trainers API, for the Ultra world trainers. Uses a jar in libs/ if there is one.
     def rctapiJar = file("libs/rctapi-fabric-${project.rctapi_version}.jar")
     if (rctapiJar.exists()) {
         modCompileOnly files(rctapiJar)
@@ -43,15 +43,12 @@ dependencies {
         modCompileOnly("maven.modrinth:CBfM2yw7:${project.rctapi_modrinth_version}") { transitive = false }
     }
 
-    // MixinSquared (MIT), for VeilShaderFix. Bundled in our jar.
     include(implementation("com.github.bawnorton.mixinsquared:mixinsquared-fabric:${project.mixinsquared_version}"))
 
-    // For runServer and runClient
     modLocalRuntime("com.cobblemon:fabric:${project.cobblemon_version}") { transitive = false }
     modLocalRuntime 'net.fabricmc:fabric-language-kotlin:1.14.1+kotlin.2.4.20'
 }
 
-// Files taken from Ultra Sun, for local testing. They only go into the jar with -PwithUsum.
 def withUsum = project.hasProperty('withUsum')
 processResources {
     inputs.property 'version', project.version
@@ -65,7 +62,6 @@ processResources {
     }
 }
 
-// remapJar writes into the existing jar, so deleted files would stay in it.
 remapJar {
     doFirst { delete archiveFile }
 }
@@ -79,14 +75,12 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
-// hyperspace and wormholes are the mod's two halves, and usum has the signature move animations.
 sourceSets {
     main {
         java.srcDirs = ['hyperspace/src/main/java', 'wormholes/src/main/java', 'usum/src/main/java']
         resources.srcDirs = ['src/main/resources', 'hyperspace/src/main/resources', 'wormholes/src/main/resources',
                              'usum/src/main/resources']
     }
-    // Compile-time stand-ins for Jade's API, for JadePlugin. Not packaged.
     jadeApi {
         java.srcDirs = ['wormholes/src/jadeApi/java']
         resources.srcDirs = []

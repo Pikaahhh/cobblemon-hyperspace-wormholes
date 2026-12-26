@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Skips every feature from Cobblemon or other mods in worlds that are only their zone. */
+/** Stops other features from generating in worlds that only have a zone. */
 @Mixin(PlacedFeature.class)
 public class WildsOnlyZoneMixin {
     @Inject(method = "placeWithBiomeCheck", at = @At("HEAD"), cancellable = true)

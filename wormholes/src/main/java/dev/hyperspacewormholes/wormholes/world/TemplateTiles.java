@@ -3,6 +3,7 @@ package dev.hyperspacewormholes.wormholes.world;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,21 +12,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.zip.GZIPInputStream;
 
-/**
- * Reads the zones' blocks from vanilla structure templates: FOLDER/NAME.nbt, or X_Y_Z tiles in FOLDER/NAME/ when
- * a side passes 48 blocks. They're read straight from the bytes without a tag per block, as a zone can have
- * 700,000. Safe to call from worldgen threads.
- */
+/** Reads the zones' blocks from vanilla structure templates. */
 final class TemplateTiles {
     static final int SIDE = 48;
     private static final String ROOT = "/data/hyperspace_wormholes/";
-    private static final int INT = 3, BYTE_ARRAY = 7, STRING = 8, LIST = 9, COMPOUND = 10, INT_ARRAY = 11, LONG_ARRAY = 12;
 
     interface Blocks {
         void at(int x, int y, int z, int state);
     }
 
-    /** Runs of (y, length, palette index), from start[column] to start[column + 1]. */
     record Columns(String[] palette, int[] start, short[] runs) {}
 
     private TemplateTiles() {}
@@ -38,20 +33,19 @@ final class TemplateTiles {
         }
     }
 
-    /** As a structure block takes it. */
     static String tile(String folder, String name, CompoundTag data, int i) {
         int[] tiles = data.getIntArray("tiles");
         return folder + "/" + name + (data.getBoolean("whole") ? "" : "/" + tiles[i] + "_" + tiles[i + 1] + "_" + tiles[i + 2]);
     }
 
-    /** Returns the palette, with states as "id[key=value,...]". */
     static String[] read(String folder, String name, CompoundTag data, Blocks blocks) throws IOException {
         int[] tiles = data.getIntArray("tiles"), shift = data.getIntArray("shift");
         String[] palette = null;
         byte[][] buffer = {new byte[1 << 16]};
         for (int i = 0; i < tiles.length; i += 3) {
             String path = ROOT + "structure/" + tile(folder, name, data, i) + ".nbt";
-            String[] own = tile(path, buffer, tiles[i] * SIDE - shift[0], tiles[i + 1] * SIDE, tiles[i + 2] * SIDE - shift[1], blocks);
+            String[] own = readTile(path, buffer, tiles[i] * SIDE - shift[0], tiles[i + 1] * SIDE, tiles[i + 2] * SIDE - shift[1],
+                    blocks);
             if (palette != null && !Arrays.equals(own, palette)) throw new IOException("palette differs in " + path);
             palette = own;
         }
@@ -59,11 +53,6 @@ final class TemplateTiles {
         return palette;
     }
 
-    /**
-     * Rebuilds each column's runs from the bottom up. Columns in "unsorted" (column, run count, runs) come back
-     * as they were, since holdsAtOrBelow and carving read the first and last run. "bottom" is the template's
-     * floor, counted from the zone's corner.
-     */
     static Columns columns(String folder, String name, CompoundTag data) throws IOException {
         int[] size = data.getIntArray("size");
         int sx = size[0], sz = size[2], height = data.getInt("height"), bottom = data.getInt("bottom");
@@ -83,7 +72,8 @@ final class TemplateTiles {
                 continue;
             }
             int base = column * height;
-            for (int y = 0; y < height; ) {
+            int y = 0;
+            while (y < height) {
                 short cell = cells[base + y];
                 int top = y + 1;
                 while (top < height && cells[base + top] == cell) top++;
@@ -99,18 +89,18 @@ final class TemplateTiles {
         return new Columns(palette, start, Arrays.copyOf(runs, used));
     }
 
-    private static String[] tile(String path, byte[][] buffer, int ox, int oy, int oz, Blocks blocks) throws IOException {
+    private static String[] readTile(String path, byte[][] buffer, int ox, int oy, int oz, Blocks blocks) throws IOException {
         ByteBuffer in = unzip(path, buffer);
-        if (in.get() != COMPOUND) throw new IOException("not a template: " + path);
-        skipName(in);
+        if (in.get() != Tag.TAG_COMPOUND) throw new IOException("not a template: " + path);
+        skipText(in);
         String[] palette = null;
-        for (int type = in.get(); type != 0; type = in.get()) {
-            String key = text(in);
+        for (int type = in.get(); type != Tag.TAG_END; type = in.get()) {
+            String key = readText(in);
             if (key.equals("palette")) {
-                palette = palette(in);
+                palette = readPalette(in);
             } else if (key.equals("blocks")) {
                 in.get();
-                for (int left = in.getInt(); left > 0; left--) block(in, ox, oy, oz, blocks);
+                for (int left = in.getInt(); left > 0; left--) readBlock(in, ox, oy, oz, blocks);
             } else {
                 skip(in, type);
             }
@@ -119,29 +109,30 @@ final class TemplateTiles {
         return palette;
     }
 
-    /** Into buffer[0], which is kept for the next tile. One can be 4 MB unzipped. */
     private static ByteBuffer unzip(String path, byte[][] buffer) throws IOException {
         try (InputStream raw = TemplateTiles.class.getResourceAsStream(path)) {
             if (raw == null) throw new IOException("missing " + path);
             InputStream in = new GZIPInputStream(raw);
             int used = 0;
-            for (int got; (got = in.read(buffer[0], used, buffer[0].length - used)) >= 0; used += got) {
-                if (used + got == buffer[0].length) buffer[0] = Arrays.copyOf(buffer[0], buffer[0].length * 2);
+            int count;
+            while ((count = in.read(buffer[0], used, buffer[0].length - used)) >= 0) {
+                used += count;
+                if (used == buffer[0].length) buffer[0] = Arrays.copyOf(buffer[0], buffer[0].length * 2);
             }
             return ByteBuffer.wrap(buffer[0], 0, used);
         }
     }
 
-    private static void block(ByteBuffer in, int ox, int oy, int oz, Blocks blocks) {
+    private static void readBlock(ByteBuffer in, int ox, int oy, int oz, Blocks blocks) {
         int x = 0, y = 0, z = 0, state = 0;
-        for (int type = in.get(); type != 0; type = in.get()) {
-            skipName(in);
-            if (type == LIST) {
+        for (int type = in.get(); type != Tag.TAG_END; type = in.get()) {
+            skipText(in);
+            if (type == Tag.TAG_LIST) {
                 in.position(in.position() + 5);
                 x = in.getInt();
                 y = in.getInt();
                 z = in.getInt();
-            } else if (type == INT) {
+            } else if (type == Tag.TAG_INT) {
                 state = in.getInt();
             } else {
                 skip(in, type);
@@ -150,19 +141,19 @@ final class TemplateTiles {
         blocks.at(ox + x, oy + y, oz + z, state);
     }
 
-    private static String[] palette(ByteBuffer in) {
+    private static String[] readPalette(ByteBuffer in) {
         in.get();
         String[] palette = new String[in.getInt()];
         for (int i = 0; i < palette.length; i++) {
             String id = "";
             StringBuilder properties = new StringBuilder();
-            for (int type = in.get(); type != 0; type = in.get()) {
-                String key = text(in);
+            for (int type = in.get(); type != Tag.TAG_END; type = in.get()) {
+                String key = readText(in);
                 if (key.equals("Name")) {
-                    id = text(in);
+                    id = readText(in);
                 } else if (key.equals("Properties")) {
-                    for (int inner = in.get(); inner != 0; inner = in.get()) {
-                        properties.append(properties.isEmpty() ? '[' : ',').append(text(in)).append('=').append(text(in));
+                    for (int inner = in.get(); inner != Tag.TAG_END; inner = in.get()) {
+                        properties.append(properties.isEmpty() ? '[' : ',').append(readText(in)).append('=').append(readText(in));
                     }
                     properties.append(']');
                 } else {
@@ -176,33 +167,33 @@ final class TemplateTiles {
 
     private static void skip(ByteBuffer in, int type) {
         switch (type) {
-            case 1 -> in.get();
-            case 2 -> in.getShort();
-            case INT, 5 -> in.getInt();
-            case 4, 6 -> in.getLong();
-            case BYTE_ARRAY -> in.position(in.getInt() + in.position());
-            case STRING -> skipName(in);
-            case LIST -> {
+            case Tag.TAG_BYTE -> in.get();
+            case Tag.TAG_SHORT -> in.getShort();
+            case Tag.TAG_INT, Tag.TAG_FLOAT -> in.getInt();
+            case Tag.TAG_LONG, Tag.TAG_DOUBLE -> in.getLong();
+            case Tag.TAG_BYTE_ARRAY -> in.position(in.getInt() + in.position());
+            case Tag.TAG_STRING -> skipText(in);
+            case Tag.TAG_LIST -> {
                 int inner = in.get();
                 for (int left = in.getInt(); left > 0; left--) skip(in, inner);
             }
-            case COMPOUND -> {
-                for (int inner = in.get(); inner != 0; inner = in.get()) {
-                    skipName(in);
+            case Tag.TAG_COMPOUND -> {
+                for (int inner = in.get(); inner != Tag.TAG_END; inner = in.get()) {
+                    skipText(in);
                     skip(in, inner);
                 }
             }
-            case INT_ARRAY -> in.position(in.getInt() * 4 + in.position());
-            case LONG_ARRAY -> in.position(in.getInt() * 8 + in.position());
+            case Tag.TAG_INT_ARRAY -> in.position(in.getInt() * 4 + in.position());
+            case Tag.TAG_LONG_ARRAY -> in.position(in.getInt() * 8 + in.position());
             default -> throw new IllegalStateException("bad tag type " + type);
         }
     }
 
-    private static void skipName(ByteBuffer in) {
+    private static void skipText(ByteBuffer in) {
         in.position((in.getShort() & 0xFFFF) + in.position());
     }
 
-    private static String text(ByteBuffer in) {
+    private static String readText(ByteBuffer in) {
         int length = in.getShort() & 0xFFFF;
         String text = new String(in.array(), in.position(), length, StandardCharsets.UTF_8);
         in.position(in.position() + length);

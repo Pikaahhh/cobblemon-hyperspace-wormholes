@@ -12,8 +12,8 @@ import net.minecraft.advancements.critereon.EntityPredicate;
 import net.minecraft.advancements.critereon.SimpleCriterionTrigger;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.advancements.AdvancementVisibilityEvaluator;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,18 +25,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
-/** The trigger for the Wormholes advancements. Kept apart from HyperspaceAdvancements so either half builds alone. */
+/** The trigger for the Wormholes advancements. */
 public class WormholesAdvancements extends SimpleCriterionTrigger<WormholesAdvancements.Event> {
     public static final ResourceLocation ROOT = Wormholes.id("wormholes/root");
-    // shown from the first join, before they're done
     private static final Set<ResourceLocation> FROM_START = Set.of(ROOT, Wormholes.id("wormholes/magical_summoner"),
             Wormholes.id("wormholes/cosmic_filling"), Wormholes.id("wormholes/sun_and_moon"),
             Wormholes.id("wormholes/ride_of_your_life"));
     public static final List<ResourceKey<Level>> ULTRA_WORLDS = List.of(Wormholes.ULTRA_WARP, Wormholes.ULTRA_DEEP_SEA,
             Wormholes.ULTRA_JUNGLE, Wormholes.ULTRA_PLANT, Wormholes.ULTRA_DESERT, Wormholes.ULTRA_CRATER,
-            Wormholes.ULTRA_MEGALOPOLIS, Wormholes.ULTRA_RUIN, Wormholes.ULTRA_FOREST, Wormholes.WILDS_CLIFF, Wormholes.WILDS_CRAG, Wormholes.WILDS_CAVE,
-            Wormholes.WILDS_WATER);
-    // the game's top tier
+            Wormholes.ULTRA_MEGALOPOLIS, Wormholes.ULTRA_RUIN, Wormholes.ULTRA_FOREST, Wormholes.WILDS_CLIFF,
+            Wormholes.WILDS_CRAG, Wormholes.WILDS_CAVE, Wormholes.WILDS_WATER);
     public static final int MAXIMUM_RINGS = 3;
 
     public static final AttachmentType<List<ResourceLocation>> VISITED = AttachmentRegistry.create(Wormholes.id("ultra_worlds_visited"),
@@ -61,37 +59,30 @@ public class WormholesAdvancements extends SimpleCriterionTrigger<WormholesAdvan
         return Event.CODEC;
     }
 
-    /** Makeshift Teleportation */
     public static void machine(ServerPlayer player) {
         fire(player, "machine");
     }
 
-    /** Magical Summoner */
     public static void summoned(ServerPlayer player) {
         fire(player, "summoned");
     }
 
-    /** Cosmic Filling. The jar's first charge counts. */
     public static void jarCharged(ServerPlayer player) {
         fire(player, "jar");
     }
 
-    /** Sun & Moon */
     public static void cosmog(ServerPlayer player) {
         fire(player, "cosmog");
     }
 
-    /** Ride Of Your Life */
     public static void ride(ServerPlayer player) {
         fire(player, "ride");
     }
 
-    /** Maximum Rings */
     public static void wormholeEntered(ServerPlayer player, int rings) {
         if (rings >= MAXIMUM_RINGS) fire(player, "rings");
     }
 
-    /** Light Recaptured */
     public static void ultraNecrozma(ServerPlayer player) {
         fire(player, "ultra_necrozma");
     }
@@ -117,11 +108,12 @@ public class WormholesAdvancements extends SimpleCriterionTrigger<WormholesAdvan
         TRIGGER.trigger(player, conditions -> conditions.event().equals(event));
     }
 
-    public static boolean ours(AdvancementNode root) {
+    public static boolean isOurTab(AdvancementNode root) {
         return root.holder().id().equals(ROOT);
     }
 
-    public static boolean visibility(AdvancementNode node, Predicate<AdvancementNode> isDone, AdvancementVisibilityEvaluator.Output output) {
+    public static boolean visibility(AdvancementNode node, Predicate<AdvancementNode> isDone,
+                                     AdvancementVisibilityEvaluator.Output output) {
         boolean done = isDone.test(node);
         for (AdvancementNode child : node.children()) done |= visibility(child, isDone, output);
         AdvancementNode parent = node.parent();

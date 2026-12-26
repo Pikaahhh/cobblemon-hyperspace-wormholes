@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Stops entities from moving in the wormhole tunnel. */
 @Mixin(Entity.class)
 public abstract class EntityMoveMixin {
     @Inject(method = "move", at = @At("HEAD"), cancellable = true)

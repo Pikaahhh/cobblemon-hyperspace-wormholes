@@ -11,13 +11,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Lets projectiles pass through another player's own Pokemon (OwnEncounters). */
+/** Lets projectiles pass through another player's own Pokemon. */
 @Mixin(Projectile.class)
 public abstract class BossPrizeHitMixin {
     @Inject(method = "canHitEntity", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$ownPrizeOnly(Entity target, CallbackInfoReturnable<Boolean> cir) {
         Projectile self = (Projectile) (Object) this;
-        if (OwnEncounters.hiddenFrom(target, self.getOwner()) || OwnEncounters.apart(self, target)) cir.setReturnValue(false);
+        if (OwnEncounters.hiddenFrom(target, self.getOwner()) || OwnEncounters.cannotInteract(self, target)) cir.setReturnValue(false);
     }
 
     @Inject(method = "onHit", at = @At("HEAD"))

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Catches placing that doesn't come through UltraNoUseOnMixin, like a lily pad on water. */
+/** Stops players from placing blocks in Ultra Space. */
 @Mixin(BlockItem.class)
 public class UltraNoPlacingMixin {
     @Inject(method = "place", at = @At("HEAD"), cancellable = true)

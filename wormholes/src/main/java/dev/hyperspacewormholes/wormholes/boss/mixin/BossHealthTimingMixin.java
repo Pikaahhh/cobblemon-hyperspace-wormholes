@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Makes a boss's HP bar drop when the hit lands, not when Showdown works it out. */
+/** Makes a boss's HP bar drop when the hit lands. */
 @Mixin(value = PokemonBattle.class, remap = false)
 public abstract class BossHealthTimingMixin {
     @Inject(method = "sendSidedUpdate", at = @At("HEAD"))

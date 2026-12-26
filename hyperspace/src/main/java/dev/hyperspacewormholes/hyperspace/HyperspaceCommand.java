@@ -1,6 +1,5 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.cobblemon.mod.common.api.types.ElementalType;
 import com.cobblemon.mod.common.pokemon.Species;
@@ -12,6 +11,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.boss.BossDefs;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -29,10 +29,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -44,7 +44,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-/** /hyperspace for operators. The test commands are only there with Wormholes.TEST_COMMANDS. */
+/** The /hyperspace command for operators. */
 public class HyperspaceCommand {
     private static final String[] BERRIES = {"occa", "passho", "wacan", "rindo", "yache", "chople", "kebia", "shuca",
             "coba", "payapa", "tanga", "charti", "kasib", "haban", "colbur", "babiri", "chilan", "roseli"};
@@ -72,7 +72,8 @@ public class HyperspaceCommand {
                             .then(Commands.argument("cleared", BoolArgumentType.bool())
                                     .executes(ctx -> bossCleared(ctx.getSource(), BoolArgumentType.getBool(ctx, "cleared"), null))
                                     .then(Commands.argument("targets", EntityArgument.players())
-                                            .executes(ctx -> bossCleared(ctx.getSource(), BoolArgumentType.getBool(ctx, "cleared"), EntityArgument.getPlayers(ctx, "targets"))))))
+                                            .executes(ctx -> bossCleared(ctx.getSource(), BoolArgumentType.getBool(ctx, "cleared"),
+                                                    EntityArgument.getPlayers(ctx, "targets"))))))
                     .then(Commands.literal("pity")
                             .executes(ctx -> showPity(ctx.getSource()))
                             .then(Commands.literal("set")
@@ -86,55 +87,50 @@ public class HyperspaceCommand {
     }
 
     private static void testCommands(LiteralArgumentBuilder<CommandSourceStack> root) {
-        root
-                        .then(Commands.literal("portal")
-                                .executes(ctx -> portal(ctx.getSource(), ""))
-                                .then(Commands.argument("options", StringArgumentType.greedyString())
-                                        .suggests(HyperspaceCommand::suggest)
-                                        .executes(ctx -> portal(ctx.getSource(), StringArgumentType.getString(ctx, "options")))))
-                        .then(Commands.literal("splicer")
-                                .executes(ctx -> {
-                                    Tasks.give(ctx.getSource().getPlayerOrException(), new ItemStack(ModItems.DISTORTION_SPLICER));
-                                    return 1;
-                                })
-                                .then(Commands.literal("hoopa").executes(ctx -> {
-                                    Tasks.give(ctx.getSource().getPlayerOrException(), DistortionSplicer.hoopaTest());
-                                    return 1;
-                                }))
-                                // a forced Hoopa splice at the nearest distortion
-                                .then(Commands.literal("open").executes(ctx -> {
-                                    ServerPlayer player = ctx.getSource().getPlayerOrException();
-                                    if (!player.level().dimension().equals(Level.OVERWORLD)) return 0;
-                                    Distortions.Distortion here = Distortions.nearest(player);
-                                    if (here == null || !Distortions.splice(player, here, true)) return 0;
-                                    Vec3 base = here.base();
-                                    player.teleportTo(base.x, base.y, base.z);
-                                    return 1;
-                                }))
-                                .then(Commands.literal("ready").executes(ctx -> HoopaEvent.ready(ctx.getSource().getPlayerOrException()) ? 1 : 0)))
-                        // pops the nearest ball and logs what it gave
-                        .then(Commands.literal("poptest").executes(ctx -> popTest(ctx.getSource())))
-                        .then(Commands.literal("summon")
-                                .then(Commands.argument("pokemon", StringArgumentType.greedyString())
-                                        .executes(ctx -> summon(ctx.getSource(), StringArgumentType.getString(ctx, "pokemon")))))
-                        .then(Commands.literal("donuts").executes(ctx -> {
-                            ServerPlayer player = ctx.getSource().getPlayerOrException();
-                            for (String berry : BERRIES) {
-                                ResourceLocation id = ResourceLocation.fromNamespaceAndPath("cobblemon", berry + "_berry");
-                                Tasks.give(player, DonutItem.withBerry(BuiltInRegistries.ITEM.get(id), 1));
-                            }
+        root.then(Commands.literal("portal")
+                        .executes(ctx -> portal(ctx.getSource(), ""))
+                        .then(Commands.argument("options", StringArgumentType.greedyString())
+                                .suggests(HyperspaceCommand::suggestPortal)
+                                .executes(ctx -> portal(ctx.getSource(), StringArgumentType.getString(ctx, "options")))))
+                .then(Commands.literal("splicer")
+                        .executes(ctx -> {
+                            Tasks.give(ctx.getSource().getPlayerOrException(), new ItemStack(ModItems.DISTORTION_SPLICER));
+                            return 1;
+                        })
+                        .then(Commands.literal("hoopa").executes(ctx -> {
+                            Tasks.give(ctx.getSource().getPlayerOrException(), DistortionSplicer.hoopaTest());
                             return 1;
                         }))
-                        // rebuilds this island as the Hoopa arena
-                        .then(Commands.literal("arena")
-                                .executes(ctx -> arena(ctx.getSource(), 104, 66.5, 180, 33))
-                                .then(Commands.literal("seat")
-                                        .executes(ctx -> arena(ctx.getSource(), 67, 22.5, 180, 3)))
-                                .then(Commands.literal("home")
-                                        .executes(ctx -> arena(ctx.getSource(), 68, 12.5, 0, 3))));
+                        .then(Commands.literal("open").executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            if (!player.level().dimension().equals(Level.OVERWORLD)) return 0;
+                            Distortions.Distortion here = Distortions.nearest(player);
+                            if (here == null || !Distortions.splice(player, here, true)) return 0;
+                            Vec3 base = here.base();
+                            player.teleportTo(base.x, base.y, base.z);
+                            return 1;
+                        }))
+                        .then(Commands.literal("ready").executes(ctx -> HoopaEvent.ready(ctx.getSource().getPlayerOrException()) ? 1 : 0)))
+                .then(Commands.literal("poptest").executes(ctx -> popTest(ctx.getSource())))
+                .then(Commands.literal("summon")
+                        .then(Commands.argument("pokemon", StringArgumentType.greedyString())
+                                .executes(ctx -> summon(ctx.getSource(), StringArgumentType.getString(ctx, "pokemon")))))
+                .then(Commands.literal("donuts").executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    for (String berry : BERRIES) {
+                        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("cobblemon", berry + "_berry");
+                        Tasks.give(player, DonutItem.withBerry(BuiltInRegistries.ITEM.get(id), 1));
+                    }
+                    return 1;
+                }))
+                .then(Commands.literal("arena")
+                        .executes(ctx -> arena(ctx.getSource(), 104, 66.5, 180, 33))
+                        .then(Commands.literal("seat")
+                                .executes(ctx -> arena(ctx.getSource(), 67, 22.5, 180, 3)))
+                        .then(Commands.literal("home")
+                                .executes(ctx -> arena(ctx.getSource(), 68, 12.5, 0, 3))));
     }
 
-    /** "dist=<blocks>" anywhere in the text sets how far ahead, 6 by default. */
     private static int summon(CommandSourceStack source, String text) throws CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         double distance = 6;
@@ -248,7 +244,8 @@ public class HyperspaceCommand {
 
     private static int clearDistortions(CommandSourceStack source, int radius) {
         if (radius < 0) return fail(source, "Cannot clear distortions in a negative radius.");
-        int cleared = source.getLevel().dimension().equals(Level.OVERWORLD) ? Distortions.clear(source.getLevel(), source.getPosition(), radius) : 0;
+        int cleared = source.getLevel().dimension().equals(Level.OVERWORLD)
+                ? Distortions.clear(source.getLevel(), source.getPosition(), radius) : 0;
         if (cleared == 0) return fail(source, "There are no distortions nearby.");
         source.sendSuccess(() -> Component.literal("Cleared " + cleared + (cleared == 1 ? " distortion." : " distortions.")), true);
         return cleared;
@@ -334,7 +331,11 @@ public class HyperspaceCommand {
         } else if (!before.contains("boss=")) {
             boolean chosen = before.contains("type") || before.contains("legendary=") || before.contains("megaPokemon=");
             for (String option : DISTORTION_OPTIONS) {
-                boolean allowed = option.equals("star=") ? !before.contains("star=") : option.equals("boss=") ? before.isEmpty() : !chosen;
+                boolean allowed = switch (option) {
+                    case "star=" -> !before.contains("star=");
+                    case "boss=" -> before.isEmpty();
+                    default -> !chosen;
+                };
                 if (allowed && option.startsWith(last)) here.suggest(option);
             }
         }
@@ -436,7 +437,7 @@ public class HyperspaceCommand {
         return 0;
     }
 
-    private static CompletableFuture<Suggestions> suggest(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+    private static CompletableFuture<Suggestions> suggestPortal(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
         String input = builder.getRemaining();
         int start = input.lastIndexOf(' ') + 1;
         String last = input.substring(start);

@@ -1,8 +1,5 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
-import dev.hyperspacewormholes.wormholes.modes.HwModes;
-import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.CobblemonEntities;
 import com.cobblemon.mod.common.api.Priority;
@@ -16,25 +13,30 @@ import com.cobblemon.mod.common.pokemon.FormData;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
 import com.cobblemon.mod.common.pokemon.properties.UncatchableProperty;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.hyperspacewormholes.wormholes.GameplayConfig;
+import dev.hyperspacewormholes.wormholes.PokemonEntry;
+import dev.hyperspacewormholes.wormholes.PokemonTags;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
+import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
 import kotlin.Unit;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.Resource;
-import net.minecraft.server.packs.resources.ResourceManager;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -48,7 +50,6 @@ import net.minecraft.world.phys.AABB;
 
 import java.io.Reader;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -60,7 +61,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
-/** Wild Pokemon and bosses in Hyperspace. Each trip gets its own small pool, picked by type and stars. */
+/** Spawns the wild Pokemon and bosses in Hyperspace. */
 public class Spawns {
     public static int maxNearby = 9;
     private static final int[] POOL_SIZES = {3, 2, 2, 1};
@@ -90,6 +91,7 @@ public class Spawns {
     public static final String MEGA = "hyperspace_mega";
     public static final String OWNER = "hyperspace_owner";
     public static final String REVERT = "hyperspace_revert";
+    public static final String OWN_SIZE = "hyperspace_own_size";
     public static final Set<String> PARADOX_LEGENDS = Set.of("walkingwake", "ironleaves", "gougingfire", "ragingbolt",
             "ironboulder", "ironcrown");
     private static final Map<String, String[]> STRONGEST = Map.ofEntries(
@@ -108,18 +110,14 @@ public class Spawns {
     private static List<Listed> tagged = List.of();
     private static List<Listed> legendTagged = List.of();
     private static final Map<String, List<List<Listed>>> pools = new HashMap<>();
+    private static final Map<String, Boolean> wholeLists = new HashMap<>();
     private static int loads;
     private static final Map<Integer, Integer> sweeping = new HashMap<>();
 
-    /**
-     * One entry of the hyperspace or legendaries list: a species, then any words for PokemonProperties ("vulpix
-     * alolan"). form is the one those words name, or null.
-     */
-    public record Listed(Species species, String words, FormData form) {
-        /** How a trip's legendary is saved. */
+    public record Listed(Species species, String words, FormData form, PokemonEntry entry) {
         public String name() {
-            String path = species.getResourceIdentifier().getPath();
-            return words.isEmpty() ? path : path + " " + words;
+            String id = species.getResourceIdentifier().toString().replaceFirst("^cobblemon:", "");
+            return words.isEmpty() ? id : id + " " + words;
         }
 
         public String properties() {
@@ -134,7 +132,6 @@ public class Spawns {
             return form == null ? species.getPrimaryType() : form.getPrimaryType();
         }
 
-        /** What the maps are sent: the species id, then the form's aspects. */
         String shown() {
             String id = species.getResourceIdentifier().toString();
             return form == null || form.getAspects().isEmpty() ? id : id + " " + String.join(" ", form.getAspects());
@@ -145,8 +142,12 @@ public class Spawns {
             return stats.values().stream().mapToInt(Integer::intValue).sum();
         }
 
-        public Pokemon create(int level) {
-            return words.isEmpty() ? species.create(level) : PokemonProperties.Companion.parse(properties() + " level=" + level).create();
+        public Pokemon create(int level, RandomSource random) {
+            int own = entry.level(level, random);
+            if (words.isEmpty()) return species.create(own);
+            PokemonProperties properties = PokemonProperties.Companion.parse(properties());
+            properties.setLevel(own);
+            return properties.create();
         }
     }
 
@@ -166,10 +167,11 @@ public class Spawns {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> load(server.getResourceManager()));
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> load(server.getResourceManager()));
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-            if (!level.dimension().equals(Hyperspace.HYPERSPACE) || !(entity instanceof PokemonEntity pokemon) || !pokemon.getPokemon().isWild()) return;
-            // the Hoopa event's Pokemon aren't island spawns
+            if (!level.dimension().equals(Hyperspace.HYPERSPACE)) return;
+            if (!(entity instanceof PokemonEntity pokemon) || !pokemon.getPokemon().isWild()) return;
             if (HoopaEvent.ours(entity)) return;
-            if (Zones.leftover(entity.blockPosition(), pokemon.getPokemon().getPersistentData().getLong(BORN))) leftovers.add(entity);
+            long born = pokemon.getPokemon().getPersistentData().getLong(BORN);
+            if (Zones.leftover(entity.blockPosition(), born)) leftovers.add(entity);
         });
     }
 
@@ -181,8 +183,10 @@ public class Spawns {
         echoes.removeIf(echo -> {
             if (now < echo.at()) return false;
             ServerPlayer player = echo.player();
-            if (!player.isRemoved()) player.connection.send(new ClientboundSoundPacket(echo.sound(), SoundSource.NEUTRAL,
-                    player.getX(), player.getY(), player.getZ(), echo.volume(), 1f, player.getRandom().nextLong()));
+            if (!player.isRemoved()) {
+                player.connection.send(new ClientboundSoundPacket(echo.sound(), SoundSource.NEUTRAL,
+                        player.getX(), player.getY(), player.getZ(), echo.volume(), 1f, player.getRandom().nextLong()));
+            }
             return true;
         });
 
@@ -192,7 +196,7 @@ public class Spawns {
         if (now % 5 == 0) {
             sweeping.entrySet().removeIf(entry -> {
                 AABB box = new AABB(Zones.middle(entry.getKey())).inflate(48, 64, 48);
-                for (Entity entity : hyperspace.getEntities((Entity) null, box, e -> e instanceof ItemEntity || e instanceof ExperienceOrb)) entity.discard();
+                for (Entity entity : hyperspace.getEntities((Entity) null, box, Spawns::isLoose)) entity.discard();
                 entry.setValue(entry.getValue() - 5);
                 return entry.getValue() <= 0;
             });
@@ -220,12 +224,13 @@ public class Spawns {
                 trip.megaPending = false;
                 data.setDirty();
             }
-            if (trip != null && !trip.legendaryDone && trip.legendaryPending) spawnLegendary(hyperspace, data, trip);
+            if (trip != null && !trip.legendaryDone && trip.legendaryPending) spawnLegendary(hyperspace, data, trip, player);
             if (ownsBoss(hyperspace, player) || trip != null && !trip.legendaryDone && trip.legendaryPending) continue;
             if (trip != null && now - arrived.computeIfAbsent(player.getUUID(), id -> now) < 60) continue;
 
             int nearby = (int) wild(hyperspace).stream().filter(entity -> entity.distanceToSqr(player) < 32 * 32).count();
-            for (int i = 0; i < 2 && nearby < (trip == null ? maxNearby : trip.powers.nearbyCap(maxNearby)); i++) {
+            int cap = trip == null ? maxNearby : trip.powers.nearbyCap(maxNearby);
+            for (int i = 0; i < 2 && nearby < cap; i++) {
                 if (spawn(hyperspace, player, trip)) nearby++;
             }
         }
@@ -238,9 +243,13 @@ public class Spawns {
     private static void clearLooseItems(ServerLevel level) {
         List<Entity> loose = new ArrayList<>();
         for (Entity entity : level.getAllEntities()) {
-            if ((entity instanceof ItemEntity || entity instanceof ExperienceOrb) && level.getNearestPlayer(entity, 64) == null) loose.add(entity);
+            if (isLoose(entity) && level.getNearestPlayer(entity, 64) == null) loose.add(entity);
         }
         for (Entity entity : loose) entity.discard();
+    }
+
+    private static boolean isLoose(Entity entity) {
+        return entity instanceof ItemEntity || entity instanceof ExperienceOrb;
     }
 
     public static boolean isBoss(Pokemon pokemon) {
@@ -279,34 +288,46 @@ public class Spawns {
         RandomSource random = level.getRandom();
         BlockPos pos = findSpot(level, player.blockPosition(), random);
         if (pos == null) return false;
-        List<List<Listed>> buckets = pool(trip);
-        Listed picked = pickSpecies(buckets, rarity(trip), random);
+        List<List<Listed>> buckets = pool(trip).stream()
+                .map(bucket -> bucket.stream().filter(listed -> listed.entry().allows(player)).toList())
+                .toList();
+        Listed picked = pickSpecies(buckets, rarity(trip), wholeList(trip), random);
         if (picked == null) return false;
         if ((buckets.get(2).contains(picked) || buckets.get(3).contains(picked)) && random.nextFloat() < herdChance) {
             return spawnHerd(level, picked, pos, trip, random);
         }
-        Pokemon pokemon = picked.create(level(stars(trip), random));
-        if (random.nextFloat() < alphaChance(trip) && WormholePokemon.mayBeAlpha(level.getServer(), picked.species())) pokemon.setAlpha(true);
-        rollShiny(pokemon, trip, random);
-        rollSize(pokemon, trip, random);
+        Pokemon pokemon = picked.create(level(stars(trip), random), random);
+        if (picked.entry().set().isAlpha() == null && random.nextFloat() < alphaChance(trip)
+                && WormholePokemon.mayBeAlpha(level.getServer(), picked.species())) {
+            pokemon.setAlpha(true);
+        }
+        rollShiny(pokemon, picked, trip, random);
+        rollSize(pokemon, picked, trip, random);
         return place(level, pokemon, pos, random) != null;
     }
 
     private static boolean spawnHerd(ServerLevel level, Listed picked, BlockPos pos, WorldData.Trip trip, RandomSource random) {
         List<Listed> kinds = herdKinds(picked);
-        Pokemon leader = picked.create(DonutBoosts.maxLevel(stars(trip)));
-        if (WormholePokemon.mayBeAlpha(level.getServer(), picked.species())) leader.setAlpha(true);
-        PokemonProperties.Companion.parse("held_item=cobblemon:" + picked.primaryType().getName().toLowerCase(Locale.ROOT) + "_gem").apply(leader);
-        rollShiny(leader, trip, random);
+        Pokemon leader = picked.create(DonutBoosts.maxLevel(stars(trip)), random);
+        if (picked.entry().set().isAlpha() == null
+                && WormholePokemon.mayBeAlpha(level.getServer(), picked.species())) {
+            leader.setAlpha(true);
+        }
+        if (picked.entry().set().getHeldItem() == null) {
+            String type = picked.primaryType().getName().toLowerCase(Locale.ROOT);
+            PokemonProperties.Companion.parse("held_item=cobblemon:" + type + "_gem").apply(leader);
+        }
+        rollShiny(leader, picked, trip, random);
         PokemonEntity head = place(level, leader, pos, random);
         if (head == null) return false;
         int followers = 3 + random.nextInt(3);
         for (int i = 0; i < followers; i++) {
             BlockPos spot = findSpot(level, pos, random);
             if (spot == null) continue;
-            Pokemon follower = kinds.get(random.nextInt(kinds.size())).create(level(stars(trip), random));
-            rollShiny(follower, trip, random);
-            rollSize(follower, trip, random);
+            Listed kind = kinds.get(random.nextInt(kinds.size()));
+            Pokemon follower = kind.create(level(stars(trip), random), random);
+            rollShiny(follower, kind, trip, random);
+            rollSize(follower, kind, trip, random);
             follower.getPersistentData().putUUID(HERD, head.getUUID());
             place(level, follower, spot, random);
         }
@@ -318,19 +339,19 @@ public class Spawns {
         return min + random.nextInt(DonutBoosts.maxLevel(stars) - min + 1);
     }
 
-    /**
-     * The leader's pre-evolutions, or its own kind if it has none. Alolan Ninetales brings Alolan Vulpix, but
-     * Hisuian Typhlosion brings a regular Quilava as it has no Hisuian form.
-     */
     static List<Listed> herdKinds(Listed leader) {
         Species species = leader.species();
         List<Listed> kinds = new ArrayList<>();
         Species current = species;
         while (current.getPreEvolution() != null) {
             Species pre = current.getPreEvolution().getSpecies();
-            if (pre == null || !pre.getImplemented() || pre == species || kinds.stream().anyMatch(kind -> kind.species().equals(pre))) break;
-            Listed same = leader.words().isEmpty() ? null : listed(pre.getResourceIdentifier() + " " + leader.words(), null);
-            kinds.add(same != null && same.form() != null ? same : new Listed(pre, "", null));
+            if (pre == null || !pre.getImplemented() || pre == species) break;
+            if (kinds.stream().anyMatch(kind -> kind.species().equals(pre))) break;
+            Listed same = listed((pre.getResourceIdentifier() + " " + leader.words()).replaceAll(" [^ ]*=[^ ]*", ""));
+            if (same == null || same.form() == null) {
+                same = new Listed(pre, "", null, PokemonEntry.of(pre.getResourceIdentifier().toString()));
+            }
+            kinds.add(same);
             current = pre;
         }
         if (kinds.isEmpty()) kinds.add(leader);
@@ -353,31 +374,38 @@ public class Spawns {
         }
     }
 
-    private static void rollShiny(Pokemon pokemon, WorldData.Trip trip, RandomSource random) {
+    private static void rollShiny(Pokemon pokemon, Listed listed, WorldData.Trip trip, RandomSource random) {
+        if (listed.entry().set().getShiny() != null) return;
         int rolls = trip == null ? 1 : Math.max(1, trip.shiny);
-        if (random.nextFloat() < rolls / Math.max(1f, Cobblemon.INSTANCE.getConfig().getShinyRate())) pokemon.setShiny(true);
+        if (random.nextFloat() < rolls / Math.max(1f, Cobblemon.INSTANCE.getConfig().getShinyRate())) {
+            pokemon.setShiny(true);
+        }
     }
 
-    private static void rollSize(Pokemon pokemon, WorldData.Trip trip, RandomSource random) {
-        if (trip != null) trip.powers.size(pokemon, random);
+    private static void rollSize(Pokemon pokemon, Listed listed, WorldData.Trip trip, RandomSource random) {
+        if (trip != null && listed.entry().set().getScaleModifier() == null) trip.powers.size(pokemon, random);
     }
 
     public static float alphaChance(WorldData.Trip trip) {
         return trip == null ? DonutBoosts.ALPHA_CHANCE : trip.alphaChance;
     }
 
-    private static void spawnLegendary(ServerLevel level, WorldData data, WorldData.Trip starterTrip) {
+    private static void spawnLegendary(ServerLevel level, WorldData data, WorldData.Trip starterTrip, ServerPlayer starter) {
         RandomSource random = level.getRandom();
-        Listed legend = starterTrip.legendarySpecies != null ? listed(starterTrip.legendarySpecies, null) : null;
-        if (legend == null) legend = pickLegendary(types(starterTrip), random);
-        if (legend == null) return;
+        Listed legend = starterTrip.legendarySpecies != null ? namedLegendary(starterTrip.legendarySpecies) : null;
+        if (legend == null) legend = pickLegendary(types(starterTrip), starter, random);
+        if (legend == null) {
+            starterTrip.legendaryDone = true;
+            starterTrip.legendaryPending = false;
+            data.setDirty();
+            return;
+        }
         Species species = legend.species();
         List<BlockPos> taken = new ArrayList<>(wild(level).stream().filter(entity -> isBoss(entity.getPokemon()))
                 .map(Entity::blockPosition).toList());
         for (ServerPlayer player : level.players()) {
             WorldData.Trip trip = data.trips.get(player.getUUID());
             if (trip == null || trip.island != starterTrip.island || trip.legendaryDone) continue;
-            // in Progression, none until the player has beaten Hoopa
             if (!HwModes.hyperspaceLegendaryAvailable(player)) {
                 trip.legendaryDone = true;
                 trip.legendaryPending = false;
@@ -394,7 +422,6 @@ public class Spawns {
             trip.legendaryDone = true;
             trip.legendaryPending = false;
             data.setDirty();
-            // Standard gives this on arrival (Trips)
             if (HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
             announce(level, player, species, random);
             OtherPlayersLegendaries.sync(level);
@@ -403,20 +430,28 @@ public class Spawns {
 
     private static Pokemon boss(Listed legend, WorldData.Trip trip, ServerPlayer owner, RandomSource random) {
         Species species = legend.species();
-        Pokemon pokemon = legend.create(level(stars(trip), random));
+        PokemonProperties set = legend.entry().set();
+        Pokemon pokemon = legend.create(level(stars(trip), random), random);
         PokemonProperties.Companion.parse("ability=" + GUARD).apply(pokemon);
-        // a form named in the list is kept, so only a bare species rolls for its strongest one
-        String[] forms = legend.words().isEmpty() ? STRONGEST.get(species.getResourceIdentifier().getPath()) : null;
-        if (forms != null) {
-            PokemonProperties.Companion.parse(forms[RandomSource.create(trip.poolSeed).nextInt(forms.length - 1)]).apply(pokemon);
+        String[] forms = legend.form() == null ? STRONGEST.get(species.getResourceIdentifier().getPath()) : null;
+        if (forms != null && !legend.words().contains(forms[0].split("=")[0] + "=")) {
+            int form = RandomSource.create(trip.poolSeed).nextInt(forms.length - 1);
+            PokemonProperties.Companion.parse(forms[form]).apply(pokemon);
             pokemon.getPersistentData().putString(REVERT, forms[forms.length - 1]);
         }
         pokemon.getPersistentData().putBoolean(BOSS, true);
         pokemon.getPersistentData().putUUID(OWNER, owner.getUUID());
-        if (random.nextFloat() < Math.max(alphaChance(trip), trip.legendaryAlpha) && WormholePokemon.mayBeAlpha(owner.server, species)) pokemon.setAlpha(true);
-        pokemon.setScaleModifier(2f);
+        if (set.isAlpha() == null && random.nextFloat() < Math.max(alphaChance(trip), trip.legendaryAlpha)
+                && WormholePokemon.mayBeAlpha(owner.server, species)) {
+            pokemon.setAlpha(true);
+        }
+        if (set.getScaleModifier() == null) pokemon.setScaleModifier(2f);
+        else pokemon.getPersistentData().putBoolean(OWN_SIZE, true);
         int rolls = Math.max(1, trip.shiny);
-        if (random.nextFloat() < rolls / GameplayConfig.specialShinyRate(GameplayConfig.get().hyperspaceLegendaryShinyOneIn)) pokemon.setShiny(true);
+        if (set.getShiny() == null && random.nextFloat()
+                < rolls / GameplayConfig.specialShinyRate(GameplayConfig.get().hyperspaceLegendaryShinyOneIn)) {
+            pokemon.setShiny(true);
+        }
         pokemon.setCurrentHealth(pokemon.getMaxHealth());
         return pokemon;
     }
@@ -426,7 +461,8 @@ public class Spawns {
                 ? ResourceLocation.fromNamespaceAndPath("cobblemon", "pokemon." + species.getResourceIdentifier().getPath() + ".cry")
                 : Hyperspace.id("cry." + species.getNationalPokedexNumber());
         Holder<SoundEvent> sound = Holder.direct(SoundEvent.createVariableRangeEvent(cry));
-        player.connection.send(new ClientboundSoundPacket(sound, SoundSource.NEUTRAL, player.getX(), player.getY(), player.getZ(), 1f, 1f, random.nextLong()));
+        player.connection.send(new ClientboundSoundPacket(sound, SoundSource.NEUTRAL,
+                player.getX(), player.getY(), player.getZ(), 1f, 1f, random.nextLong()));
         for (int i = 0; i < ECHOES.length; i++) {
             echoes.add(new Echo(player, sound, level.getServer().getTickCount() + 8 * (i + 1), ECHOES[i]));
         }
@@ -440,10 +476,10 @@ public class Spawns {
 
     public static List<MegaForm> megaForms() {
         List<MegaForm> megas = new ArrayList<>();
-        for (Species s : PokemonSpecies.getImplemented()) {
-            for (FormData form : s.getForms()) {
+        for (Species species : PokemonSpecies.getImplemented()) {
+            for (FormData form : species.getForms()) {
                 for (String aspect : form.getAspects()) {
-                    if (aspect.startsWith("mega") && megaAllowed(s, aspect)) megas.add(new MegaForm(s, form, aspect));
+                    if (aspect.startsWith("mega") && megaAllowed(species, aspect)) megas.add(new MegaForm(species, form, aspect));
                 }
             }
         }
@@ -452,19 +488,25 @@ public class Spawns {
 
     private static void loadMegas(ResourceManager resources) {
         Set<String> found = new HashSet<>(EXTRA_MEGAS);
-        for (Map.Entry<ResourceLocation, List<Resource>> entry : resources.listResourceStacks("mega_showdown/mega", path -> path.getPath().endsWith(".json")).entrySet()) {
+        Map<ResourceLocation, List<Resource>> files = resources.listResourceStacks("mega_showdown/mega",
+                path -> path.getPath().endsWith(".json"));
+        for (Map.Entry<ResourceLocation, List<Resource>> entry : files.entrySet()) {
             Resource file = null;
             for (Resource resource : entry.getValue()) {
-                for (String mod : MEGA_MODS) if (resource.sourcePackId().contains(mod)) file = resource;
+                for (String mod : MEGA_MODS) {
+                    if (resource.sourcePackId().contains(mod)) file = resource;
+                }
             }
             if (file == null) continue;
             try (Reader reader = file.openAsReader()) {
                 JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                for (JsonElement apply : json.getAsJsonObject("aspect_conditions").getAsJsonObject("apply").getAsJsonArray("aspects")) {
-                    String aspect = apply.getAsString();
+                JsonObject applied = json.getAsJsonObject("aspect_conditions").getAsJsonObject("apply");
+                for (JsonElement element : applied.getAsJsonArray("aspects")) {
+                    String aspect = element.getAsString();
                     if (!aspect.startsWith("mega_evolution=")) continue;
                     for (JsonElement name : json.getAsJsonArray("pokemons")) {
-                        found.add(name.getAsString().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + " " + aspect.substring("mega_evolution=".length()));
+                        String species = name.getAsString().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                        found.add(species + " " + aspect.substring("mega_evolution=".length()));
                     }
                 }
             } catch (Exception e) {
@@ -478,79 +520,43 @@ public class Spawns {
         allowedMegas = found;
     }
 
-    public static List<String> readTag(ResourceManager resources, String path) {
-        List<String> names = new ArrayList<>();
-        for (Resource resource : resources.getResourceStack(Hyperspace.id(path))) {
-            try (Reader reader = resource.openAsReader()) {
-                JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                if (json.has("replace") && json.get("replace").getAsBoolean()) names.clear();
-                for (JsonElement value : json.getAsJsonArray("values")) names.add(value.getAsString());
-            } catch (Exception e) {
-                Hyperspace.LOGGER.warn("Couldn't read the Pokemon tag {} from {}", path, resource.sourcePackId(), e);
-            }
-        }
-        return names;
-    }
-
-    private static List<Listed> listed(List<String> entries, String list) {
+    private static List<Listed> read(String tag) {
         List<Listed> found = new ArrayList<>();
-        for (String entry : entries) {
-            Listed listed = listed(entry, list);
-            if (listed != null && listed.species().getImplemented() && !found.contains(listed)) found.add(listed);
+        for (PokemonEntry entry : PokemonTags.get(Hyperspace.id(tag))) {
+            Listed listed = entry.check(tag + ".json", true) ? listed(entry) : null;
+            if (listed != null && listed.species().getImplemented()) found.add(listed);
         }
         return found;
     }
 
-    /** Same format as the wormhole lists. list is the file's name for warnings, or null to log nothing. */
-    static Listed listed(String entry, String list) {
-        String[] parts = entry.trim().toLowerCase(Locale.ROOT).split("\\s+");
-        Species species = find(parts[0]);
-        if (species == null) {
-            if (list != null) Hyperspace.LOGGER.warn("{}: no Pokemon called {}, skipping \"{}\"", list, parts[0], entry);
-            return null;
-        }
-        FormData form = null;
-        List<String> unknown = new ArrayList<>();
-        for (int i = 1; i < parts.length; i++) {
-            boolean known = parts[i].contains("=");
-            for (FormData f : species.getForms()) {
-                if (f.getAspects().contains(parts[i])) {
-                    form = f;
-                    known = true;
-                }
-            }
-            if (!known) unknown.add(parts[i]);
-        }
-        Listed listed = new Listed(species, String.join(" ", Arrays.asList(parts).subList(1, parts.length)), form);
-        if (listed.words().isEmpty()) return listed;
-        try {
-            PokemonProperties.Companion.parse(listed.properties());
-        } catch (RuntimeException e) {
-            if (list != null) Hyperspace.LOGGER.warn("{}: couldn't read \"{}\" ({}), skipping it", list, entry, e.getMessage());
-            return null;
-        }
-        if (list != null && !unknown.isEmpty()) {
-            Hyperspace.LOGGER.warn("{}: {} has no form with the aspect {} (in \"{}\")", list,
-                    species.getResourceIdentifier().getPath(), String.join(" ", unknown), entry);
-        }
-        return listed;
+    private static Listed listed(PokemonEntry entry) {
+        Species species = entry.species();
+        return species == null ? null : new Listed(species, entry.words(), entry.form(species), entry);
     }
 
-    private static Species find(String name) {
-        if (name.isEmpty()) return null;
-        try {
-            return name.contains(":") ? PokemonSpecies.getByIdentifier(ResourceLocation.parse(name)) : PokemonSpecies.getByName(name);
-        } catch (RuntimeException e) {
-            return null;
+    static Listed listed(String name) {
+        return listed(PokemonEntry.of(name));
+    }
+
+    private static Listed namedLegendary(String name) {
+        Listed plain = listed(name);
+        for (Listed legend : legendTagged) {
+            if (legend.name().equals(name)) return legend;
         }
+        if (plain == null || !plain.words().isEmpty()) return plain;
+        for (Listed legend : legendTagged) {
+            if (legend.species().equals(plain.species()) && legend.form() == null) return legend;
+        }
+        return plain;
     }
 
     private static void load(ResourceManager resources) {
         loadMegas(resources);
-        tagged = listed(readTag(resources, "tags/pokemon/hyperspace.json"), "hyperspace.json");
+        tagged = read("hyperspace");
         pools.clear();
+        wholeLists.clear();
         loads++;
-        legendTagged = listed(readTag(resources, "tags/pokemon/legendaries.json"), "legendaries.json");
+        legendTagged = read("legendaries");
     }
 
     private static boolean megaAllowed(Species species, String aspect) {
@@ -593,23 +599,40 @@ public class Spawns {
         return level.addFreshEntity(entity) ? entity : null;
     }
 
-    private static Listed pickSpecies(List<List<Listed>> buckets, int rarity, RandomSource random) {
-        float[] weights = weights(rarity);
+    private static Listed pickSpecies(List<List<Listed>> buckets, int rarity, boolean weigh, RandomSource random) {
+        float[] chances = bucketChances(buckets, rarity, weigh);
         float roll = random.nextFloat();
         int bucket = 0;
-        while (bucket < 3 && roll >= weights[bucket]) {
-            roll -= weights[bucket];
+        while (bucket < 3 && roll >= chances[bucket]) {
+            roll -= chances[bucket];
             bucket++;
         }
         int found = nonEmpty(buckets, bucket);
         if (found < 0) return null;
         List<Listed> pool = buckets.get(found);
-        return pool.get(random.nextInt(pool.size()));
+        return weigh ? weighted(pool, random) : pool.get(random.nextInt(pool.size()));
+    }
+
+    private static Listed weighted(List<Listed> pool, RandomSource random) {
+        double first = pool.get(0).entry().weight();
+        if (pool.stream().allMatch(listed -> listed.entry().weight() == first)) {
+            return pool.get(random.nextInt(pool.size()));
+        }
+        double roll = random.nextDouble() * pool.stream().mapToDouble(listed -> listed.entry().weight()).sum();
+        for (Listed listed : pool) {
+            roll -= listed.entry().weight();
+            if (roll < 0) return listed;
+        }
+        return pool.get(pool.size() - 1);
     }
 
     private static int nonEmpty(List<List<Listed>> buckets, int bucket) {
-        for (int i = bucket; i >= 0; i--) if (!buckets.get(i).isEmpty()) return i;
-        for (int i = 0; i < 4; i++) if (!buckets.get(i).isEmpty()) return i;
+        for (int i = bucket; i >= 0; i--) {
+            if (!buckets.get(i).isEmpty()) return i;
+        }
+        for (int i = 0; i < 4; i++) {
+            if (!buckets.get(i).isEmpty()) return i;
+        }
         return -1;
     }
 
@@ -632,24 +655,28 @@ public class Spawns {
                 || species.getLabels().contains("legendary") || species.getLabels().contains("mythical");
     }
 
-    /** In Cobblemon's species order. */
     public static List<Listed> legendPool() {
         List<Listed> pool = new ArrayList<>();
         boolean monuments = GameplayConfig.get().leaveToMonuments() && FabricLoader.getInstance().isModLoaded("legendarymonuments");
         for (Species species : PokemonSpecies.getImplemented()) {
             String path = species.getResourceIdentifier().getPath();
             if (NOT_SPAWNED.contains(path) || monuments && MONUMENT_LEGENDS.contains(path)) continue;
-            if (!species.getBehaviour().getMoving().getWalk().getCanWalk() && !species.getBehaviour().getMoving().getFly().getCanFly()) continue;
-            for (Listed legend : legendTagged) if (legend.species().equals(species)) pool.add(legend);
+            if (!species.getBehaviour().getMoving().getWalk().getCanWalk()
+                    && !species.getBehaviour().getMoving().getFly().getCanFly()) {
+                continue;
+            }
+            for (Listed legend : legendTagged) {
+                if (legend.species().equals(species)) pool.add(legend);
+            }
         }
         return pool;
     }
 
-    public static Listed pickLegendary(List<String> types, RandomSource random) {
-        List<Listed> any = legendPool();
+    public static Listed pickLegendary(List<String> types, ServerPlayer player, RandomSource random) {
+        List<Listed> any = legendPool().stream().filter(legend -> legend.entry().allows(player)).toList();
         List<Listed> matching = any.stream().filter(legend -> hasType(legend.types(), types)).toList();
         List<Listed> pool = matching.isEmpty() ? any : matching;
-        return pool.isEmpty() ? null : pool.get(random.nextInt(pool.size()));
+        return pool.isEmpty() ? null : weighted(pool, random);
     }
 
     public static int stars(WorldData.Trip trip) {
@@ -657,24 +684,37 @@ public class Spawns {
     }
 
     public static List<List<Listed>> pool(WorldData.Trip trip) {
-        int tier = tier(stars(trip));
+        if (pools.size() > MAX_POOLS) {
+            pools.clear();
+            wholeLists.clear();
+        }
+        return pools.computeIfAbsent(poolKey(trip),
+                key -> pick(types(trip), tier(stars(trip)), trip == null ? 0 : trip.poolSeed));
+    }
+
+    private static String poolKey(WorldData.Trip trip) {
+        return tier(stars(trip)) + " " + types(trip) + " " + (trip == null ? 0 : trip.poolSeed);
+    }
+
+    static boolean wholeList(WorldData.Trip trip) {
+        List<List<Listed>> buckets = pool(trip);
         List<String> types = types(trip);
-        long seed = trip == null ? 0 : trip.poolSeed;
-        if (pools.size() > MAX_POOLS) pools.clear();
-        return pools.computeIfAbsent(tier + " " + types + " " + seed, key -> pick(types, tier, seed));
+        int tier = tier(stars(trip));
+        return wholeLists.computeIfAbsent(poolKey(trip),
+                key -> candidates(entry -> hasType(entry.types(), types) && fits(entry.species(), tier), buckets).isEmpty());
     }
 
     static List<List<Listed>> roll(int stars, List<String> types, long seed) {
         return pick(types, tier(Math.max(1, stars)), seed);
     }
 
-    /** Goes up every time the lists are read. */
     static int loads() {
         return loads;
     }
 
     private static int tier(int stars) {
-        return stars <= 1 ? 0 : stars == 2 ? 1 : 2;
+        if (stars <= 1) return 0;
+        return stars == 2 ? 1 : 2;
     }
 
     private static List<List<Listed>> pick(List<String> types, int tier, long seed) {
@@ -682,7 +722,10 @@ public class Spawns {
         List<List<Listed>> buckets = new ArrayList<>();
         for (int i = 0; i < 4; i++) buckets.add(new ArrayList<>());
         fill(buckets, candidates(entry -> hasType(entry.types(), types) && fits(entry.species(), tier), buckets), random);
-        if (missing(buckets)) fill(buckets, candidates(entry -> hasType(entry.types(), types) && !entry.species().getLabels().contains("baby"), buckets), random);
+        if (missing(buckets)) {
+            fill(buckets, candidates(entry -> hasType(entry.types(), types)
+                    && !entry.species().getLabels().contains("baby"), buckets), random);
+        }
         if (missing(buckets)) fill(buckets, candidates(entry -> fits(entry.species(), tier), buckets), random);
         return buckets;
     }
@@ -702,7 +745,8 @@ public class Spawns {
             int band = b;
             List<Listed> natives = new ArrayList<>(left.stream().filter(entry -> band(entry.bst()) == band).toList());
             while (buckets.get(b).size() < POOL_SIZES[b] && !natives.isEmpty()) {
-                Listed chosen = natives.remove(random.nextInt(natives.size()));
+                Listed chosen = weighted(natives, random);
+                natives.remove(chosen);
                 left.remove(chosen);
                 buckets.get(b).add(chosen);
             }
@@ -755,18 +799,33 @@ public class Spawns {
     }
 
     private static float[] weights(int rarity) {
-        float[] weights = {60f, 28f * (float) Math.pow(1.2, rarity), 10f * (float) Math.pow(1.35, rarity), 2f * (float) Math.pow(1.5, rarity)};
+        float[] weights = {60f, 28f * (float) Math.pow(1.2, rarity), 10f * (float) Math.pow(1.35, rarity),
+                2f * (float) Math.pow(1.5, rarity)};
         float total = weights[0] + weights[1] + weights[2] + weights[3];
         for (int i = 0; i < 4; i++) weights[i] /= total;
         return weights;
     }
 
-    public static float[] bucketChances(List<List<Listed>> buckets, int rarity) {
+    public static float[] bucketChances(List<List<Listed>> buckets, int rarity, boolean weigh) {
         float[] chances = weights(rarity);
         float[] result = new float[4];
         for (int i = 0; i < 4; i++) {
             int target = nonEmpty(buckets, i);
             if (target >= 0) result[target] += chances[i];
+        }
+        if (!weigh) return result;
+        float before = 0;
+        float after = 0;
+        for (int i = 0; i < 4; i++) {
+            before += result[i];
+            if (result[i] > 0) {
+                result[i] *= (float) buckets.get(i).stream()
+                        .mapToDouble(listed -> listed.entry().weight()).average().orElse(1);
+            }
+            after += result[i];
+        }
+        if (after > 0) {
+            for (int i = 0; i < 4; i++) result[i] *= before / after;
         }
         return result;
     }
@@ -777,7 +836,7 @@ public class Spawns {
             if (name == null) continue;
             Species next = name.contains(":")
                     ? PokemonSpecies.getByIdentifier(ResourceLocation.parse(name))
-                    : PokemonSpecies.getByName(name.toLowerCase());
+                    : PokemonSpecies.getByName(name.toLowerCase(Locale.ROOT));
             if (next != null && next.getImplemented()) return true;
         }
         return false;
@@ -785,7 +844,7 @@ public class Spawns {
 
     private static boolean hasType(Iterable<ElementalType> speciesTypes, List<String> types) {
         for (ElementalType type : speciesTypes) {
-            if (types.contains(type.getName().toLowerCase())) return true;
+            if (types.contains(type.getName().toLowerCase(Locale.ROOT))) return true;
         }
         return false;
     }
@@ -804,10 +863,10 @@ public class Spawns {
     }
 
     private static BlockPos middleSpot(ServerLevel level, BlockPos middle, List<BlockPos> taken) {
-        for (int r = 0; r <= 12; r++) {
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+        for (int radius = 0; radius <= 12; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
                     for (int dy = 8; dy >= -8; dy--) {
                         BlockPos pos = middle.offset(dx, dy, dz);
                         if (taken.stream().anyMatch(other -> other.distSqr(pos) < 5 * 5)) break;
@@ -820,7 +879,8 @@ public class Spawns {
     }
 
     private static boolean standable(ServerLevel level, BlockPos pos) {
-        return level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && isOpen(level, pos) && isOpen(level, pos.above());
+        return level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
+                && isOpen(level, pos) && isOpen(level, pos.above());
     }
 
     private static boolean isOpen(ServerLevel level, BlockPos pos) {

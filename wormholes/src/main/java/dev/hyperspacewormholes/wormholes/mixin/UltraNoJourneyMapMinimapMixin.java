@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Hides JourneyMap's minimap in Ultra Space, for the same reason as Xaero's. */
+/** Hides JourneyMap's minimap in Ultra Space. */
 @Pseudo
 @Mixin(targets = "journeymap.client.ui.minimap.MiniMap", remap = false)
 public class UltraNoJourneyMapMinimapMixin {

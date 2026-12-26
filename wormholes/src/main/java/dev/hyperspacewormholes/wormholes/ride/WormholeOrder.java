@@ -23,11 +23,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Where a /wormhole create wormhole goes: cliff[rings=3,category=legendary] or ultra_jungle[pokemon=buzzwole].
- * category only works for the Wilds worlds, and not together with pokemon. ride=true makes it an Ultra Warp Ride
- * that only leads there.
- */
+/** Where a wormhole made with /wormhole create leads, and the options it was given. */
 public record WormholeOrder(String destination, @Nullable ResourceKey<Level> world, int rings, @Nullable String category,
                             @Nullable String pokemon, boolean ride) {
     public static final WormholeOrder WAYSTONES = new WormholeOrder("waystones", null, 0, null, null, true);
@@ -56,7 +52,9 @@ public record WormholeOrder(String destination, @Nullable ResourceKey<Level> wor
             Component.translatable("hyperspace_wormholes.msg.unclosed_options"));
 
     public @Nullable String chosenPokemon(MinecraftServer server, RandomSource random, @Nullable ServerPlayer player) {
-        if (pokemon != null || category != null) return WormholePokemon.chosen(server, world, category, pokemon, rings, random, player);
+        if (pokemon != null || category != null) {
+            return WormholePokemon.chosen(server, world, category, pokemon, rings, random, player);
+        }
         List<String> beasts = world == null ? List.of() : UltraBeastWorlds.beastsOf(world);
         if (beasts.isEmpty()) return null;
         String beast = beasts.size() == 1 ? beasts.getFirst() : beasts.get(random.nextInt(beasts.size()));

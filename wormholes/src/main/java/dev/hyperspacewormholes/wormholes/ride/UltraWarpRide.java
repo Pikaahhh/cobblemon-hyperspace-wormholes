@@ -5,9 +5,9 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.net.messages.client.effect.SpawnSnowstormEntityParticlePacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import dev.hyperspacewormholes.wormholes.CosmicJar;
-import dev.hyperspacewormholes.wormholes.WormholesAdvancements;
-import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.WormholeConfig;
+import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.WormholesAdvancements;
 import dev.hyperspacewormholes.wormholes.compat.WaystoneLinks;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
 import dev.hyperspacewormholes.wormholes.network.RideEndPayload;
@@ -45,10 +45,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * The server side of Ultra Warp Rides: starting and ending them, and checking what the client says about its
- * wormholes and rings.
- */
+/** The server side of Ultra Warp Rides, from entering a wormhole to landing. */
 public final class UltraWarpRide {
     private static final double ANCHOR_SPACING = 2048;
     private static final double ANCHOR_Y = 100;
@@ -65,7 +62,6 @@ public final class UltraWarpRide {
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static final Map<UUID, Integer> STRAY_TICKS = new HashMap<>();
-    /** Checked next tick, as a new ride's mount loads before its session exists. */
     private static final List<PokemonEntity> LOADED_TEMPORARY = new ArrayList<>();
     private static final Map<UUID, Long> COOLDOWN_UNTIL = new HashMap<>();
     private static final Map<UUID, UUID> PASSENGER_OF = new HashMap<>();
@@ -118,10 +114,9 @@ public final class UltraWarpRide {
         return SESSIONS.containsKey(player.getUUID()) || PASSENGER_OF.containsKey(player.getUUID());
     }
 
-    /** Going in, in the tunnel or coming out. */
     public static boolean holdsUp(ServerPlayer player) {
-        return ENTRIES.containsKey(player.getUUID()) || UltraWarpRules.isPinned(player) || UltraWarpRules.isPinned(player.getRootVehicle())
-                || isRiding(player);
+        return ENTRIES.containsKey(player.getUUID()) || UltraWarpRules.isPinned(player)
+                || UltraWarpRules.isPinned(player.getRootVehicle()) || isRiding(player);
     }
 
     private static boolean isDriving(ServerPlayer player) {
@@ -136,9 +131,9 @@ public final class UltraWarpRide {
 
     static List<ServerPlayer> passengersOf(ServerPlayer player) {
         List<ServerPlayer> passengers = new ArrayList<>();
-        Session s = SESSIONS.get(player.getUUID());
-        if (s != null) {
-            for (UUID id : s.passengers) {
+        Session session = SESSIONS.get(player.getUUID());
+        if (session != null) {
+            for (UUID id : session.passengers) {
                 ServerPlayer p = player.server.getPlayerList().getPlayer(id);
                 if (p != null && p.isAlive()) passengers.add(p);
             }
@@ -164,7 +159,6 @@ public final class UltraWarpRide {
         return left <= 0 ? 0 : Math.min(left, runCooldownTicks(player.server));
     }
 
-    /** In ticks; the gamerule is in seconds. */
     public static long runCooldownTicks(MinecraftServer server) {
         return server.getGameRules().getInt(Wormholes.WORMHOLE_COOLDOWN) * 20L;
     }
@@ -196,10 +190,6 @@ public final class UltraWarpRide {
         ENTERED.put(player.getUUID(), player.server.getTickCount());
     }
 
-    /**
-     * The screen fades to white first and the ride starts under it. If it can't start by then, the white clears
-     * again.
-     */
     public static void enter(ServerPlayer player, Vec3 returnPos, float returnYaw, @Nullable WormholeOrder order,
                              boolean commanded) {
         List<UUID> whitened = new ArrayList<>(List.of(player.getUUID()));
@@ -257,7 +247,7 @@ public final class UltraWarpRide {
         Pokemon ridden = Mounts.pokemonOf(vehicle);
         Pokemon carried = commanded ? Mounts.randomMount(player) : Mounts.findMount(player);
         if (commanded && carried == null) carried = Mounts.temporaryMount(player);
-        WaysHome.closeFor(player);
+        WaysHome.left(player);
         RideLegend kind = Mounts.kindOf(carried);
         List<ServerPlayer> passengers = ridden != null && (ridden == carried || commanded && carried != null)
                 ? passengersOf(player) : List.of();
@@ -266,7 +256,7 @@ public final class UltraWarpRide {
         ServerPlayNetworking.send(player, RideMusicPayload.INSTANCE);
         player.setAttached(Wormholes.RETURN_POINT, start);
         for (ServerPlayer p : passengers) {
-            WaysHome.closeFor(p);
+            WaysHome.left(p);
             ServerPlayNetworking.send(p, RideMusicPayload.INSTANCE);
             p.setAttached(Wormholes.RETURN_POINT, start);
             Mounts.dismount(p);
@@ -305,8 +295,9 @@ public final class UltraWarpRide {
             List<String> names = waystones.stream().map(WaystoneLinks.Target::name).toList();
             layout = TunnelLayout.fixed(seed, wormholes, names);
             for (int i = 0; i < wormholes.size(); i++) {
-                WarpTunnel.Wormhole w = wormholes.get(i);
-                holes.add(new RideStartPayload.WaystoneHole(w.distance(), w.x(), w.y(), w.type().ordinal(), names.get(i)));
+                WarpTunnel.Wormhole wormhole = wormholes.get(i);
+                holes.add(new RideStartPayload.WaystoneHole(wormhole.distance(), wormhole.x(), wormhole.y(),
+                        wormhole.type().ordinal(), names.get(i)));
             }
         }
 
@@ -332,7 +323,7 @@ public final class UltraWarpRide {
     }
 
     private static boolean isUltra(ResourceKey<Level> dimension) {
-        return dimension == Wormholes.ULTRA_WARP || UltraBeastWorlds.WORLDS.contains(dimension);
+        return dimension == Wormholes.ULTRA_WARP || UltraBeastWorlds.isHome(dimension);
     }
 
     private static HomePoint regularReturnPoint(ServerPlayer player, HomePoint point) {
@@ -448,18 +439,18 @@ public final class UltraWarpRide {
         return carried;
     }
 
-    private static void arriveThroughWormhole(ServerPlayer player, Session s) {
+    private static void arriveThroughWormhole(ServerPlayer player, Session session) {
         HomePoint home = takeReturnPoint(player);
-        Arrival arrival = LandingClearing.clear(landingFor(player, s.destination, s.search));
-        boolean uncharted = s.layout.isUncharted(s.through.index());
-        WormholeType type = s.through.type();
+        Arrival arrival = LandingClearing.clear(landingFor(player, session.destination, session.search));
+        boolean uncharted = session.layout.isUncharted(session.through.index());
+        WormholeType type = session.through.type();
         WormholeEntity exit = uncharted
                 ? WormholeDestinations.openBehind(arrival, type, UNCHARTED_EXIT_TICKS + WormholeEntity.CLOSE_TICKS, true)
-                : WormholeDestinations.openReturnWormhole(arrival, home, type, WormholeDestinations.RETURN_WORMHOLE_TICKS, player);
-        List<ServerPlayer> passengers = land(player, arrival, exit);
+                : WormholeDestinations.openReturnWormhole(arrival, home, type, player);
+        List<ServerPlayer> passengers = travel(player, arrival, exit);
         if (uncharted) return;
-        exit.setRainbow(s.through.rainbow());
-        WormholeDestinations.spawnWild(arrival, s.through.rainbow(), player, passengers);
+        exit.setRainbow(session.through.rainbow());
+        WormholeDestinations.spawnWild(arrival, session.through.rainbow(), player, passengers);
     }
 
     private static void arriveAtWaystone(ServerPlayer player, WaystoneLinks.Target target) {
@@ -471,13 +462,12 @@ public final class UltraWarpRide {
                     Vec3 near = WormholeDestinations.groundBelow(level, Vec3.atBottomCenterOf(target.pos().above()));
                     return WormholeDestinations.arrivalAt(level, near, player.getYRot());
                 });
-        WormholeEntity exit = WormholeDestinations.openReturnWormhole(arrival, home, WormholeType.BLUE,
-                WormholeDestinations.WAYSTONE_RETURN_WORMHOLE_TICKS, player);
-        land(player, arrival, exit);
+        WormholeEntity exit = WormholeDestinations.openReturnWormhole(arrival, home, WormholeType.BLUE, player);
+        travel(player, arrival, exit);
     }
 
-    private static void arriveNearStructure(ServerPlayer player, Session s) {
-        StructureWormholes.Target target = s.structureDestination;
+    private static void arriveNearStructure(ServerPlayer player, Session session) {
+        StructureWormholes.Target target = session.structureDestination;
         HomePoint home = takeReturnPoint(player);
         ServerLevel level = WormholeDestinations.levelOr(player.server, target.dimension());
         StructureWormholes.SkySpot spot = StructureWormholes.skyNear(level, target.pos(), level.getRandom());
@@ -515,10 +505,6 @@ public final class UltraWarpRide {
     }
 
     public static List<ServerPlayer> travel(ServerPlayer player, Arrival arrival, WormholeEntity exit) {
-        return land(player, arrival, exit);
-    }
-
-    private static List<ServerPlayer> land(ServerPlayer player, Arrival arrival, WormholeEntity exit) {
         List<ServerPlayer> passengers = passengersOf(player);
         leaveRide(player);
         recallAll(player);
@@ -563,7 +549,7 @@ public final class UltraWarpRide {
         return !Mounts.allowDismount && player.isAlive() && (isRiding(player) || RiderArrival.isEmerging(player));
     }
 
-    private static void statBoost(ServerPlayer player) {
+    private static void showStatBoost(ServerPlayer player) {
         if (player.getVehicle() == null) return;
         SpawnSnowstormEntityParticlePacket packet = new SpawnSnowstormEntityParticlePacket(Wormholes.id("statup_quiet"),
                 player.getVehicle().getId(), List.of("middle", "root"), null, List.of());
@@ -572,72 +558,76 @@ public final class UltraWarpRide {
     }
 
     public static void onState(ServerPlayer player, RideStatePayload state) {
-        Session s = SESSIONS.get(player.getUUID());
-        if (s == null) return;
-        if (s.clockFrom < 0) s.clockFrom = s.ticks;
+        Session session = SESSIONS.get(player.getUUID());
+        if (session == null) return;
+        if (session.clockFrom < 0) session.clockFrom = session.ticks;
 
         double progress = state.progress();
         if (!Double.isFinite(progress)) return;
-        progress = Mth.clamp(progress, s.progress, (s.ticks + 40) * (double) WarpTunnel.MAX_SPEED * s.stamina.speedFactor());
-        s.warpDistance = Math.min(WarpTunnel.MAX_WARP_DISTANCE, s.warpDistance + s.layout.warpDistance(progress - s.progress));
+        double furthest = (session.ticks + 40) * (double) WarpTunnel.MAX_SPEED * session.stamina.speedFactor();
+        progress = Mth.clamp(progress, session.progress, furthest);
+        session.warpDistance = Math.min(WarpTunnel.MAX_WARP_DISTANCE,
+                session.warpDistance + session.layout.warpDistance(progress - session.progress));
 
         float offX = Float.isFinite(state.offX()) ? state.offX() : 0f;
         float offY = Float.isFinite(state.offY()) ? state.offY() : 0f;
-        float len = Mth.sqrt(offX * offX + offY * offY);
-        if (len > WarpTunnel.MAX_OFFSET) {
-            offX *= WarpTunnel.MAX_OFFSET / len;
-            offY *= WarpTunnel.MAX_OFFSET / len;
+        float length = Mth.sqrt(offX * offX + offY * offY);
+        if (length > WarpTunnel.MAX_OFFSET) {
+            offX *= WarpTunnel.MAX_OFFSET / length;
+            offY *= WarpTunnel.MAX_OFFSET / length;
         }
 
-        for (; WarpTunnel.goldRingPassedAt(s.seed, s.nextGoldRing) <= progress; s.nextGoldRing++) {
-            WarpTunnel.GoldRing ring = WarpTunnel.goldRing(s.seed, s.nextGoldRing);
+        for (; WarpTunnel.goldRingPassedAt(session.seed, session.nextGoldRing) <= progress; session.nextGoldRing++) {
+            WarpTunnel.GoldRing ring = WarpTunnel.goldRing(session.seed, session.nextGoldRing);
             if (ring != null && WarpTunnel.touches(ring, offX, offY)) {
-                s.stamina.collectRing();
-                statBoost(player);
+                session.stamina.collectRing();
+                showStatBoost(player);
             }
         }
 
-        for (; s.returnAt < 0; s.nextWormhole++) {
-            WarpTunnel.Wormhole w = s.layout.wormhole(s.nextWormhole);
-            if (w.distance() > progress) break;
-            boolean dragged = s.dragTarget >= 0 && w.index() >= s.dragTarget;
-            if (dragged || s.layout.isUncharted(w.index()) || WarpTunnel.touches(w, offX, offY)) travelWithFlash(player, s, w);
+        for (; session.returnAt < 0; session.nextWormhole++) {
+            WarpTunnel.Wormhole wormhole = session.layout.wormhole(session.nextWormhole);
+            if (wormhole.distance() > progress) break;
+            boolean dragged = session.dragTarget >= 0 && wormhole.index() >= session.dragTarget;
+            if (dragged || session.layout.isUncharted(wormhole.index()) || WarpTunnel.touches(wormhole, offX, offY)) {
+                travelWithFlash(player, session, wormhole);
+            }
         }
 
-        s.progress = progress;
-        if (!s.passengers.isEmpty()) {
+        session.progress = progress;
+        if (!session.passengers.isEmpty()) {
             RideFollowPayload follow = new RideFollowPayload(progress, offX, offY);
             for (ServerPlayer p : passengersOf(player)) ServerPlayNetworking.send(p, follow);
         }
     }
 
-    private static void travelWithFlash(ServerPlayer player, Session s, WarpTunnel.Wormhole wormhole) {
-        if (s.returnAt >= 0) return;
-        boolean uncharted = s.layout.isUncharted(wormhole.index());
-        if (s.layout.isFixed() && !uncharted && wormhole.index() >= s.waystones.size()) return;
-        s.returnAt = s.ticks + CLOSE_TICKS;
+    private static void travelWithFlash(ServerPlayer player, Session session, WarpTunnel.Wormhole wormhole) {
+        if (session.returnAt >= 0) return;
+        boolean uncharted = session.layout.isUncharted(wormhole.index());
+        if (session.layout.isFixed() && !uncharted && wormhole.index() >= session.waystones.size()) return;
+        session.returnAt = session.ticks + CLOSE_TICKS;
         flash(player, CLOSE_TICKS);
-        s.through = wormhole;
+        session.through = wormhole;
         WormholesAdvancements.wormholeEntered(player, wormhole.rings());
         for (ServerPlayer p : passengersOf(player)) WormholesAdvancements.wormholeEntered(p, wormhole.rings());
         if (uncharted) {
-            s.destination = WormholeDestinations.planUncharted(player.server, player.getAttached(Wormholes.RETURN_POINT),
-                    s.warpDistance, s.seed);
-        } else if (s.layout.isFixed()) {
-            s.waystoneDestination = s.waystones.get(wormhole.index());
-        } else if (s.order != null) {
-            s.destination = WormholeDestinations.orderPlan(player, s.order, player.getAttached(Wormholes.RETURN_POINT),
-                    WarpTunnel.lightYears(s.warpDistance));
+            session.destination = WormholeDestinations.planUncharted(player.server, player.getAttached(Wormholes.RETURN_POINT),
+                    session.warpDistance, session.seed);
+        } else if (session.layout.isFixed()) {
+            session.waystoneDestination = session.waystones.get(wormhole.index());
+        } else if (session.order != null) {
+            session.destination = WormholeDestinations.orderPlan(player, session.order, player.getAttached(Wormholes.RETURN_POINT),
+                    WarpTunnel.lightYears(session.warpDistance));
         } else {
-            s.destination = WormholeDestinations.plan(player, wormhole, s.seed, s.warpDistance,
+            session.destination = WormholeDestinations.plan(player, wormhole, session.seed, session.warpDistance,
                     player.getAttached(Wormholes.RETURN_POINT));
             if (wormhole.type() == WormholeType.PURPLE) {
-                s.structureDestination = StructureWormholes.find(player.server, wormhole.rings(),
-                        s.destination.x(), s.destination.z(), s.seed ^ (wormhole.index() * 0x632BE59BD9B4E019L));
-                if (s.structureDestination != null) s.destination = null;
+                session.structureDestination = StructureWormholes.find(player.server, wormhole.rings(),
+                        session.destination.x(), session.destination.z(), session.seed ^ (wormhole.index() * 0x632BE59BD9B4E019L));
+                if (session.structureDestination != null) session.destination = null;
             }
         }
-        if (s.destination != null) s.search = FlatLandingSearch.start(player.server, s.destination);
+        if (session.destination != null) session.search = FlatLandingSearch.start(player.server, session.destination);
     }
 
     private static Arrival landingFor(ServerPlayer player, WormholeDestinations.Plan plan, @Nullable FlatLandingSearch search) {
@@ -648,9 +638,10 @@ public final class UltraWarpRide {
         return WormholeDestinations.resolve(player.server, plan);
     }
 
-    /** A lent mount with no ride left is removed. */
     public static void onEntityLoad(Entity entity) {
-        if (entity instanceof PokemonEntity pokemon && pokemon.getTags().contains(Mounts.TEMPORARY)) LOADED_TEMPORARY.add(pokemon);
+        if (entity instanceof PokemonEntity pokemon && pokemon.getTags().contains(Mounts.TEMPORARY)) {
+            LOADED_TEMPORARY.add(pokemon);
+        }
     }
 
     private static void dropLeftoverMounts() {
@@ -658,7 +649,7 @@ public final class UltraWarpRide {
         for (PokemonEntity entity : List.copyOf(LOADED_TEMPORARY)) {
             if (entity.isRemoved()) continue;
             UUID id = entity.getPokemon().getUuid();
-            boolean live = SESSIONS.values().stream().anyMatch(s -> s.mount != null && s.mount.getUuid().equals(id));
+            boolean live = SESSIONS.values().stream().anyMatch(session -> session.mount != null && session.mount.getUuid().equals(id));
             if (live && entity.level().dimension() == Wormholes.ULTRA_WARP) continue;
             for (Entity rider : List.copyOf(entity.getPassengers())) {
                 if (rider instanceof ServerPlayer p) Mounts.dismount(p);
@@ -677,42 +668,44 @@ public final class UltraWarpRide {
         for (Iterator<Map.Entry<UUID, Session>> it = SESSIONS.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Session> entry = it.next();
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-            Session s = entry.getValue();
+            Session session = entry.getValue();
             if (player == null || !UltraWarpRules.inWarp(player)) {
                 it.remove();
-                free(s);
+                freeSlot(session);
                 if (player != null) ServerPlayNetworking.send(player, RideEndPayload.INSTANCE);
                 continue;
             }
-            s.passengers.removeIf(id -> {
+            session.passengers.removeIf(id -> {
                 ServerPlayer p = server.getPlayerList().getPlayer(id);
                 boolean gone = p == null || !p.isAlive() || !UltraWarpRules.inWarp(p);
                 if (gone) PASSENGER_OF.remove(id);
                 return gone;
             });
-            s.ticks++;
-            if (s.clockFrom < 0 && s.ticks >= CLOCK_WAIT_TICKS) s.clockFrom = s.ticks;
-            int flown = s.clockFrom < 0 ? 0 : s.ticks - s.clockFrom;
-            if (flown > WarpTunnel.OPENING_TICKS) s.stamina.tick(flown - WarpTunnel.OPENING_TICKS);
-            if (s.stamina.exhausted() && s.dragTarget < 0 && s.returnAt < 0) {
-                s.dragTarget = s.layout.firstWormholeAfter(s.progress);
-                if (Double.isInfinite(s.layout.wormhole(s.dragTarget).distance())) {
-                    s.returnAt = s.ticks + FLASH_TICKS;
+            session.ticks++;
+            if (session.clockFrom < 0 && session.ticks >= CLOCK_WAIT_TICKS) session.clockFrom = session.ticks;
+            int flown = session.clockFrom < 0 ? 0 : session.ticks - session.clockFrom;
+            if (flown > WarpTunnel.OPENING_TICKS) session.stamina.tick(flown - WarpTunnel.OPENING_TICKS);
+            if (session.stamina.exhausted() && session.dragTarget < 0 && session.returnAt < 0) {
+                session.dragTarget = session.layout.firstWormholeAfter(session.progress);
+                if (Double.isInfinite(session.layout.wormhole(session.dragTarget).distance())) {
+                    session.returnAt = session.ticks + FLASH_TICKS;
                     flash(player, FLASH_TICKS);
                 }
             }
-            keepMounted(player, s);
-            boolean landingReady = s.search == null || s.search.step();
-            if (s.returnAt >= 0 && s.ticks >= s.returnAt && landingReady) {
-                if (s.destination != null || s.waystoneDestination != null || s.structureDestination != null) arriving.put(player, s);
+            keepMounted(player, session);
+            boolean landingReady = session.search == null || session.search.step();
+            if (session.returnAt >= 0 && session.ticks >= session.returnAt && landingReady) {
+                boolean leadsSomewhere = session.destination != null || session.waystoneDestination != null
+                        || session.structureDestination != null;
+                if (leadsSomewhere) arriving.put(player, session);
                 else returning.add(player);
             }
         }
         returning.forEach(UltraWarpRide::end);
-        arriving.forEach((player, s) -> {
-            if (s.structureDestination != null) arriveNearStructure(player, s);
-            else if (s.waystoneDestination != null) arriveAtWaystone(player, s.waystoneDestination);
-            else arriveThroughWormhole(player, s);
+        arriving.forEach((player, session) -> {
+            if (session.structureDestination != null) arriveNearStructure(player, session);
+            else if (session.waystoneDestination != null) arriveAtWaystone(player, session.waystoneDestination);
+            else arriveThroughWormhole(player, session);
         });
 
         ServerLevel warp = server.getLevel(Wormholes.ULTRA_WARP);
@@ -727,42 +720,44 @@ public final class UltraWarpRide {
         }
     }
 
-    private static void keepMounted(ServerPlayer player, Session s) {
-        if (s.mount == null) return;
+    private static void keepMounted(ServerPlayer player, Session session) {
+        if (session.mount == null) return;
         PokemonEntity entity = player.getVehicle() instanceof PokemonEntity ridden && !ridden.isRemoved()
-                && ridden.getPokemon().getUuid().equals(s.mount.getUuid()) ? ridden : s.mount.getEntity();
+                && ridden.getPokemon().getUuid().equals(session.mount.getUuid()) ? ridden : session.mount.getEntity();
         boolean seated = entity != null && !entity.isRemoved() && entity.level() == player.level()
                 && player.getVehicle() == entity && entity.hasPassenger(player);
         if (seated) {
             List<ServerPlayer> passengers = passengersOf(player);
-            if (s.ticks % 10 == 0) Mounts.seatPassengers(passengers, entity);
-            if (s.ticks % 20 == 0) {
+            if (session.ticks % 10 == 0) Mounts.seatPassengers(passengers, entity);
+            if (session.ticks % 20 == 0) {
                 ClientboundSetPassengersPacket packet = new ClientboundSetPassengersPacket(entity);
                 player.connection.send(packet);
                 for (ServerPlayer p : passengers) p.connection.send(packet);
             }
             return;
         }
-        if (s.ticks % 10 != 0) return;
+        if (session.ticks % 10 != 0) return;
 
         ServerLevel warp = player.serverLevel();
         if (entity == null || entity.isRemoved() || entity.level() != warp) {
             if (player.getVehicle() != null) Mounts.dismount(player);
-            Mounts.putAway(s.mount, player);
-            Mounts.mount(player, s.mount, warp, s.anchor, 0f);
+            Mounts.putAway(session.mount, player);
+            Mounts.mount(player, session.mount, warp, session.anchor, 0f);
         } else {
-            entity.setPos(s.anchor);
+            entity.setPos(session.anchor);
             entity.setDeltaMovement(Vec3.ZERO);
             Mounts.seat(player, entity);
         }
     }
 
     public static void onDisconnect(ServerPlayer player) {
-        Session s = SESSIONS.remove(player.getUUID());
-        if (s != null) free(s);
-        if (s != null && Mounts.isTemporary(s.mount)) {
-            if (player.getVehicle() != null) Mounts.dismount(player);
-            Mounts.putAway(s.mount, player);
+        Session session = SESSIONS.remove(player.getUUID());
+        if (session != null) {
+            freeSlot(session);
+            if (Mounts.isTemporary(session.mount)) {
+                if (player.getVehicle() != null) Mounts.dismount(player);
+                Mounts.putAway(session.mount, player);
+            }
         }
         leaveDriver(player);
         STRAY_TICKS.remove(player.getUUID());
@@ -772,12 +767,11 @@ public final class UltraWarpRide {
         if (entry != null) clearWhite(player.server, entry, player);
     }
 
-    private static void free(Session s) {
-        USED_SLOTS.clear(s.slot);
-        s.passengers.forEach(PASSENGER_OF::remove);
+    private static void freeSlot(Session session) {
+        USED_SLOTS.clear(session.slot);
+        session.passengers.forEach(PASSENGER_OF::remove);
     }
 
-    /** True if they were a passenger. */
     private static boolean leaveDriver(ServerPlayer player) {
         UUID driver = PASSENGER_OF.remove(player.getUUID());
         Session driving = driver != null ? SESSIONS.get(driver) : null;

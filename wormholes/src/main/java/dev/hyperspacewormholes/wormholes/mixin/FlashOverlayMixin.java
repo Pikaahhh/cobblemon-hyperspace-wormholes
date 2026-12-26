@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Draws the white flash over everything but an open screen, the loading screen included. */
+/** Draws the white flash over the game and the loading screen. */
 @Mixin(GameRenderer.class)
 public abstract class FlashOverlayMixin {
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V", shift = At.Shift.AFTER))
@@ -33,18 +33,18 @@ public abstract class FlashOverlayMixin {
     }
 
     private static void draw(GuiGraphics graphics, DeltaTracker delta, float z) {
-        float pt = delta.getGameTimeDeltaPartialTick(false);
-        if (RideClient.isActive() && WarpWhite.swelling(pt)) {
+        float partialTick = delta.getGameTimeDeltaPartialTick(false);
+        if (RideClient.isActive() && WarpWhite.swelling(partialTick)) {
             float scale = 1f / (float) Minecraft.getInstance().getWindow().getGuiScale();
             int x = WarpWhite.middleX(), y = WarpWhite.middleY(), cell = WarpWhite.cellPixels();
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, z);
             graphics.pose().scale(scale, scale, 1f);
             WarpWhite.draw((x0, y0, x1, y1, part) -> graphics.fill(x + x0 * cell, y - y1 * cell, x + x1 * cell, y - y0 * cell,
-                    WarpWhite.colour(part)), pt);
+                    WarpWhite.colour(part)), partialTick);
             graphics.pose().popPose();
         }
-        float flash = RideClient.flash(pt);
+        float flash = RideClient.flash(partialTick);
         if (flash <= 0.001f) return;
         int alpha = (int) (Mth.clamp(flash, 0f, 1f) * 255);
         graphics.pose().pushPose();

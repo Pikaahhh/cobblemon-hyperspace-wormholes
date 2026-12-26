@@ -19,8 +19,8 @@ public abstract class AllAccessibleMovesMixin {
     private void hyperspace_wormholes$baseMoves(CallbackInfoReturnable<Set<MoveTemplate>> cir) {
         Pokemon pokemon = (Pokemon) (Object) this;
         if (!LevelScaling.boosted(pokemon)) return;
-        int base = LevelScaling.baseLevel(pokemon);
-        Set<MoveTemplate> moves = new HashSet<>(pokemon.getForm().getMoves().getLevelUpMovesUpTo(base));
+        int baseLevel = LevelScaling.baseLevel(pokemon);
+        Set<MoveTemplate> moves = new HashSet<>(pokemon.getForm().getMoves().getLevelUpMovesUpTo(baseLevel));
         for (BenchedMove benched : pokemon.getBenchedMoves()) moves.add(benched.getMoveTemplate());
         moves.addAll(pokemon.getForm().getMoves().getEvolutionMoves());
         cir.setReturnValue(moves);

@@ -9,7 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** config/hyperspace_wormholes_boss.json, the defaults for anything a boss's own file leaves out. */
+/** The boss settings in config/hyperspace_wormholes_boss.json. */
 public final class BossConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static BossConfig instance = new BossConfig();

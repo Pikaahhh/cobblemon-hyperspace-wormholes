@@ -9,10 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Moves like Destiny Bond can still knock a boss out inside one battle. That trainer wins, but the real boss has
- * to keep standing for everyone else.
- */
+/** Keeps the real boss standing when it faints in one trainer's battle. */
 @Mixin(FaintInstruction.class)
 public abstract class BossFaintSkipMixin {
     @Inject(method = "invoke", at = @At("HEAD"), cancellable = true, remap = false)

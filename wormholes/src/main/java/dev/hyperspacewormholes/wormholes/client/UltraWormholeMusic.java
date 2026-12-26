@@ -7,7 +7,7 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 
-/** The Ultra Wormhole theme. It starts as you touch a wormhole and fades into the next world's music. */
+/** Plays the Ultra Wormhole theme during a ride. */
 public final class UltraWormholeMusic extends AbstractTickableSoundInstance {
     private static final float FADE_TICKS = 40f, DUCK_TICKS = 50f, BACK_TICKS = 20f;
     private static final float DUCKED = 0.6f;
@@ -53,7 +53,6 @@ public final class UltraWormholeMusic extends AbstractTickableSoundInstance {
         UltraWorldMusic.holdReactiveMusic(current);
     }
 
-    /** For once it can't be heard under the white any more. */
     public static void stopVanilla() {
         if (current == null || current.vanillaOff) return;
         current.vanillaOff = true;

@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** A double jump would switch the legend to Cobblemon's flying and fight the ride's camera. */
+/** Stops players from jumping during a ride. */
 @Mixin(KeyboardInput.class)
 public abstract class RideJumpMixin extends Input {
     @Inject(method = "tick", at = @At("TAIL"))

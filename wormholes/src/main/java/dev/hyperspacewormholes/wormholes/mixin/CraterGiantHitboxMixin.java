@@ -11,10 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Cobblemon's hitbox for Celesteela is one block, a speck at the giant's feet. It's remade when the synced
- * aspects change, since they can reach the client after its size.
- */
+/** Gives the giant Celesteela a hitbox that fits its body. */
 @Mixin(PokemonEntity.class)
 public abstract class CraterGiantHitboxMixin {
     @Inject(method = "getDimensions", at = @At("HEAD"), cancellable = true)

@@ -26,11 +26,7 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Builds our versions of Mega Showdown's files, following msd_patches/ in the jar. Sources are checked by
- * SHA-256, so when an update of theirs changes a file that piece is skipped rather than patched wrong. No
- * Minecraft classes here, so it can run on its own.
- */
+/** Builds our versions of Mega Showdown's files from the patches in msd_patches. */
 public final class MsdTransforms {
     private static final String PATCHES = "/msd_patches/";
     private static final String GRADIENT = "/particle_effect/components/minecraft:particle_appearance_tinting/color/gradient/";
@@ -41,8 +37,8 @@ public final class MsdTransforms {
 
     public record Output(String path, String source, String sha256, JsonObject spec) {}
 
-    /** If it's skipped, skipFile is replaced with skipJson: the resolver that names its files. */
-    public record Piece(String name, @Nullable String skipFile, @Nullable JsonElement skipJson, @Nullable JsonObject text, List<Output> outputs) {}
+    public record Piece(String name, @Nullable String skipFile, @Nullable JsonElement skipJson, @Nullable JsonObject text,
+                        List<Output> outputs) {}
 
     public static synchronized List<Piece> pieces() throws IOException {
         if (manifest == null) {
@@ -54,7 +50,8 @@ public final class MsdTransforms {
             List<Output> outputs = new ArrayList<>();
             for (JsonElement output : piece.getAsJsonArray("outputs")) {
                 JsonObject spec = output.getAsJsonObject();
-                outputs.add(new Output(spec.get("path").getAsString(), spec.get("source").getAsString(), spec.get("sha256").getAsString(), spec));
+                outputs.add(new Output(spec.get("path").getAsString(), spec.get("source").getAsString(),
+                        spec.get("sha256").getAsString(), spec));
             }
             pieces.add(new Piece(piece.get("name").getAsString(), piece.has("skip_file") ? piece.get("skip_file").getAsString() : null,
                     piece.get("skip_json"), piece.getAsJsonObject("text"), outputs));
@@ -62,10 +59,6 @@ public final class MsdTransforms {
         return pieces;
     }
 
-    /**
-     * also_sha256 is there because Complete Cobblemon Collection ships some of the same files with the keys or
-     * spacing changed.
-     */
     public static boolean intact(@Nullable byte[] source, Output output) {
         if (source == null) return false;
         String hash;
@@ -181,7 +174,6 @@ public final class MsdTransforms {
         else parent.getAsJsonObject().add(last, value);
     }
 
-    /** Cobblemon uses the first pose whose condition holds, so the order matters. */
     private static void insertBefore(JsonObject object, String before, String key, JsonElement value) {
         Map<String, JsonElement> entries = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : object.entrySet()) entries.put(entry.getKey(), entry.getValue());
@@ -192,7 +184,6 @@ public final class MsdTransforms {
         });
     }
 
-    /** Moves one cube into its own child bone so it can be hidden alone. */
     private static void splitBone(JsonArray bones, JsonObject split) {
         String parentName = split.get("parent").getAsString();
         List<JsonElement> list = new ArrayList<>(bones.asList());
@@ -223,14 +214,13 @@ public final class MsdTransforms {
     }
 
     private static JsonElement walk(JsonElement root, String[] steps) {
-        JsonElement at = root;
+        JsonElement current = root;
         for (String step : steps) {
-            at = at.isJsonArray() ? at.getAsJsonArray().get(Integer.parseInt(step)) : at.getAsJsonObject().get(step);
+            current = current.isJsonArray() ? current.getAsJsonArray().get(Integer.parseInt(step)) : current.getAsJsonObject().get(step);
         }
-        return at;
+        return current;
     }
 
-    /** Only fills pixels that are clear in Mega Showdown's glow layer. */
     private static byte[] overlay(JsonObject spec, byte[] source) throws IOException {
         BufferedImage image = read(source);
         BufferedImage overlay = read(patch(spec.get("image").getAsString()));
@@ -244,11 +234,11 @@ public final class MsdTransforms {
         return write(image);
     }
 
-    /** Fades the glow in glow_rects to a dark colour worked out from each pixel's own brightness. */
     private static byte[] dim(JsonObject spec, byte[] source) throws IOException {
         JsonObject rule = manifest.getAsJsonObject("dim");
         double stage = spec.get("stage").getAsDouble(), stages = rule.get("stages").getAsDouble();
-        double[] base = doubles(rule.getAsJsonArray("dark_base")), per = doubles(rule.getAsJsonArray("dark_per_brightness"));
+        double[] base = doubles(rule.getAsJsonArray("dark_base"));
+        double[] perBrightness = doubles(rule.getAsJsonArray("dark_per_brightness"));
         BufferedImage image = read(source);
         for (JsonElement entry : rule.getAsJsonArray("glow_rects")) {
             JsonArray rect = entry.getAsJsonArray();
@@ -260,8 +250,8 @@ public final class MsdTransforms {
                     double brightness = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
                     int out = argb & 0xFF000000;
                     for (int c = 0; c < 3; c++) {
-                        double dark = base[c] + per[c] * brightness;
-                        out |= (int) (rgb[c] + (dark - rgb[c]) * stage / stages) << 16 - 8 * c;
+                        double dark = base[c] + perBrightness[c] * brightness;
+                        out |= (int) (rgb[c] + (dark - rgb[c]) * stage / stages) << (16 - 8 * c);
                     }
                     image.setRGB(x, y, out);
                 }
@@ -270,11 +260,11 @@ public final class MsdTransforms {
         return write(image);
     }
 
-    /** Adds our bone turns to the first pose of the source animation. */
     private static byte[] motion(JsonObject spec, byte[] source) throws IOException {
         JsonElement root = JsonParser.parseString(new String(patch(spec.get("motion").getAsString()), StandardCharsets.UTF_8));
         JsonObject bones = walk(root, steps(spec.get("at").getAsString())).getAsJsonObject();
-        JsonObject pose = walk(JsonParser.parseString(new String(source, StandardCharsets.UTF_8)), steps(spec.get("pose").getAsString())).getAsJsonObject();
+        JsonElement sourceRoot = JsonParser.parseString(new String(source, StandardCharsets.UTF_8));
+        JsonObject pose = walk(sourceRoot, steps(spec.get("pose").getAsString())).getAsJsonObject();
         for (Map.Entry<String, JsonElement> entry : pose.entrySet()) {
             JsonElement held = entry.getValue().getAsJsonObject().get("rotation");
             if (held == null) continue;

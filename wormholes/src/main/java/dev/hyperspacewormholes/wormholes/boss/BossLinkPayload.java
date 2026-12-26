@@ -9,10 +9,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import java.util.UUID;
 
-/**
- * Says which entity draws a trainer's copy of a boss, as Cobblemon only looks a battler up by its own uuid. -1
- * drops the link.
- */
+/** Tells a client which entity stands in for a trainer's copy of a boss. */
 public record BossLinkPayload(UUID pokemon, int entityId) implements CustomPacketPayload {
     public static final Type<BossLinkPayload> TYPE = new Type<>(Wormholes.id("boss_link"));
     public static final StreamCodec<ByteBuf, BossLinkPayload> CODEC = StreamCodec.composite(

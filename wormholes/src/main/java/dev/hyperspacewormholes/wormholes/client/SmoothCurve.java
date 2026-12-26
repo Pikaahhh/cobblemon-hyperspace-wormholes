@@ -1,9 +1,6 @@
 package dev.hyperspacewormholes.wormholes.client;
 
-/**
- * A smooth curve through points (x, y, x, y, ...) that never overshoots one: Fritsch and Butland's monotone
- * cubic, flat at both ends.
- */
+/** A smooth curve through a list of points that never overshoots them. */
 public final class SmoothCurve {
     private final float[] x, y, slope;
 
@@ -31,7 +28,9 @@ public final class SmoothCurve {
         if (v >= x[last]) return y[last];
         int i = 0;
         while (v > x[i + 1]) i++;
-        float wide = x[i + 1] - x[i], t = (v - x[i]) / wide, u = 1 - t;
-        return u * u * ((1 + 2 * t) * y[i] + t * wide * slope[i]) + t * t * ((3 - 2 * t) * y[i + 1] - u * wide * slope[i + 1]);
+        float width = x[i + 1] - x[i];
+        float t = (v - x[i]) / width, u = 1 - t;
+        return u * u * ((1 + 2 * t) * y[i] + t * width * slope[i])
+                + t * t * ((3 - 2 * t) * y[i + 1] - u * width * slope[i + 1]);
     }
 }

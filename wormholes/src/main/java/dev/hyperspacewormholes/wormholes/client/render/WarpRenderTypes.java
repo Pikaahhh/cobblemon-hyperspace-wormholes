@@ -103,7 +103,6 @@ public final class WarpRenderTypes {
         return ADDITIVE.apply(texture);
     }
 
-    /** The burns_sky shader never discards, and multiplies each texel by its alpha first. */
     public static final class BurnsSky {
         private final String name;
         private final RenderStateShard.TransparencyStateShard transparency;
@@ -134,7 +133,6 @@ public final class WarpRenderTypes {
         }
     }
 
-    // the wrap mode belongs to the texture, so it has to be set before each draw
     private static RenderStateShard.EmptyTextureStateShard wrapped(ResourceLocation id, boolean repeat) {
         return new RenderStateShard.EmptyTextureStateShard(() -> {
             AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(id);

@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Stops Rustling Spots from spawning Pokemon in Hyperspace. */
 @Pseudo
 @Mixin(targets = "net.levelscraft7.rustlingspots.spot.SpotSpawner", remap = false)
 public class RustlingSpotSpawnerMixin {

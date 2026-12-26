@@ -35,10 +35,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/**
- * Draws a Rift as pixel art flat on the wall, always at 16 pixels a block. The textures in textures/effect/rift
- * are grids of frames.
- */
+/** Draws rifts as pixel art flat against the wall. */
 public class RiftRenderer extends EntityRenderer<Rift> {
     private static final float PX = 1 / 16f;
     private static final float WALL = 0.28f;
@@ -92,12 +89,14 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         final Map<ResourceLocation, List<Quad>> shade = new LinkedHashMap<>();
         final Map<ResourceLocation, List<Quad>> light = new LinkedHashMap<>();
 
-        void cell(boolean add, Tex tex, int col, int row, int dx, int dy, float z, float r, float g, float b, float a) {
+        void cell(boolean glowing, Tex tex, int col, int row, int dx, int dy, float z, float r, float g, float b, float a) {
             if (a <= 0.004f) return;
             float half = tex.cell() / 2f;
-            float u0 = (col * tex.cell() + 0.01f) / tex.width(), u1 = ((col + 1) * tex.cell() - 0.01f) / tex.width();
-            float v0 = (row * tex.cell() + 0.01f) / tex.height(), v1 = ((row + 1) * tex.cell() - 0.01f) / tex.height();
-            add(add, tex, new Quad((dx - half) * PX, (dy - half) * PX, (dx + half) * PX, (dy + half) * PX, u0, v1, u1, v0, z,
+            float u0 = (col * tex.cell() + 0.01f) / tex.width();
+            float u1 = ((col + 1) * tex.cell() - 0.01f) / tex.width();
+            float v0 = (row * tex.cell() + 0.01f) / tex.height();
+            float v1 = ((row + 1) * tex.cell() - 0.01f) / tex.height();
+            add(glowing, tex, new Quad((dx - half) * PX, (dy - half) * PX, (dx + half) * PX, (dy + half) * PX, u0, v1, u1, v0, z,
                     colour(r, g, b, a)));
         }
 
@@ -106,31 +105,30 @@ public class RiftRenderer extends EntityRenderer<Rift> {
             add(true, WHITE, new Quad(x * PX, y * PX, (x + w) * PX, (y + h) * PX, 0, 1, 1, 0, z, colour(r, g, b, a)));
         }
 
-        void add(boolean add, Tex tex, Quad quad) {
-            (add ? light : shade).computeIfAbsent(tex.id(), id -> new ArrayList<>()).add(quad);
+        void add(boolean glowing, Tex tex, Quad quad) {
+            (glowing ? light : shade).computeIfAbsent(tex.id(), id -> new ArrayList<>()).add(quad);
         }
 
         void draw(PoseStack pose, MultiBufferSource buffers) {
-            Matrix4f m = pose.last().pose();
+            Matrix4f matrix = pose.last().pose();
             shade.forEach((texture, quads) -> {
-                VertexConsumer vc = buffers.getBuffer(SHADE_TYPES.apply(texture));
-                for (Quad q : quads) put(m, vc, q);
+                VertexConsumer consumer = buffers.getBuffer(SHADE_TYPES.apply(texture));
+                for (Quad quad : quads) put(matrix, consumer, quad);
             });
             light.forEach((texture, quads) -> {
-                VertexConsumer vc = buffers.getBuffer(LIGHT_TYPES.apply(texture));
-                for (Quad q : quads) put(m, vc, q);
+                VertexConsumer consumer = buffers.getBuffer(LIGHT_TYPES.apply(texture));
+                for (Quad quad : quads) put(matrix, consumer, quad);
             });
         }
 
-        private static void put(Matrix4f m, VertexConsumer vc, Quad q) {
-            vc.addVertex(m, q.x0(), q.y0(), q.z()).setUv(q.u0(), q.v0()).setColor(q.colour());
-            vc.addVertex(m, q.x1(), q.y0(), q.z()).setUv(q.u1(), q.v0()).setColor(q.colour());
-            vc.addVertex(m, q.x1(), q.y1(), q.z()).setUv(q.u1(), q.v1()).setColor(q.colour());
-            vc.addVertex(m, q.x0(), q.y1(), q.z()).setUv(q.u0(), q.v1()).setColor(q.colour());
+        private static void put(Matrix4f matrix, VertexConsumer consumer, Quad quad) {
+            consumer.addVertex(matrix, quad.x0(), quad.y0(), quad.z()).setUv(quad.u0(), quad.v0()).setColor(quad.colour());
+            consumer.addVertex(matrix, quad.x1(), quad.y0(), quad.z()).setUv(quad.u1(), quad.v0()).setColor(quad.colour());
+            consumer.addVertex(matrix, quad.x1(), quad.y1(), quad.z()).setUv(quad.u1(), quad.v1()).setColor(quad.colour());
+            consumer.addVertex(matrix, quad.x0(), quad.y1(), quad.z()).setUv(quad.u0(), quad.v1()).setColor(quad.colour());
         }
     }
 
-    /** With a shader pack on, rifts wait here until after its last pass. */
     private static final List<Consumer<MultiBufferSource>> QUEUED = new ArrayList<>();
 
     public static void register() {
@@ -138,8 +136,6 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         ShaderPacks.onFinished(context -> {
             if (QUEUED.isEmpty()) return;
             MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
-            // packs jitter the depth by up to a pixel for anti-aliasing, which at an angle is more than the gap
-            // to the wall
             RenderSystem.polygonOffset(-1, -4);
             RenderSystem.enablePolygonOffset();
             QUEUED.forEach(draw -> draw.accept(buffers));
@@ -185,11 +181,13 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         Vec3 eye = viewer.getEyePosition(partialTicks);
         if (eye.distanceToSqr(middle) > LABEL_RANGE * LABEL_RANGE) return false;
         Vec3 look = viewer.getViewVector(partialTicks);
-        double facing = look.dot(normal), along = middle.subtract(eye).dot(normal) / facing;
+        double facing = look.dot(normal);
+        double along = middle.subtract(eye).dot(normal) / facing;
         if (facing >= 0 || along <= 0) return false;
         Vec3 hit = eye.add(look.scale(along));
-        return hit.distanceToSqr(middle) < LOOK_RADIUS * LOOK_RADIUS && rift.level().clip(new ClipContext(eye, hit,
-                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, viewer)).getType() == HitResult.Type.MISS;
+        if (hit.distanceToSqr(middle) >= LOOK_RADIUS * LOOK_RADIUS) return false;
+        ClipContext sight = new ClipContext(eye, hit, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, viewer);
+        return rift.level().clip(sight).getType() == HitResult.Type.MISS;
     }
 
     @Override
@@ -204,8 +202,8 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         boolean unstable = rift.unstable();
         float lockAge = rift.lockedAt() == 0 ? Float.MAX_VALUE : tick - rift.lockedAt();
 
-        float p = Mth.clamp(lockAge / Rift.LOCK_TIME, 0, 1);
-        float size = rift.locked() ? Mth.lerp(p, 1, LOCKED_SCALE) : Mth.lerp(p, LOCKED_SCALE, 1);
+        float lockProgress = Mth.clamp(lockAge / Rift.LOCK_TIME, 0, 1);
+        float size = rift.locked() ? Mth.lerp(lockProgress, 1, LOCKED_SCALE) : Mth.lerp(lockProgress, LOCKED_SCALE, 1);
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-rift.getYRot()));
         pose.translate(0, 0, -WALL);
@@ -220,7 +218,9 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         pose.popPose();
 
         double exact = rift.level().getGameTime() + (double) partialTicks;
-        rift.labelFade = Mth.clamp(rift.labelFade + (lookedAt(rift, partialTicks) ? 1 : -1) * (float) (exact - rift.labelAt) / LABEL_FADE, 0, 1);
+        int fadeDirection = lookedAt(rift, partialTicks) ? 1 : -1;
+        float sinceLabel = (float) (exact - rift.labelAt);
+        rift.labelFade = Mth.clamp(rift.labelFade + fadeDirection * sinceLabel / LABEL_FADE, 0, 1);
         rift.labelAt = exact;
         if (rift.labelFade > 0) {
             List<FormattedCharSequence> lines = getFont().split(rift.label(), LABEL_WIDTH);
@@ -234,14 +234,15 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         Layers layers = new Layers();
         if (portal) portal(layers, time, now, ended, seed, unstable, size);
         else distortion(layers, time, now, ended < 0 ? Float.MAX_VALUE : Rift.FADE - ended, stirred, seed);
-        int jx = 0, jy = 0;
+        int shakeX = 0;
+        int shakeY = 0;
         int beat = (int) (now / 2);
         if (unstable && hash(seed, beat, 8, 0) < 0.3f) {
-            jx = hash(seed, beat, 9, 0) < 0.5f ? -1 : 1;
-            jy = hash(seed, beat, 10, 0) < 0.5f ? -1 : 1;
+            shakeX = hash(seed, beat, 9, 0) < 0.5f ? -1 : 1;
+            shakeY = hash(seed, beat, 10, 0) < 0.5f ? -1 : 1;
         }
         pose.pushPose();
-        pose.translate(jx * PX, jy * PX, 0);
+        pose.translate(shakeX * PX, shakeY * PX, 0);
         layers.draw(pose, buffers);
         pose.popPose();
     }
@@ -257,125 +258,129 @@ public class RiftRenderer extends EntityRenderer<Rift> {
         pose.mulPose(Axis.YP.rotationDegrees(-riftYaw));
         pose.scale(0.025f, -0.025f, 0.025f);
         pose.translate(1 - width / 2f, -height, 0);
-        Matrix4f m = pose.last().pose();
+        Matrix4f matrix = pose.last().pose();
         int background = Math.round(fade * LABEL_BACKGROUND) << 24;
-        VertexConsumer vc = buffers.getBuffer(RenderType.textBackground());
-        vc.addVertex(m, -1, -1, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
-        vc.addVertex(m, -1, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
-        vc.addVertex(m, width, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
-        vc.addVertex(m, width, -1, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
-        // Font makes a colour with almost no alpha opaque, which would flash at the ends of the fade
+        VertexConsumer consumer = buffers.getBuffer(RenderType.textBackground());
+        consumer.addVertex(matrix, -1, -1, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
+        consumer.addVertex(matrix, -1, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
+        consumer.addVertex(matrix, width, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
+        consumer.addVertex(matrix, width, -1, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
         int colour = Math.max(4, Math.round(fade * 255)) << 24 | 0xFFFFFF;
         float y = 0;
         for (FormattedCharSequence line : lines) {
-            font.drawInBatch(line, (width - font.width(line)) / 2f, y, colour, false, m, buffers, Font.DisplayMode.POLYGON_OFFSET, 0,
+            font.drawInBatch(line, (width - font.width(line)) / 2f, y, colour, false, matrix, buffers, Font.DisplayMode.POLYGON_OFFSET, 0,
                     LightTexture.FULL_BRIGHT);
             y += font.lineHeight + 1;
         }
         pose.popPose();
     }
 
-    private static void distortion(Layers l, float t, float now, float left, boolean stir, int seed) {
-        float f = t * 1.5f;
+    private static void distortion(Layers layers, float time, float now, float left, boolean stirred, int seed) {
+        float frame = time * 1.5f;
         float fade = Mth.clamp(left / 100, 0, 1);
-        int d = even(SMALL * keys(GROW, f) * Mth.clamp(left / 40, 0, 1));
-        if (stir && (int) (t / 4) % 2 == 0) d += 2;
-        rift(l, d, now, fade, 0.85f * Mth.clamp(f / 30, 0, 1) * fade, WHITE_TINT, 0.3f * Mth.clamp(f / 60, 0, 1) * fade, 1);
-        if (f >= 50 && f < 110) {
-            float p = (f - 50) / 60;
-            wave(l, p, 0.6f * (1 - p) * fade, MINT_TINT);
+        int diameter = even(SMALL * keys(GROW, frame) * Mth.clamp(left / 40, 0, 1));
+        if (stirred && (int) (time / 4) % 2 == 0) diameter += 2;
+        float ringAlpha = 0.85f * Mth.clamp(frame / 30, 0, 1) * fade;
+        float rgbAlpha = 0.3f * Mth.clamp(frame / 60, 0, 1) * fade;
+        rift(layers, diameter, now, fade, ringAlpha, WHITE_TINT, rgbAlpha, 1);
+        if (frame >= 50 && frame < 110) {
+            float progress = (frame - 50) / 60;
+            wave(layers, progress, 0.6f * (1 - progress) * fade, MINT_TINT);
         }
-        sparks(l, t, stir ? 14 : 8, Math.max(d / 2f + 3, 8), seed, Mth.clamp((f - 50) / 20, 0, 1) * fade, 4);
+        sparks(layers, time, stirred ? 14 : 8, Math.max(diameter / 2f + 3, 8), seed, Mth.clamp((frame - 50) / 20, 0, 1) * fade, 4);
     }
 
-    private static void portal(Layers l, float t, float now, float closing, int seed, boolean unstable, float size) {
-        float f = t * 1.5f;
-        int d = Math.min(46, even(OPEN_SCALE * keys(HOLE_KEYS, f) * size));
+    private static void portal(Layers layers, float time, float now, float closing, int seed, boolean unstable, float size) {
+        float frame = time * 1.5f;
+        int diameter = Math.min(46, even(OPEN_SCALE * keys(HOLE_KEYS, frame) * size));
         float fade = 1;
         if (closing >= 0) {
-            float q = Mth.clamp(closing / Rift.CLOSING, 0, 1);
-            d = even(d * (1 - q * q));
-            fade = 1 - q;
+            float closed = Mth.clamp(closing / Rift.CLOSING, 0, 1);
+            diameter = even(diameter * (1 - closed * closed));
+            fade = 1 - closed;
         }
-        float r = d / 2f;
+        float radius = diameter / 2f;
         float[] tint = WHITE_TINT;
-        float ring = 0.85f * fade;
-        if (f >= 67) {
-            float g = (f - 67) / 180;
-            tint = new float[]{keys(GATE_COLOURS, g, 1), keys(GATE_COLOURS, g, 2), keys(GATE_COLOURS, g, 3)};
-            ring = fade;
+        float ringAlpha = 0.85f * fade;
+        if (frame >= 67) {
+            float progress = (frame - 67) / 180;
+            tint = new float[]{keys(GATE_COLOURS, progress, 1), keys(GATE_COLOURS, progress, 2), keys(GATE_COLOURS, progress, 3)};
+            ringAlpha = fade;
         }
         float rgbAlpha = 0.45f * fade;
-        int wobble = Math.max(1, Math.round(r / 8));
+        int wobble = Math.max(1, Math.round(radius / 8));
         if (unstable) {
             if (hash(seed, (int) (now / 3), 11, 0) < 0.2f) {
                 fade *= 0.5f;
-                ring *= 0.5f;
+                ringAlpha *= 0.5f;
             }
             rgbAlpha = Math.min(1, 0.85f * fade);
-            wobble = Math.max(2, Math.round(r / 4));
+            wobble = Math.max(2, Math.round(radius / 4));
         }
-        rift(l, d, now, fade, ring, tint, rgbAlpha, wobble);
-        if (f >= 26 && f < 86) {
-            float p = (f - 26) / 60;
-            wave(l, p, 0.7f * (1 - p) * fade, PINK_TINT);
+        rift(layers, diameter, now, fade, ringAlpha, tint, rgbAlpha, wobble);
+        if (frame >= 26 && frame < 86) {
+            float progress = (frame - 26) / 60;
+            wave(layers, progress, 0.7f * (1 - progress) * fade, PINK_TINT);
         }
-        if (f < 67) sparks(l, t, 8, Math.max(r + 3, 8), seed, fade, 4);
-        else sparks(l, t, 40, Math.max(r - 2, 12), seed, fade, 2);
+        if (frame < 67) sparks(layers, time, 8, Math.max(radius + 3, 8), seed, fade, 4);
+        else sparks(layers, time, 40, Math.max(radius - 2, 12), seed, fade, 2);
     }
 
-    private static void rift(Layers l, int d, float now, float fade, float ring, float[] tint, float rgbAlpha, int wobble) {
-        if (d < 2) return;
-        hole(l, d, now, fade);
-        rgb(l, d, now, rgbAlpha, wobble);
-        glow(l, d, now, fade);
-        l.cell(true, POINT, Math.floorMod((int) (now / 5), POINT_PHASES), Math.min(46, d) / 2 - 1, 0, 0, 0.03f, 1, 1, 1, fade);
-        int r = d / 2;
-        int in = Mth.clamp(r + (r % 2 == 1 ? 1 : 2), 2, 24);
-        l.cell(true, GATE, Math.floorMod((int) (now / 6), GATE_PHASES), in / 2 - 1, 0, 0, 0.02f, tint[0], tint[1], tint[2], ring);
+    private static void rift(Layers layers, int diameter, float now, float fade, float ringAlpha, float[] tint, float rgbAlpha, int wobble) {
+        if (diameter < 2) return;
+        hole(layers, diameter, now, fade);
+        rgb(layers, diameter, now, rgbAlpha, wobble);
+        glow(layers, diameter, now, fade);
+        int pointFrame = Math.floorMod((int) (now / 5), POINT_PHASES);
+        layers.cell(true, POINT, pointFrame, Math.min(46, diameter) / 2 - 1, 0, 0, 0.03f, 1, 1, 1, fade);
+        int radius = diameter / 2;
+        int gateRadius = Mth.clamp(radius + (radius % 2 == 1 ? 1 : 2), 2, 24);
+        int gateFrame = Math.floorMod((int) (now / 6), GATE_PHASES);
+        layers.cell(true, GATE, gateFrame, gateRadius / 2 - 1, 0, 0, 0.02f, tint[0], tint[1], tint[2], ringAlpha);
     }
 
-    private static void hole(Layers l, int d, float t, float a) {
-        if (d < 2) return;
-        l.cell(false, HOLE, Math.floorMod((int) (t / 30), SPIN), Math.min(46, d) / 2 - 1, 0, 0, 0, 1, 1, 1, a);
+    private static void hole(Layers layers, int diameter, float now, float alpha) {
+        layers.cell(false, HOLE, Math.floorMod((int) (now / 30), SPIN), Math.min(46, diameter) / 2 - 1, 0, 0, 0, 1, 1, 1, alpha);
     }
 
-    private static void glow(Layers l, int d, float t, float a) {
-        if (d < 2) return;
-        l.cell(true, HOLE_GLOW, Math.floorMod((int) (t / 30), SPIN), Math.min(46, d) / 2 - 1, 0, 0, 0.015f, 1, 1, 1, a);
+    private static void glow(Layers layers, int diameter, float now, float alpha) {
+        layers.cell(true, HOLE_GLOW, Math.floorMod((int) (now / 30), SPIN), Math.min(46, diameter) / 2 - 1, 0, 0, 0.015f, 1, 1, 1, alpha);
     }
 
-    private static void rgb(Layers l, int d, float t, float a, int wobble) {
-        int row = Mth.clamp(Math.round((d + 2 - 8) / 4f), 0, 11);
-        for (int ch = 0; ch < 3; ch++) {
-            float angle = t * 0.05f + ch * 2.094f;
-            float[] tint = RGB_TINTS[ch];
-            l.cell(true, RGB, Math.floorMod((int) (t / 4) + ch * 3, RGB_FRAMES), row, Math.round(Mth.cos(angle) * wobble),
-                    Math.round(Mth.sin(angle) * wobble), 0.01f, tint[0], tint[1], tint[2], a);
+    private static void rgb(Layers layers, int diameter, float now, float alpha, int wobble) {
+        int row = Mth.clamp(Math.round((diameter + 2 - 8) / 4f), 0, 11);
+        for (int channel = 0; channel < 3; channel++) {
+            float angle = now * 0.05f + channel * 2.094f;
+            float[] tint = RGB_TINTS[channel];
+            layers.cell(true, RGB, Math.floorMod((int) (now / 4) + channel * 3, RGB_FRAMES), row,
+                    Math.round(Mth.cos(angle) * wobble), Math.round(Mth.sin(angle) * wobble), 0.01f,
+                    tint[0], tint[1], tint[2], alpha);
         }
     }
 
-    private static void wave(Layers l, float p, float a, float[] tint) {
-        int r = Mth.clamp(even(2 + 30 * p), 2, 32);
-        l.cell(true, WAVE, r / 2 - 1, 0, 0, 0, 0.02f, tint[0], tint[1], tint[2], a);
+    private static void wave(Layers layers, float progress, float alpha, float[] tint) {
+        int radius = Mth.clamp(even(2 + 30 * progress), 2, 32);
+        layers.cell(true, WAVE, radius / 2 - 1, 0, 0, 0, 0.02f, tint[0], tint[1], tint[2], alpha);
     }
 
-    private static void sparks(Layers l, float t, int count, float radius, int seed, float a, int bigEvery) {
-        if (a <= 0) return;
+    private static void sparks(Layers layers, float time, int count, float radius, int seed, float alpha, int bigEvery) {
+        if (alpha <= 0) return;
         for (int i = 0; i < count; i++) {
             float life = 20 + 50 * hash(seed, i, 1, 0);
-            float shifted = t + hash(seed, i, 2, 0) * life;
-            int n = Mth.floor(shifted / life);
-            float local = (shifted - n * life) / life;
-            float s = local < 0.2f ? local / 0.2f : (1 - local) / 0.8f;
-            if (s < 0.3f) continue;
-            float angle = hash(seed, i, n, 3) * Mth.TWO_PI;
+            float shifted = time + hash(seed, i, 2, 0) * life;
+            int cycle = Mth.floor(shifted / life);
+            float age = (shifted - cycle * life) / life;
+            float strength = age < 0.2f ? age / 0.2f : (1 - age) / 0.8f;
+            if (strength < 0.3f) continue;
+            float angle = hash(seed, i, cycle, 3) * Mth.TWO_PI;
             float reach = i % 3 != 0 ? radius : radius + 12;
-            float rr = Mth.sqrt(hash(seed, i, n, 4)) * reach * (1 + 0.35f * local);
-            float[] c = SPARKS[(int) (hash(seed, i, n, 5) * 6) % 6];
-            int size = i % bigEvery == 0 && s > 0.45f ? (i % 3 == 0 ? 3 : 2) : 1;
-            l.rect(Math.round(Mth.cos(angle) * rr) - size / 2, Math.round(Mth.sin(angle) * rr) - size / 2, size, size, 0.025f,
-                    c[0], c[1], c[2], a);
+            float distance = Mth.sqrt(hash(seed, i, cycle, 4)) * reach * (1 + 0.35f * age);
+            float[] colour = SPARKS[(int) (hash(seed, i, cycle, 5) * 6) % 6];
+            int size = 1;
+            if (i % bigEvery == 0 && strength > 0.45f) size = i % 3 == 0 ? 3 : 2;
+            int x = Math.round(Mth.cos(angle) * distance) - size / 2;
+            int y = Math.round(Mth.sin(angle) * distance) - size / 2;
+            layers.rect(x, y, size, size, 0.025f, colour[0], colour[1], colour[2], alpha);
         }
     }
 

@@ -18,11 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Mixes similar natural blocks into the zones' cliffs so they aren't one flat colour. blends.json lists, dark to
- * light, the blocks to use for each block. Height, slow noise and a little speckle pick one, and properties like
- * a stair's facing are kept.
- */
+/** Mixes similar blocks into the zones' cliffs so they aren't one flat colour. */
 public final class Blends {
     private static final String PATH = "/data/hyperspace_wormholes/blends.json";
     private static final double PATCH = 9, PATCH_SPREAD = 1.4, SPECKLE = 0.7;
@@ -37,11 +33,11 @@ public final class Blends {
     public static BlockState pick(BlockState state, int x, int y, int z, double height) {
         Block[] ladder = LADDERS.get(state.getBlock());
         if (ladder == null) return state;
-        int n = ladder.length;
-        double g = Mth.clamp(height, 0, 1) * (n - 1)
+        int last = ladder.length - 1;
+        double rung = Mth.clamp(height, 0, 1) * last
                 + (noise(x / PATCH, y / PATCH, z / PATCH) - 0.5) * PATCH_SPREAD
                 + (CellFeature.unit(CellFeature.mix(x * 73856093L ^ y * 19349663L ^ z * 83492791L)) - 0.5) * SPECKLE;
-        Block block = ladder[Mth.clamp((int) Math.round(g), 0, n - 1)];
+        Block block = ladder[Mth.clamp((int) Math.round(rung), 0, last)];
         return block == state.getBlock() ? state : block.withPropertiesOf(state);
     }
 

@@ -20,10 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Scatters the floating balls when a trip starts and counts who pops them. The counts aren't saved, since
- * islands are wiped on restart anyway.
- */
+/** Registers the floating Poke Balls, scatters them on islands and tracks who pops them. */
 public class FloatingBalls {
     public static final EntityType<FloatingBall> TYPE = Registry.register(BuiltInRegistries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath(Hyperspace.MOD_ID, "floating_poke_ball"),
@@ -32,8 +29,8 @@ public class FloatingBalls {
     public static final EntityType<FloatingBall> GOLDEN = Registry.register(BuiltInRegistries.ENTITY_TYPE,
             ResourceLocation.fromNamespaceAndPath(Hyperspace.MOD_ID, "golden_floating_poke_ball"),
             EntityType.Builder.<FloatingBall>of(FloatingBall::new, MobCategory.MISC)
-                    .sized(FloatingBall.SIZE * FloatingBall.GOLDEN_SCALE, FloatingBall.SIZE * FloatingBall.GOLDEN_SCALE).fireImmune().clientTrackingRange(8)
-                    .build("golden_floating_poke_ball"));
+                    .sized(FloatingBall.SIZE * FloatingBall.GOLDEN_SCALE, FloatingBall.SIZE * FloatingBall.GOLDEN_SCALE)
+                    .fireImmune().clientTrackingRange(8).build("golden_floating_poke_ball"));
 
     public static final int PER_ZONE = 6;
     private static final int TRIES = 400;
@@ -69,7 +66,6 @@ public class FloatingBalls {
         popper = player;
     }
 
-    /** The player popping a ball right now, or null. */
     public static ServerPlayer popper() {
         return popper;
     }
@@ -116,9 +112,9 @@ public class FloatingBalls {
     private static Vec3 spot(ServerLevel level, BlockPos centre, int slot, Zones.Zone zone, boolean strict) {
         RandomSource random = level.getRandom();
         double angle = random.nextDouble() * Math.PI * 2;
-        double r = Math.sqrt(random.nextDouble()) * (Zones.edge(slot, angle) - EDGE_GAP);
-        int x = centre.getX() + (int) Math.round(Math.cos(angle) * r);
-        int z = centre.getZ() + (int) Math.round(Math.sin(angle) * r);
+        double distance = Math.sqrt(random.nextDouble()) * (Zones.edge(slot, angle) - EDGE_GAP);
+        int x = centre.getX() + (int) Math.round(Math.cos(angle) * distance);
+        int z = centre.getZ() + (int) Math.round(Math.sin(angle) * distance);
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
         if (top <= level.getMinBuildHeight()) return null;
         BlockPos ground = new BlockPos(x, top - 1, z);
@@ -142,7 +138,11 @@ public class FloatingBalls {
     private static boolean open(ServerLevel level, BlockPos ground, boolean strict) {
         for (BlockPos pos : BlockPos.betweenClosed(ground.offset(-1, 1, -1), ground.offset(1, 3, 1))) {
             BlockState state = level.getBlockState(pos);
-            if (strict ? !state.isAir() : !state.getCollisionShape(level, pos).isEmpty() || !state.getFluidState().isEmpty()) return false;
+            if (strict) {
+                if (!state.isAir()) return false;
+            } else if (!state.getCollisionShape(level, pos).isEmpty() || !state.getFluidState().isEmpty()) {
+                return false;
+            }
         }
         return true;
     }

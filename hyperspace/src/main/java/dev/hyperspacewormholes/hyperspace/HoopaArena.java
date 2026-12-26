@@ -16,7 +16,7 @@ import java.util.List;
 
 /** Builds the island for the Hoopa Unbound fight: low hills round a level floor. */
 public final class HoopaArena {
-    private static final int GROUND = 64, FLOOR_REACH = 24, HOME = 30, REACH = 48, DEEP = 20, SCARP = 5, MELT = 13;
+    private static final int GROUND = 64, FLOOR_REACH = 24, HOME = 30, REACH = 48, DEEP = 20, CLIFF = 5, BLEND = 13;
     private static final int OAKS = 16, FALLEN_ROCKS = 6, FLOWER_PATCHES = 7;
     private static final long SEED = 63352;
     private static final double RADIUS = 43, GAP = 0.3, PATCH_SPREAD = 2.5;
@@ -63,15 +63,14 @@ public final class HoopaArena {
     }
 
     private double edge(int x, int z) {
-        double a = Math.atan2(z, x);
-        return RADIUS + 2.2 * Math.sin(3 * a + seeds[4]) + 1.3 * Math.sin(5 * a + seeds[5]);
+        double angle = Math.atan2(z, x);
+        return RADIUS + 2.2 * Math.sin(3 * angle + seeds[4]) + 1.3 * Math.sin(5 * angle + seeds[5]);
     }
 
     private boolean inside(int x, int z) {
         return Math.abs(x) <= REACH && Math.abs(z) <= REACH && distance(x, z) <= edge(x, z);
     }
 
-    // about -1 to 1
     private double wave(int x, int z) {
         return (Math.sin(x * 0.19 + seeds[0]) + Math.sin(z * 0.23 + seeds[1]) + Math.sin((x + z) * 0.13 + seeds[2])
                 + Math.sin((x - z) * 0.31 + seeds[3])) / 2.5;
@@ -81,8 +80,7 @@ public final class HoopaArena {
         return random.nextDouble() * Mth.TWO_PI;
     }
 
-    // behind the seats, where the battle camera looks back over, so nothing tall grows here
-    private boolean shot(int x, int z) {
+    private boolean inView(int x, int z) {
         return z > 8 && Math.abs(x) < z * 0.8;
     }
 
@@ -116,14 +114,15 @@ public final class HoopaArena {
         return HOME + Math.min(side(x) / 3.0, 1) * 2.2 * Math.sin(x * 0.5 + seeds[6]);
     }
 
-    // a rock face for the way home, with the hill cut away in front of it
     private double height(int x, int z) {
         if (Math.abs(x) <= 2 && z >= HOME - 3 && z < HOME) return floor;
-        double hill = hill(x, z), melt = Math.min(1, side(x) / (double) MELT), stands = 1 - melt * melt * (3 - 2 * melt);
+        double hill = hill(x, z);
+        double blend = Math.min(1, side(x) / (double) BLEND);
+        double strength = 1 - blend * blend * (3 - 2 * blend);
         double out = face(x) - z;
-        if (out > 0) return Mth.lerp(stands * (1 - Mth.clamp((out - 2) / 5, 0, 1)), hill, floor);
-        double lip = floor + SCARP + (side(x) == 0 ? 0 : wave(x * 3, z * 3)) - out * 0.3;
-        return Mth.lerp(stands, hill, Math.max(hill, lip));
+        if (out > 0) return Mth.lerp(strength * (1 - Mth.clamp((out - 2) / 5, 0, 1)), hill, floor);
+        double lip = floor + CLIFF + (side(x) == 0 ? 0 : wave(x * 3, z * 3)) - out * 0.3;
+        return Mth.lerp(strength, hill, Math.max(hill, lip));
     }
 
     private void ground() {
@@ -132,11 +131,11 @@ public final class HoopaArena {
             tops[x + REACH][z + REACH] = top;
             double d = distance(x, z) / edge(x, z);
             int bottom = Math.min(top, GROUND) - 4 - (int) Math.round(DEEP * Math.sqrt(Math.max(0, 1 - d * d)));
-            for (int y = bottom; y <= top; y++) set(x, y, z, y == top ? GRASS : y >= top - 3 ? DIRT : STONE);
+            for (int y = bottom; y < top; y++) set(x, y, z, y >= top - 3 ? DIRT : STONE);
+            set(x, top, z, GRASS);
         });
     }
 
-    // bare rock where the ground drops three or more blocks
     private void rockFaces() {
         each((x, z) -> {
             int low = top(x, z);
@@ -152,7 +151,7 @@ public final class HoopaArena {
 
     private void oakAt(double angle, double out) {
         int x = (int) Math.round(Math.cos(angle) * out), z = (int) Math.round(Math.sin(angle) * out);
-        if (!inside(x, z) || shot(x, z) || distance(x, z) <= FLOOR_REACH + 3) return;
+        if (!inside(x, z) || inView(x, z) || distance(x, z) <= FLOOR_REACH + 3) return;
         int base = top(x, z), height = 5 + random.nextInt(3);
         if (!get(x, base, z).is(Blocks.GRASS_BLOCK)) return;
         for (int y = 1; y <= height; y++) set(x, base + y, z, LOG);
@@ -161,7 +160,8 @@ public final class HoopaArena {
             for (int dz = -3; dz <= 3; dz++) {
                 for (int dy = -2; dy <= 2; dy++) {
                     double r = dx * dx + dz * dz + dy * dy * 1.6;
-                    if (r > 9.5 || r > 7 && random.nextFloat() < 0.4 || dx == 0 && dz == 0 && dy <= 0) continue;
+                    if (r > 9.5 || r > 7 && random.nextFloat() < 0.4) continue;
+                    if (dx == 0 && dz == 0 && dy <= 0) continue;
                     if (get(x + dx, crown + dy, z + dz).isAir()) set(x + dx, crown + dy, z + dz, LEAVES);
                 }
             }
@@ -187,7 +187,6 @@ public final class HoopaArena {
         }
     }
 
-    // the floor stays short so feet can be seen
     private void cover(double grass, double tall) {
         each((x, z) -> {
             int y = top(x, z);
@@ -206,11 +205,11 @@ public final class HoopaArena {
     private void flowers() {
         int kind = random.nextInt(FLOWERS.size());
         for (int i = 0; i < FLOWER_PATCHES; i++) {
-            double a = angle(), out = FLOOR_REACH - 4 + random.nextDouble() * 16;
+            double angle = angle(), out = FLOOR_REACH - 4 + random.nextDouble() * 16;
             BlockState flower = FLOWERS.get((kind + i) % FLOWERS.size());
             for (int n = 5 + random.nextInt(6); n > 0; n--) {
-                int x = (int) Math.round(Math.cos(a) * out + random.nextGaussian() * PATCH_SPREAD);
-                int z = (int) Math.round(Math.sin(a) * out + random.nextGaussian() * PATCH_SPREAD);
+                int x = (int) Math.round(Math.cos(angle) * out + random.nextGaussian() * PATCH_SPREAD);
+                int z = (int) Math.round(Math.sin(angle) * out + random.nextGaussian() * PATCH_SPREAD);
                 if (!inside(x, z)) continue;
                 int y = top(x, z);
                 BlockState over = get(x, y + 1, z);

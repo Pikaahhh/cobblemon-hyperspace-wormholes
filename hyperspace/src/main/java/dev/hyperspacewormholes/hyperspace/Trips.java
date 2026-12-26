@@ -3,8 +3,8 @@ package dev.hyperspacewormholes.hyperspace;
 import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.core.BlockPos;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
@@ -14,20 +14,20 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Starts and ends Hyperspace trips. A trip, with the spot you went in at, is kept until it really ends, even if
- * a /tp takes you to another dimension. If the way home is gone you go to your respawn point.
- */
+/** Starts, times and ends Hyperspace trips. */
 public class Trips {
     public static final double STEP_IN = 0.35;
     private static final int REMNANT = 30;
@@ -39,8 +39,21 @@ public class Trips {
     public static void register() {
         ServerTickEvents.END_SERVER_TICK.register(Trips::tick);
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
-            if (entity instanceof ServerPlayer player) leave(player, false);
+            if (!(entity instanceof ServerPlayer player)) return;
+            LostItems.Door door = wayBack(player);
+            if (door != null) LostItems.keep(player, door, takeDrops(player));
+            leave(player, false);
         });
+    }
+
+    private static List<ItemStack> takeDrops(ServerPlayer player) {
+        List<ItemStack> stacks = new ArrayList<>();
+        for (ItemEntity item : player.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(2),
+                item -> item.tickCount == 0 && item.getOwner() == null)) {
+            stacks.add(item.getItem().copy());
+            item.discard();
+        }
+        return stacks;
     }
 
     private static void tick(MinecraftServer server) {
@@ -59,7 +72,6 @@ public class Trips {
                 if (player.tickCount > 20) leave(player, inside);
                 continue;
             }
-            // the Hoopa event has no time limit past its first glitch
             boolean held = HoopaEvent.held(trip.island);
             if (!held || HoopaEvent.counting(trip.island)) trip.ticksLeft--;
             if (trip.ticksLeft <= 0) {
@@ -137,7 +149,8 @@ public class Trips {
         trip.island = portal.island;
         trip.splice = portal.splice;
         trip.hoopa = portal.hoopa;
-        trip.megaPending = !portal.hoopa && (portal.mega != null || player.getRandom().nextFloat() < DonutBoosts.megaChance(trip.stars));
+        trip.megaPending = !portal.hoopa
+                && (portal.mega != null || player.getRandom().nextFloat() < DonutBoosts.megaChance(trip.stars));
         trip.megaSpecies = portal.mega == null || DonutBoosts.RANDOM.equals(portal.mega) ? null : portal.mega;
         trip.legendaryPending = portal.legendary != null;
         trip.legendarySpecies = DonutBoosts.RANDOM.equals(portal.legendary) ? null : portal.legendary;
@@ -153,7 +166,6 @@ public class Trips {
         Spawns.sweep(portal.island);
         Tasks.arrive(player, trip);
         if (trip.hoopa) HoopaEvent.enter(player, trip.island);
-        // in Progression this waits until the legendary really comes (Spawns.spawnLegendary)
         if (trip.legendaryPending && !HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
         if (trip.megaPending) HyperspaceAdvancements.mega(player);
         notifySound(player, SoundEvents.PORTAL_TRAVEL, 0.4f, 1.4f);
@@ -176,16 +188,31 @@ public class Trips {
                 ended(server, trip.island);
                 return;
             }
-            double yaw = Math.toRadians(trip.yaw);
-            if (normal == null) normal = new Vec3(Math.sin(yaw), 0, -Math.cos(yaw));
-            Vec3 base = new Vec3(trip.x, trip.y, trip.z), at = base.add(normal.scale(STEP_IN));
+            if (normal == null) normal = facing(trip);
+            Vec3 base = new Vec3(trip.x, trip.y, trip.z);
+            Vec3 at = base.add(normal.scale(STEP_IN));
             Recall.sentOut(player);
             player.teleportTo(level, at.x, at.y, at.z, Set.of(), (float) Math.toDegrees(Math.atan2(-normal.x, normal.z)), 0f);
-            if (!Portals.openAt(level, base)) remnants.put(Rift.opened(level, base, normal, trip.splice), REMNANT);
+            if (!Portals.openAt(level, base) && !LostItems.openAt(level, base)) {
+                remnants.put(Rift.opened(level, base, normal, trip.splice), REMNANT);
+            }
             notifySound(player, SoundEvents.PORTAL_TRAVEL, 0.4f, 1.4f);
         }
         Tasks.left(player);
         ended(server, trip.island);
+    }
+
+    private static Vec3 facing(WorldData.Trip trip) {
+        double yaw = Math.toRadians(trip.yaw);
+        return new Vec3(Math.sin(yaw), 0, -Math.cos(yaw));
+    }
+
+    private static LostItems.Door wayBack(ServerPlayer player) {
+        WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
+        if (trip == null || !Hyperspace.inHyperspace(player)) return null;
+        Vec3 normal = doors.get(player.getUUID());
+        if (normal == null) normal = facing(trip);
+        return new LostItems.Door(trip.dim, new Vec3(trip.x, trip.y, trip.z), normal, trip.splice);
     }
 
     private static void home(ServerPlayer player) {

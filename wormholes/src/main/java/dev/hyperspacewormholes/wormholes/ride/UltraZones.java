@@ -3,6 +3,7 @@ package dev.hyperspacewormholes.wormholes.ride;
 import com.cobblemon.mod.common.api.riding.RidingStyle;
 import com.cobblemon.mod.common.api.riding.behaviour.ActiveRidingContext;
 import com.cobblemon.mod.common.api.riding.behaviour.RidingController;
+import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.world.Zone;
@@ -22,10 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * The Ultra worlds made from zones. An invisible wall keeps everyone but spectators inside, and the way home is
- * the only way out.
- */
+/** The Ultra worlds made from zones, and the invisible walls that keep players inside. */
 public final class UltraZones {
     private static final Map<ResourceKey<Level>, String> ZONES = Map.ofEntries(Map.entry(Wormholes.WILDS_CLIFF, "wilds_289"),
             Map.entry(Wormholes.WILDS_CRAG, "wilds_290"), Map.entry(Wormholes.WILDS_CAVE, "wilds_291"),
@@ -41,6 +39,9 @@ public final class UltraZones {
             Wormholes.ULTRA_FOREST);
     private static final Map<UUID, Stood> LAST_INSIDE = new HashMap<>();
 
+    private static final double TELEPORTED = 10;
+    private static final double OUTSIDE = 1.5;
+
     record Stood(ResourceKey<Level> dimension, Vec3 pos) {}
 
     private UltraZones() {}
@@ -54,10 +55,9 @@ public final class UltraZones {
     }
 
     public static boolean isZone(Level level) {
-        return ZONES.containsKey(level.dimension());
+        return ZONES.containsKey(level.dimension()) || UltraWorlds.zone(level.dimension()) != null;
     }
 
-    /** These worlds and the ride between them. */
     public static boolean isUltraSpace(Level level) {
         return isZone(level) || level.dimension() == Wormholes.ULTRA_WARP;
     }
@@ -68,24 +68,40 @@ public final class UltraZones {
     }
 
     public static @Nullable Zone of(@Nullable Level level) {
-        String name = level == null ? null : ZONES.get(level.dimension());
-        return name == null ? null : Zone.get(name);
+        if (level == null) return null;
+        String name = ZONES.get(level.dimension());
+        if (name == null) return UltraWorlds.zone(level.dimension());
+        Zone filed = UltraWorlds.ours(level.dimension());
+        return filed != null ? filed : Zone.get(name);
     }
 
-    /**
-     * The street round the Ultra Ruin's fallen beam and the way up to it, with enough room that nobody can jump
-     * off in the air and drift onto them. The beam is meant to be the only way over to Guzzlord.
-     */
     public static boolean noFlying(Level level, double x, double z) {
         if (level.dimension() != Wormholes.ULTRA_RUIN) return false;
-        Zone zone = of(level).near(x, z);
+        Zone zone = Zone.get(ZONES.get(level.dimension())).near(x, z);
         double beamX = x - zone.arrival().getX() + 68, beamZ = z - zone.arrival().getZ() + 210;
         return beamZ >= 104 && beamZ < (beamX >= 51 ? 177 : 123);
     }
 
-    /** Zone.allows, plus noFlying for a Pokemon that's being flown. */
     public static boolean allows(Zone zone, Entity entity, double x, double y, double z) {
         return zone.allows(x, y, z) && !(flown(entity) && noFlying(entity.level(), x, z));
+    }
+
+    public static Vec3 keepGrounded(Entity entity, Vec3 pos, Vec3 move) {
+        Level level = entity.level();
+        if (!flown(entity) || noFlying(level, pos.x, pos.z)) return move;
+        if (!noFlying(level, pos.x + move.x, pos.z + move.z)) return move;
+        if (!noFlying(level, pos.x + move.x, pos.z)) return new Vec3(move.x, move.y, 0);
+        if (!noFlying(level, pos.x, pos.z + move.z)) return new Vec3(0, move.y, move.z);
+        return new Vec3(0, move.y, 0);
+    }
+
+    static @Nullable Zone builtIn(ResourceKey<Level> world) {
+        String name = ZONES.get(world);
+        return name == null ? null : Zone.get(name);
+    }
+
+    static boolean isBuiltIn(ResourceKey<Level> world) {
+        return ZONES.containsKey(world);
     }
 
     private static boolean flown(Entity entity) {
@@ -99,18 +115,67 @@ public final class UltraZones {
         for (Map.Entry<ResourceKey<Level>, String> entry : ZONES.entrySet()) {
             ServerLevel level = server.getLevel(entry.getKey());
             if (level == null || level.players().isEmpty()) continue;
-            Zone zone = Zone.get(entry.getValue());
-            for (ServerPlayer player : level.players()) {
-                if (player.isSpectator()) continue;
-                Entity body = player.getRootVehicle();
-                Vec3 pos = body.position();
-                if (zone.allows(pos.x, pos.y, pos.z)) LAST_INSIDE.put(player.getUUID(), new Stood(level.dimension(), pos));
-                else putBack(level, player, body, zone, LAST_INSIDE.get(player.getUUID()));
+            Zone zone = of(level);
+            if (zone.walls() != null) keepWalled(level, zone);
+            else keepInside(level, zone);
+        }
+        for (ResourceKey<Level> world : UltraWorlds.all()) {
+            ServerLevel level = server.getLevel(world);
+            if (level != null) keepWalled(level, UltraWorlds.zone(world));
+        }
+    }
+
+    private static void keepInside(ServerLevel level, Zone zone) {
+        for (ServerPlayer player : level.players()) {
+            if (player.isSpectator()) continue;
+            Entity body = player.getRootVehicle();
+            Vec3 pos = body.position();
+            if (zone.allows(pos.x, pos.y, pos.z)) {
+                LAST_INSIDE.put(player.getUUID(), new Stood(level.dimension(), pos));
+            } else {
+                putBack(level, player, body, zone, LAST_INSIDE.get(player.getUUID()));
             }
         }
     }
 
-    /** Where they last stood, or the zone's arrival if that was in another dimension. */
+    private static void keepWalled(ServerLevel level, Zone zone) {
+        for (ServerPlayer player : level.players()) {
+            if (player.isSpectator()) continue;
+            if (BattleRegistry.getBattleByParticipatingPlayer(player) != null) continue;
+            Entity body = player.getRootVehicle();
+            Vec3 pos = body.position();
+            Stood last = LAST_INSIDE.get(player.getUUID());
+            if (last != null && last.dimension() != level.dimension()) last = null;
+            if (pos.y < level.getMinBuildHeight()) {
+                body.fallDistance = 0;
+                player.fallDistance = 0;
+                putBack(level, player, body, zone, null);
+                LAST_INSIDE.remove(player.getUUID());
+            } else if (zone.custom() && building(body)) {
+                LAST_INSIDE.put(player.getUUID(), new Stood(level.dimension(), pos));
+            } else if (walkedThroughWall(zone, last, body) || zone.outside(pos, OUTSIDE)) {
+                putBack(level, player, body, zone, last);
+            } else if (!zone.outside(pos, 0)) {
+                LAST_INSIDE.put(player.getUUID(), new Stood(level.dimension(), pos));
+            }
+        }
+    }
+
+    private static boolean walkedThroughWall(Zone zone, @Nullable Stood last, Entity body) {
+        return last != null && last.pos().distanceToSqr(body.position()) < TELEPORTED * TELEPORTED
+                && zone.crossed(last.pos(), body.position(), body.getBbHeight());
+    }
+
+    public static boolean onFlatWall(Entity entity) {
+        Zone zone = of(entity.level());
+        return zone != null && zone.holdsUp(entity.position(), entity.getBbWidth() / 2);
+    }
+
+    public static boolean building(Entity entity) {
+        return entity instanceof Player player ? player.isCreative()
+                : entity.getPassengers().stream().allMatch(passenger -> !(passenger instanceof Player player) || player.isCreative());
+    }
+
     static void putBack(ServerLevel level, ServerPlayer player, Entity body, Zone zone, @Nullable Stood last) {
         Vec3 pos = body.position();
         Zone copy = zone.near(pos.x, pos.z);

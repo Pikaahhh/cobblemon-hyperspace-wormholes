@@ -25,10 +25,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Camera shakes for move animations, fading out between {@value #SHAKE_NEAR} and {@value #SHAKE_FAR} blocks from
- * the battle. config/horizons_movefx.json can turn them off.
- */
+/** Shakes the camera during move animations, unless it's turned off in the config. */
 public final class MoveFxClient implements ClientModInitializer {
     private static final float SHAKE_DEGREES = 0.035f;
     private static final float SHAKE_RATE = 0.12f;
@@ -123,7 +120,7 @@ public final class MoveFxClient implements ClientModInitializer {
                 json = new JsonObject();
             }
         }
-        boolean complete = json.has("cameraShake");
+        boolean complete = json.has("cameraShake") && json.get("cameraShake").isJsonPrimitive();
         cameraShake = !complete || json.get("cameraShake").getAsBoolean();
         if (complete) return;
         json.addProperty("cameraShake", cameraShake);

@@ -27,9 +27,8 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** The Ultra Forest's blocks. Like DesertBlocks, they have no items. */
+/** Registers the Ultra Forest's blocks. */
 public final class ForestBlocks {
-    /** Near white, or the stars look olive in the forest's warm, dim light. */
     public static final int[] LEAF_TINTS = {0xFFFFFF, 0xF2FFEC, 0xFFFCEC};
     public static final int[] LITTER_TINTS = {0xFFFFFF, 0xF2FFE6, 0xFFF4D8};
     public static final Block BRANCH = Registry.register(BuiltInRegistries.BLOCK, Wormholes.id("ultra_forest_branch"),
@@ -44,13 +43,11 @@ public final class ForestBlocks {
             new Litter(BlockBehaviour.Properties.of().mapColor(MapColor.PLANT).instabreak().sound(SoundType.AZALEA_LEAVES)
                     .noOcclusion().noCollission().replaceable().pushReaction(PushReaction.DESTROY)));
 
-    /** Fills gaps players can't see into. It draws nothing but hides the faces beside it. */
     public static final Block HIDDEN = Registry.register(BuiltInRegistries.BLOCK, Wormholes.id("ultra_forest_hidden"),
             new Hidden(BlockBehaviour.Properties.of().mapColor(MapColor.NONE).strength(-1.0f, 3600000.0f).noLootTable()
                     .noCollission().isViewBlocking((state, level, pos) -> false).isSuffocating((state, level, pos) -> false)
                     .isRedstoneConductor((state, level, pos) -> false).pushReaction(PushReaction.BLOCK)));
 
-    /** Dark oak leaves that let daylight through, so it reaches the path through the holes in the roof. */
     public static final Block SKY_LEAVES = Registry.register(BuiltInRegistries.BLOCK, Wormholes.id("ultra_forest_sky_leaves"),
             new SkyLeaves(BlockBehaviour.Properties.ofFullCopy(Blocks.DARK_OAK_LEAVES).noLootTable()));
 
@@ -63,7 +60,6 @@ public final class ForestBlocks {
         return LITTER_TINTS[Math.floorMod(pos.getX() * 7 + pos.getZ() * 13, LITTER_TINTS.length)];
     }
 
-    /** One of three shades per position, so a tree isn't one flat colour. */
     public static int leafTint(BlockPos pos, int tintIndex) {
         if (pos == null || tintIndex < 0) return LEAF_TINTS[0];
         return LEAF_TINTS[Math.floorMod(pos.getX() * 5 + pos.getY() * 11 + pos.getZ() * 3, LEAF_TINTS.length)];
@@ -85,9 +81,9 @@ public final class ForestBlocks {
 
     private static VoxelShape stair(Direction toward, double half) {
         VoxelShape out = Shapes.empty();
-        for (int k = 1; k <= 2; k++) {
-            double o = 4 * k;
-            double cx = 8 + toward.getStepX() * o, cz = 8 + toward.getStepZ() * o, cy = 8 + o;
+        for (int step = 1; step <= 2; step++) {
+            double offset = 4 * step;
+            double cx = 8 + toward.getStepX() * offset, cz = 8 + toward.getStepZ() * offset, cy = 8 + offset;
             out = Shapes.or(out, Block.box(Math.max(0, cx - half), cy - half, Math.max(0, cz - half),
                     Math.min(16, cx + half), Math.min(16, cy + half), Math.min(16, cz + half)));
         }

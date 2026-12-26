@@ -11,12 +11,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The Ultra Beasts' own worlds, and the way home that stays open while anyone is in one. The ones without a
- * world live in the Ultra Space Wilds. Trainers from Radical Cobblemon Trainers are removed from all of them.
- */
+/** The Ultra Beasts' own worlds, and the way home kept open while anyone is in one. */
 public final class UltraBeastWorlds {
     public static final List<ResourceKey<Level>> WORLDS = List.of(Wormholes.ULTRA_DEEP_SEA, Wormholes.ULTRA_JUNGLE,
             Wormholes.ULTRA_PLANT, Wormholes.ULTRA_DESERT, Wormholes.ULTRA_CRATER, Wormholes.ULTRA_MEGALOPOLIS,
@@ -34,13 +32,23 @@ public final class UltraBeastWorlds {
         });
     }
 
+    public static List<ResourceKey<Level>> all() {
+        List<ResourceKey<Level>> worlds = new ArrayList<>(WORLDS);
+        worlds.addAll(UltraWorlds.all());
+        return worlds;
+    }
+
     public static boolean isHome(Level level) {
-        return WORLDS.contains(level.dimension());
+        return isHome(level.dimension());
+    }
+
+    public static boolean isHome(ResourceKey<Level> world) {
+        return WORLDS.contains(world) || UltraWorlds.has(world);
     }
 
     public static List<String> beastsOf(ResourceKey<Level> home) {
-        if (!WORLDS.contains(home)) return List.of();
-        return UltraBeasts.livingIn(home).stream().map(UltraBeasts.Beast::name).filter(WormholePokemon::known).toList();
+        if (!isHome(home)) return List.of();
+        return UltraBeasts.livingIn(home).stream().map(UltraBeasts.Beast::species).filter(WormholePokemon::known).toList();
     }
 
     public static @Nullable ResourceKey<Level> homeOf(@Nullable String properties) {
@@ -51,7 +59,7 @@ public final class UltraBeastWorlds {
 
     private static void tick(MinecraftServer server) {
         if (server.getTickCount() % 40 != 0) return;
-        for (ResourceKey<Level> key : WORLDS) {
+        for (ResourceKey<Level> key : all()) {
             ServerLevel level = server.getLevel(key);
             if (level == null || level.players().isEmpty() || WaysHome.hasOpenUntilEmpty(level)) continue;
             ServerPlayer player = level.players().getFirst();

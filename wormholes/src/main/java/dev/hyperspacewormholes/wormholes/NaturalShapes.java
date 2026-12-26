@@ -18,11 +18,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-/**
- * Slabs, stairs, walls and fences vanilla doesn't have. Each line of natural_shapes.txt is a kind and a base
- * block ("slab minecraft:calcite"). Map colour and light come from the base's default state, as a per-state rule
- * can read a property the new shape doesn't have.
- */
+/** Registers the slabs, stairs, walls and fences listed in natural_shapes.txt. */
 public final class NaturalShapes {
     private static final String LIST = "/data/hyperspace_wormholes/natural_shapes.txt";
 

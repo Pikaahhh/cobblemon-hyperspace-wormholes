@@ -41,12 +41,9 @@ import java.util.Set;
 
 /** A Cobblemon model drawn on a map card, in colour or as a flat silhouette. */
 public final class CardModel {
-    /** The turn of Cobblemon's summary screen, mirrored so the Pokemon looks left. */
     private static final float YAW = 35f;
-    /** Cobblemon's GUI scale and push back, as in drawProfilePokemon. */
     private static final float UNIT = 20f, PUSH = -4f;
     private static final int LIGHT = 13;
-    /** The most ticks the animation moves on in one draw. */
     private static final double MAX_STEP = 5;
     private static final Map<ResourceLocation, ResourceLocation> ALPHA_ONLY = new HashMap<>();
 
@@ -56,7 +53,6 @@ public final class CardModel {
     private final FloatingState state = new FloatingState();
     private @Nullable Bounds bounds;
     private boolean failed;
-    /** System.nanoTime(), 0 before the first draw. */
     private long lastFrame;
 
     private record Bounds(double minX, double maxX, double minY, double maxY) {}
@@ -68,33 +64,26 @@ public final class CardModel {
         state.setCurrentAspects(aspects);
     }
 
-    /** Null if this client doesn't have the species. */
     public static @Nullable CardModel of(String id, Collection<String> aspects) {
         ResourceLocation key = ResourceLocation.tryParse(id);
         Species species = key == null ? null : PokemonSpecies.getByIdentifier(key);
         return species == null ? null : new CardModel(species, new HashSet<>(aspects));
     }
 
-    /**
-     * Standing on feetY, centred on cx and as big as fits. flat is a silhouette's ARGB colour, or 0 for its own
-     * colours.
-     */
     public void draw(GuiGraphics graphics, float cx, float feetY, float maxW, float maxH, int flat) {
         if (failed) return;
-        Bounds b = bounds();
-        if (b == null) return;
-        // FloatingState adds up the ticks it's given, so a partial tick would speed it up with the frame rate
+        Bounds box = bounds();
+        if (box == null) return;
         long now = System.nanoTime();
         float step = lastFrame == 0 ? 0f : (float) Mth.clamp((now - lastFrame) / 1e9 * 20, 0, MAX_STEP);
         lastFrame = now;
-        float scale = (float) Math.min(maxW / (b.maxX() - b.minX()), maxH / (b.maxY() - b.minY()));
+        float scale = (float) Math.min(maxW / (box.maxX() - box.minX()), maxH / (box.maxY() - box.minY()));
         PoseStack poses = graphics.pose();
         graphics.flush();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         poses.pushPose();
         try {
-            poses.translate(cx - (b.minX() + b.maxX()) / 2 * scale, feetY - b.maxY() * scale, 0);
-            // leave z alone, or the model z-fights
+            poses.translate(cx - (box.minX() + box.maxX()) / 2 * scale, feetY - box.maxY() * scale, 0);
             poses.scale(scale, scale, 1f);
             state.setCurrentAspects(aspects);
             if (flat == 0) drawProfile(poses, step, 1f);
@@ -135,14 +124,12 @@ public final class CardModel {
         return QuaternionUtilsKt.fromEulerXYZDegrees(new Quaternionf(), new Vector3f(0f, YAW, 0f));
     }
 
-    /** Same transform as drawProfilePokemon. */
     private static void place(PoseStack poses) {
         poses.scale(UNIT, UNIT, -UNIT);
         poses.translate(0f, 0f, PUSH);
         poses.mulPose(turn());
     }
 
-    /** Fills the render context the way drawProfilePokemon does. */
     private PosableModel posed(float partialTick) {
         state.setCurrentAspects(aspects);
         PosableModel model = VaryingModelRepository.INSTANCE.getPoser(speciesId, state);
@@ -181,7 +168,6 @@ public final class CardModel {
             PoseStack stack = new PoseStack();
             place(stack);
             double[] min = {Double.MAX_VALUE, Double.MAX_VALUE}, max = {-Double.MAX_VALUE, -Double.MAX_VALUE};
-            // cubes are in model pixels, 16 to a unit
             Vector3f corner = new Vector3f();
             root.visit(stack, (pose, path, index, cube) -> {
                 for (float x : new float[]{cube.minX, cube.maxX}) {
@@ -205,7 +191,6 @@ public final class CardModel {
         }
     }
 
-    /** A white copy that keeps only the alpha, or null if the texture can't be read. */
     private static @Nullable ResourceLocation alphaOnly(ResourceLocation texture) {
         if (ALPHA_ONLY.containsKey(texture)) return ALPHA_ONLY.get(texture);
         ResourceLocation copy = null;

@@ -7,10 +7,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * No breaking or placing blocks in Ultra Space, except in creative. Doors, Pokemon, Poke Balls and boats still
- * work.
- */
+/** Stops players breaking or placing blocks in Ultra Space, except in creative. */
 public final class UltraNoBuilding {
     private UltraNoBuilding() {}
 

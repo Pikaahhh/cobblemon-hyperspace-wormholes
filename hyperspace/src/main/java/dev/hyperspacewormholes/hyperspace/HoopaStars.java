@@ -17,7 +17,7 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
 
 import java.util.List;
 
-/** Loot condition hyperspace_wormholes:hoopa_stars, for your trip's stars. Counts as 5 off a trip. */
+/** Loot condition that checks how many stars your Hyperspace trip has. */
 public record HoopaStars(int min, int max) implements LootItemCondition {
     public static final int MAX = 5;
     public static final MapCodec<HoopaStars> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(

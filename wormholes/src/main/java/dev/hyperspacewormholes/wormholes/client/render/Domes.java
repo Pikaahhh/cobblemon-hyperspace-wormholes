@@ -3,10 +3,7 @@ package dev.hyperspacewormholes.wormholes.client.render;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Vector3f;
 
-/**
- * Spheres that black out everything beyond a battle. The sines are worked out once, as doing it per vertex takes
- * a big share of the render thread.
- */
+/** Draws spheres that black out everything beyond a battle. */
 public final class Domes {
     private static final int RINGS = 24, SEGMENTS = 48;
     private static final float[] COS_LAT = new float[RINGS + 1], SIN_LAT = new float[RINGS + 1];

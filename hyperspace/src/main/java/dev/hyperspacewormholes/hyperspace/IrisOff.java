@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 
 import java.lang.reflect.Method;
 
-/** Turns Iris shaders off while you're in Hyperspace, as shader packs don't work with the greyscale. */
+/** Turns Iris shaders off while you're in Hyperspace. */
 public class IrisOff {
     private static Object config;
     private static Method enabled;

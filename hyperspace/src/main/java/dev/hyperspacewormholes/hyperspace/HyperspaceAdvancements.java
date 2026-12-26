@@ -16,10 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-/**
- * The trigger for the Hyperspace advancements. It also decides what the tab shows, as vanilla would give away
- * two steps ahead.
- */
+/** The trigger for the Hyperspace advancements, and which of them show on the tab. */
 public class HyperspaceAdvancements extends SimpleCriterionTrigger<HyperspaceAdvancements.Event> {
     public static final ResourceLocation ROOT = Hyperspace.id("hyperspace/root");
     private static final HyperspaceAdvancements TRIGGER = new HyperspaceAdvancements();

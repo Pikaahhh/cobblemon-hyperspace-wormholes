@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class OwnAttackMixin {
     @WrapMethod(method = "attack")
     private void hyperspace_wormholes$onlyTheirs(Entity target, Operation<Void> original) {
-        OwnEncounters.only(target, () -> original.call(target));
+        OwnEncounters.runForOwner(target, () -> original.call(target));
     }
 }

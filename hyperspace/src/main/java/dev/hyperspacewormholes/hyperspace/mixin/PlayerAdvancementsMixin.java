@@ -16,10 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.function.Predicate;
 
-/**
- * Uses HyperspaceAdvancements.visibility for our tab. It's checked when a player's advancements load too, so the
- * root shows before anything is done.
- */
+/** Controls which advancements show in the Hyperspace tab. */
 @Mixin(PlayerAdvancements.class)
 public class PlayerAdvancementsMixin {
     @Shadow

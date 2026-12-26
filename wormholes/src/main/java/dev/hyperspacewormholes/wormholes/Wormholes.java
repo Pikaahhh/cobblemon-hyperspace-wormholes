@@ -1,9 +1,15 @@
 package dev.hyperspacewormholes.wormholes;
 
 import com.mojang.serialization.Codec;
+import dev.hyperspacewormholes.wormholes.boss.Bosses;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
 import dev.hyperspacewormholes.wormholes.lodestone.Lodestones;
-import dev.hyperspacewormholes.wormholes.trainers.ZoneTrainers;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
+import dev.hyperspacewormholes.wormholes.network.BossHudPayload;
+import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
+import dev.hyperspacewormholes.wormholes.network.BurnsSkyPayload;
+import dev.hyperspacewormholes.wormholes.network.BurnsSkyStopPayload;
+import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.RideEndPayload;
 import dev.hyperspacewormholes.wormholes.network.RideFollowPayload;
 import dev.hyperspacewormholes.wormholes.network.RideMusicPayload;
@@ -11,51 +17,48 @@ import dev.hyperspacewormholes.wormholes.network.RideStartPayload;
 import dev.hyperspacewormholes.wormholes.network.RideStatePayload;
 import dev.hyperspacewormholes.wormholes.network.RiderEmergeDonePayload;
 import dev.hyperspacewormholes.wormholes.network.RiderEmergePayload;
-import dev.hyperspacewormholes.wormholes.network.BurnsSkyPayload;
-import dev.hyperspacewormholes.wormholes.network.BurnsSkyStopPayload;
 import dev.hyperspacewormholes.wormholes.network.RoarPayload;
 import dev.hyperspacewormholes.wormholes.network.RoarRequestPayload;
-import dev.hyperspacewormholes.wormholes.network.BossHudPayload;
-import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
-import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.UltraBurstPayload;
 import dev.hyperspacewormholes.wormholes.network.WarpFlashPayload;
-import dev.hyperspacewormholes.wormholes.ride.WormholePools;
-import dev.hyperspacewormholes.wormholes.ride.ItemAnalyser;
-import dev.hyperspacewormholes.wormholes.ride.NecrozmaFight;
-import dev.hyperspacewormholes.wormholes.boss.Bosses;
-import dev.hyperspacewormholes.wormholes.ride.UltraDeepSea;
-import dev.hyperspacewormholes.wormholes.ride.PokemonArrivals;
-import dev.hyperspacewormholes.wormholes.ride.LegendRoar;
-import dev.hyperspacewormholes.wormholes.ride.HomePoint;
-import dev.hyperspacewormholes.wormholes.ride.WaysHome;
-import dev.hyperspacewormholes.wormholes.ride.RiderArrival;
+import dev.hyperspacewormholes.wormholes.ride.CraterGiants;
 import dev.hyperspacewormholes.wormholes.ride.DuplicatePokemonCleanup;
-import dev.hyperspacewormholes.wormholes.ride.Mounts;
-import dev.hyperspacewormholes.wormholes.ride.UltraDimensions;
-import dev.hyperspacewormholes.wormholes.ride.UltraNoBuilding;
+import dev.hyperspacewormholes.wormholes.ride.HomePoint;
+import dev.hyperspacewormholes.wormholes.ride.ItemAnalyser;
+import dev.hyperspacewormholes.wormholes.ride.LegendRoar;
 import dev.hyperspacewormholes.wormholes.ride.MegaloKeepOut;
-import dev.hyperspacewormholes.wormholes.ride.UltraStays;
+import dev.hyperspacewormholes.wormholes.ride.Mounts;
+import dev.hyperspacewormholes.wormholes.ride.NecrozmaFight;
 import dev.hyperspacewormholes.wormholes.ride.OwnEncounters;
 import dev.hyperspacewormholes.wormholes.ride.PlantXurkitrees;
-import dev.hyperspacewormholes.wormholes.ride.CraterGiants;
+import dev.hyperspacewormholes.wormholes.ride.PokemonArrivals;
+import dev.hyperspacewormholes.wormholes.ride.RiderArrival;
 import dev.hyperspacewormholes.wormholes.ride.RuinGuzzlord;
-import dev.hyperspacewormholes.wormholes.ride.ZoneLeaps;
 import dev.hyperspacewormholes.wormholes.ride.UltraBeastWorlds;
 import dev.hyperspacewormholes.wormholes.ride.UltraBeasts;
+import dev.hyperspacewormholes.wormholes.ride.UltraDeepSea;
+import dev.hyperspacewormholes.wormholes.ride.UltraDimensions;
+import dev.hyperspacewormholes.wormholes.ride.UltraNoBuilding;
 import dev.hyperspacewormholes.wormholes.ride.UltraPlantLightning;
+import dev.hyperspacewormholes.wormholes.ride.UltraStays;
 import dev.hyperspacewormholes.wormholes.ride.UltraWarpRide;
+import dev.hyperspacewormholes.wormholes.ride.UltraWorldCommand;
+import dev.hyperspacewormholes.wormholes.ride.UltraWorlds;
 import dev.hyperspacewormholes.wormholes.ride.UltraZones;
+import dev.hyperspacewormholes.wormholes.ride.WaysHome;
 import dev.hyperspacewormholes.wormholes.ride.WildsShadows;
 import dev.hyperspacewormholes.wormholes.ride.WormholeOrder;
+import dev.hyperspacewormholes.wormholes.ride.WormholePools;
+import dev.hyperspacewormholes.wormholes.ride.ZoneLeaps;
+import dev.hyperspacewormholes.wormholes.trainers.ZoneTrainers;
+import dev.hyperspacewormholes.wormholes.world.LuminescentIceFeature;
+import dev.hyperspacewormholes.wormholes.world.OffZoneFilter;
 import dev.hyperspacewormholes.wormholes.world.SteamVent;
+import dev.hyperspacewormholes.wormholes.world.UltraCraterFeature;
 import dev.hyperspacewormholes.wormholes.world.UltraDesertFeature;
 import dev.hyperspacewormholes.wormholes.world.UltraDesertSandFeature;
 import dev.hyperspacewormholes.wormholes.world.UltraPlantCanopyFeature;
 import dev.hyperspacewormholes.wormholes.world.UltraPlantFeature;
-import dev.hyperspacewormholes.wormholes.world.UltraCraterFeature;
-import dev.hyperspacewormholes.wormholes.world.LuminescentIceFeature;
-import dev.hyperspacewormholes.wormholes.world.OffZoneFilter;
 import dev.hyperspacewormholes.wormholes.world.ZoneClearing;
 import dev.hyperspacewormholes.wormholes.world.ZoneGround;
 import dev.hyperspacewormholes.wormholes.world.ZoneProcessors;
@@ -67,7 +70,6 @@ import dev.hyperspacewormholes.wormholes.world.ZoneTreesFeature;
 import dev.hyperspacewormholes.wormholes.zmove.LightThatBurnsTheSky;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
-import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.command.v2.ArgumentTypeRegistry;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -76,13 +78,13 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.gamerule.v1.GameRuleFactory;
+import net.fabricmc.fabric.api.gamerule.v1.GameRuleRegistry;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.ResourcePackActivationType;
-import net.fabricmc.fabric.api.gamerule.v1.GameRuleFactory;
-import net.fabricmc.fabric.api.gamerule.v1.GameRuleRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.synchronization.SingletonArgumentInfo;
 import net.minecraft.core.Registry;
@@ -105,13 +107,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
-/**
- * Also adds two built-in resource packs: Necrozma's riding pack, and one that scales Cobblemon's odd-sized
- * textures up to multiples of 16 so distant blocks get all their mipmaps.
- */
+/** The main class for the wormholes half of the mod. */
 public class Wormholes implements ModInitializer {
     public static final String MOD_ID = "hyperspace_wormholes";
-    /** Adds the test-only /boss and /hyperspace subcommands. */
     public static final boolean TEST_COMMANDS = Boolean.getBoolean("horizons.autotest");
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
@@ -149,63 +147,49 @@ public class Wormholes implements ModInitializer {
         Registry.register(BuiltInRegistries.STRUCTURE_PROCESSOR, id("zone_shading"), ZoneProcessors.SHADING);
         Registry.register(BuiltInRegistries.STRUCTURE_PROCESSOR, id("waterlog_in_water"), ZoneProcessors.WATERLOGGING);
         Registry.register(BuiltInRegistries.STRUCTURE_PROCESSOR, id("zone_carve"), ZoneProcessors.CARVING);
-        for (String world : List.of("ultra_jungle", "ultra_deep_sea", "ultra_space_wilds", "ultra_crater", "ultra_desert", "ultra_plant",
-                "ultra_megalopolis", "ultra_ruin", "ultra_forest")) {
-            Registry.register(BuiltInRegistries.SOUND_EVENT, id("music." + world), SoundEvent.createVariableRangeEvent(id("music." + world)));
+        for (String world : List.of("ultra_jungle", "ultra_deep_sea", "ultra_space_wilds", "ultra_crater", "ultra_desert",
+                "ultra_plant", "ultra_megalopolis", "ultra_ruin", "ultra_forest")) {
+            ResourceLocation music = id("music." + world);
+            Registry.register(BuiltInRegistries.SOUND_EVENT, music, SoundEvent.createVariableRangeEvent(music));
         }
     }
 
     public static final AttachmentType<HomePoint> RETURN_POINT = attachment("return_point", HomePoint.CODEC);
     public static final AttachmentType<HomePoint> ULTRA_HOME = attachment("deep_sea_home", HomePoint.CODEC);
     public static final AttachmentType<Long> NEXT_RUN = attachment("next_run", Codec.LONG);
-    /** In seconds; 0 turns it off. */
     public static final GameRules.Key<GameRules.IntegerValue> WORMHOLE_COOLDOWN = GameRuleRegistry.register(
             "wormholeCooldown", GameRules.Category.PLAYER, GameRuleFactory.createIntRule(150, 0));
-    /** Where the world has most. Quieter areas get half as many. */
     public static final GameRules.Key<GameRules.IntegerValue> MAX_DISTORTIONS_PER_PLAYER = GameRuleRegistry.register(
             "maxDistortionsPerPlayer", GameRules.Category.SPAWNING, GameRuleFactory.createIntRule(2, 0, 16));
-    /** In minutes. */
     public static final GameRules.Key<GameRules.IntegerValue> DISTORTION_LIFE_TIME = GameRuleRegistry.register(
             "distortionLifeTime", GameRules.Category.SPAWNING, GameRuleFactory.createIntRule(60, 1, 10080));
-    /** Away from online players' respawn points and lived-in chunks. */
     public static final GameRules.Key<GameRules.BooleanValue> DISTORTION_AVOID_BASES = GameRuleRegistry.register(
             "distortionAvoidBases", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(false));
-    /** In blocks, for distortionAvoidBases. */
     public static final GameRules.Key<GameRules.IntegerValue> DISTORTION_BASE_DISTANCE = GameRuleRegistry.register(
             "distortionBaseDistance", GameRules.Category.SPAWNING, GameRuleFactory.createIntRule(128, 0, 1000));
-    /** Hoopa and Necrozma fight in hard mode even the first time. */
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_HARD_BOSS_MODE = GameRuleRegistry.register(
             "enableHardBossMode", GameRules.Category.MOBS, GameRuleFactory.createBooleanRule(false));
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_HYPERSPACE = GameRuleRegistry.register(
             "enableLegendaryHyperspace", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
-    /** Riders are told this in RideStartPayload. */
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_WORMHOLE = GameRuleRegistry.register(
             "enableLegendaryWormhole", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
-    /** Ultra Beasts aren't affected. */
     public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_ALPHA = GameRuleRegistry.register(
             "enableLegendaryAlpha", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
     public static final GameRules.Key<GameRules.BooleanValue> MOVE_BREAKS_MONITOR = GameRuleRegistry.register(
             "moveBreaksMonitor", GameRules.Category.MOBS, GameRuleFactory.createBooleanRule(true));
-    /** Turned off, players get their own pick back. */
     public static final GameRules.Key<GameRules.BooleanValue> FORCE_PROGRESSION_MODE = GameRuleRegistry.register(
             "forceProgressionMode", GameRules.Category.PLAYER, GameRuleFactory.createBooleanRule(false,
                     (server, rule) -> HwModes.forceChanged(server, rule.get())));
-    /** For other mods' spawn files (NaturalLegendaries). */
     public static final GameRules.Key<GameRules.BooleanValue> DISABLE_NATURAL_LEGENDARIES = GameRuleRegistry.register(
             "disableNaturalLegendaries", GameRules.Category.SPAWNING, GameRuleFactory.createBooleanRule(true));
     public static final AttachmentType<Integer> WHITE_WITHOUT_NECROZMA = attachment("white_without_necrozma", Codec.INT);
-    /** They fight in hard mode from then on, and pity is off. */
     public static final AttachmentType<Boolean> NECROZMA_BEATEN = attachment("necrozma_beaten", Codec.BOOL);
     public static final AttachmentType<Boolean> HOOPA_BEATEN = attachment("hoopa_beaten", Codec.BOOL);
-    /** For Hoopa's pity. */
     public static final AttachmentType<Integer> SPLICES_WITHOUT_HOOPA = attachment("splices_without_hoopa", Codec.INT);
-    /** Each player only gets one. */
     public static final AttachmentType<Boolean> PRISON_BOTTLE_TAKEN = attachment("prison_bottle_taken", Codec.BOOL);
 
-    /** "standard" or "progression"; missing until they pick. */
     public static final AttachmentType<String> HW_MODE = attachment("hw_mode", Codec.STRING);
 
-    /** Whose encounter this is. Nobody else can see or touch it (OwnEncounters). */
     public static final AttachmentType<UUID> OWN_PLAYER = attachment("own_player", UUIDUtil.CODEC);
 
     public static final EntityType<WormholeEntity> WORMHOLE = Registry.register(BuiltInRegistries.ENTITY_TYPE,
@@ -272,8 +256,10 @@ public class Wormholes implements ModInitializer {
                 (payload, context) -> UltraWarpRide.onState(context.player(), payload));
         ArgumentTypeRegistry.registerArgumentType(id("wormhole_order"), WormholeOrder.Argument.class,
                 SingletonArgumentInfo.contextFree(WormholeOrder.Argument::new));
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-                WormholeCommand.register(dispatcher));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            WormholeCommand.register(dispatcher);
+            UltraWorldCommand.register(dispatcher);
+        });
         ServerPlayNetworking.registerGlobalReceiver(RoarRequestPayload.TYPE,
                 (payload, context) -> LegendRoar.request(context.player(), payload.waystones()));
         ServerPlayNetworking.registerGlobalReceiver(RiderEmergeDonePayload.TYPE,
@@ -291,6 +277,7 @@ public class Wormholes implements ModInitializer {
         Mounts.register();
         UltraDeepSea.register();
         UltraBeastWorlds.register();
+        UltraWorlds.register();
         UltraDimensions.register();
         UltraNoBuilding.register();
         UltraZones.register();
@@ -321,6 +308,7 @@ public class Wormholes implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(RiderArrival::tick);
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> UltraWarpRide.onEntityLoad(entity));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            LegendRoar.forgetCooldowns();
             PokemonArrivals.finishAll();
             RiderArrival.finishAll();
         });

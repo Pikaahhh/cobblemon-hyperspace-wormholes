@@ -45,10 +45,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
-/**
- * The Hyperspace islands, copied from the terrain around you into one of a row of slots. Leftover ones are wiped
- * when the server starts.
- */
+/** Builds the Hyperspace islands by copying the terrain around the portal. */
 public class Zones {
     public static final int BASE = 1000;
     public static final int SLOTS = 64;
@@ -79,7 +76,7 @@ public class Zones {
             "cobblemon:healing_machine", "cobblemon:pc", "cobblemon:pc_top");
 
     private static Map<Integer, Zone> zones = new HashMap<>();
-    private static int last = -1;
+    private static int lastSlot = -1;
 
     public static class Zone {
         double ax, ay, az;
@@ -90,38 +87,38 @@ public class Zones {
         List<String> types = new ArrayList<>();
 
         CompoundTag save() {
-            CompoundTag t = new CompoundTag();
-            t.putDouble("ax", ax);
-            t.putDouble("ay", ay);
-            t.putDouble("az", az);
-            t.putFloat("yaw", yaw);
-            t.putDouble("rx", rx);
-            t.putDouble("ry", ry);
-            t.putDouble("rz", rz);
-            t.putDouble("nx", nx);
-            t.putDouble("nz", nz);
-            t.putDouble("cy", cy);
-            t.putLong("made", made);
+            CompoundTag tag = new CompoundTag();
+            tag.putDouble("ax", ax);
+            tag.putDouble("ay", ay);
+            tag.putDouble("az", az);
+            tag.putFloat("yaw", yaw);
+            tag.putDouble("rx", rx);
+            tag.putDouble("ry", ry);
+            tag.putDouble("rz", rz);
+            tag.putDouble("nx", nx);
+            tag.putDouble("nz", nz);
+            tag.putDouble("cy", cy);
+            tag.putLong("made", made);
             ListTag list = new ListTag();
             for (String type : types) list.add(StringTag.valueOf(type));
-            t.put("types", list);
-            return t;
+            tag.put("types", list);
+            return tag;
         }
 
-        static Zone load(CompoundTag t) {
+        static Zone load(CompoundTag tag) {
             Zone zone = new Zone();
-            zone.ax = t.getDouble("ax");
-            zone.ay = t.getDouble("ay");
-            zone.az = t.getDouble("az");
-            zone.yaw = t.getFloat("yaw");
-            zone.rx = t.getDouble("rx");
-            zone.ry = t.getDouble("ry");
-            zone.rz = t.getDouble("rz");
-            zone.nx = t.getDouble("nx");
-            zone.nz = t.getDouble("nz");
-            zone.cy = t.contains("cy") ? t.getDouble("cy") : zone.ay;
-            zone.made = t.getLong("made");
-            ListTag list = t.getList("types", Tag.TAG_STRING);
+            zone.ax = tag.getDouble("ax");
+            zone.ay = tag.getDouble("ay");
+            zone.az = tag.getDouble("az");
+            zone.yaw = tag.getFloat("yaw");
+            zone.rx = tag.getDouble("rx");
+            zone.ry = tag.getDouble("ry");
+            zone.rz = tag.getDouble("rz");
+            zone.nx = tag.getDouble("nx");
+            zone.nz = tag.getDouble("nz");
+            zone.cy = tag.contains("cy") ? tag.getDouble("cy") : zone.ay;
+            zone.made = tag.getLong("made");
+            ListTag list = tag.getList("types", Tag.TAG_STRING);
             for (int i = 0; i < list.size(); i++) zone.types.add(list.getString(i));
             return zone;
         }
@@ -189,39 +186,43 @@ public class Zones {
         return new BlockPos(centre.getX(), (int) Math.round(get(island).cy), centre.getZ());
     }
 
-    private static int stand(ServerLevel level, int x, int z) {
+    private static int standingHeight(ServerLevel level, int x, int z) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z), z);
         while (pos.getY() > level.getMinBuildHeight()) {
             pos.move(0, -1, 0);
             BlockState state = level.getBlockState(pos);
-            if (state.isAir() || state.is(BlockTags.LEAVES) || state.is(BlockTags.LOGS) || state.getCollisionShape(level, pos).isEmpty()) continue;
+            if (state.isAir() || state.is(BlockTags.LEAVES) || state.is(BlockTags.LOGS)) continue;
+            if (state.getCollisionShape(level, pos).isEmpty()) continue;
             return pos.getY() + 1;
         }
         return Integer.MIN_VALUE;
     }
 
     private static void edgePortal(ServerLevel level, BlockPos centre, int slot, Zone zone) {
-        int mid = stand(level, centre.getX(), centre.getZ());
-        zone.cy = mid == Integer.MIN_VALUE ? zone.ay : mid;
-        double best = Double.MAX_VALUE, angle = 0;
-        for (int k = 0; k < PORTAL_TRIES; k++) {
-            double a = (k + slot * 0.37) * Math.PI * 2 / PORTAL_TRIES;
-            double r = edge(slot, a) - PORTAL_INSET;
-            double px = centre.getX() + Math.round(Math.cos(a) * r) + 0.5, pz = centre.getZ() + Math.round(Math.sin(a) * r) + 0.5;
-            int y = stand(level, (int) Math.floor(px), (int) Math.floor(pz));
+        int middle = standingHeight(level, centre.getX(), centre.getZ());
+        zone.cy = middle == Integer.MIN_VALUE ? zone.ay : middle;
+        double bestScore = Double.MAX_VALUE;
+        double bestAngle = 0;
+        for (int i = 0; i < PORTAL_TRIES; i++) {
+            double angle = (i + slot * 0.37) * Math.PI * 2 / PORTAL_TRIES;
+            double radius = edge(slot, angle) - PORTAL_INSET;
+            double x = centre.getX() + Math.round(Math.cos(angle) * radius) + 0.5;
+            double z = centre.getZ() + Math.round(Math.sin(angle) * radius) + 0.5;
+            int y = standingHeight(level, (int) Math.floor(x), (int) Math.floor(z));
             if (y == Integer.MIN_VALUE) continue;
-            int ay = stand(level, (int) Math.floor(px - Math.cos(a) * ARRIVAL_GAP), (int) Math.floor(pz - Math.sin(a) * ARRIVAL_GAP));
-            double score = Math.abs(y - zone.cy) + (ay == y ? 0 : UNEVEN_ARRIVAL);
-            if (score >= best) continue;
-            best = score;
-            angle = a;
-            zone.rx = px;
+            int arrivalY = standingHeight(level, (int) Math.floor(x - Math.cos(angle) * ARRIVAL_GAP),
+                    (int) Math.floor(z - Math.sin(angle) * ARRIVAL_GAP));
+            double score = Math.abs(y - zone.cy) + (arrivalY == y ? 0 : UNEVEN_ARRIVAL);
+            if (score >= bestScore) continue;
+            bestScore = score;
+            bestAngle = angle;
+            zone.rx = x;
             zone.ry = y;
-            zone.rz = pz;
+            zone.rz = z;
         }
-        if (best == Double.MAX_VALUE) return;
-        zone.nx = -Math.cos(angle);
-        zone.nz = -Math.sin(angle);
+        if (bestScore == Double.MAX_VALUE) return;
+        zone.nx = -Math.cos(bestAngle);
+        zone.nz = -Math.sin(bestAngle);
         clearAbove(level, BlockPos.containing(zone.rx, zone.ry, zone.rz));
         zone.ax = zone.rx + zone.nx * ARRIVAL_GAP;
         zone.az = zone.rz + zone.nz * ARRIVAL_GAP;
@@ -252,24 +253,24 @@ public class Zones {
                 + 1.9 * Math.sin(5 * angle + slot * 2.3);
     }
 
-    /** For /hyperspace arena. */
     public static void arena(ServerLevel hyperspace, int island) {
         BlockPos centre = centre(island - BASE);
         clear(hyperspace, centre);
         HoopaArena.build(hyperspace, centre, island - BASE, get(island));
     }
 
-    public static int build(ServerPlayer player, ServerLevel hyperspace, ServerLevel from, Vec3 portalBase, Vec3 normal, Set<Integer> busy, boolean arena) {
+    public static int build(ServerPlayer player, ServerLevel hyperspace, ServerLevel from, Vec3 portalBase, Vec3 normal,
+                            Set<Integer> busy, boolean arena) {
         int slot = -1;
-        for (int k = 1; k <= SLOTS; k++) {
-            int candidate = (last + k) % SLOTS;
+        for (int i = 1; i <= SLOTS; i++) {
+            int candidate = (lastSlot + i) % SLOTS;
             if (!busy.contains(BASE + candidate)) {
                 slot = candidate;
                 break;
             }
         }
         if (slot < 0) return -1;
-        last = slot;
+        lastSlot = slot;
 
         BlockPos origin = BlockPos.containing(portalBase);
         BlockPos centre = centre(slot);
@@ -342,7 +343,9 @@ public class Zones {
         if (state.isAir() || !state.getFluidState().isEmpty()) return rock;
         String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
         if (id.contains("ore") || id.startsWith("raw_") || id.contains("amethyst") || id.contains("dripstone")
-                || id.contains("lichen") || id.contains("cobweb")) return rock;
+                || id.contains("lichen") || id.contains("cobweb")) {
+            return rock;
+        }
         return state;
     }
 
@@ -389,10 +392,12 @@ public class Zones {
     }
 
     private static BlockState[] palette(ServerLevel from) {
-        BlockState rock = from.dimension() == Level.NETHER ? Blocks.NETHERRACK.defaultBlockState()
-                : from.dimension() == Level.END ? Blocks.END_STONE.defaultBlockState() : null;
+        BlockState rock = null;
+        if (from.dimension() == Level.NETHER) rock = Blocks.NETHERRACK.defaultBlockState();
+        else if (from.dimension() == Level.END) rock = Blocks.END_STONE.defaultBlockState();
         if (rock != null) return new BlockState[]{rock, rock, rock};
-        return new BlockState[]{Blocks.GRASS_BLOCK.defaultBlockState(), Blocks.DIRT.defaultBlockState(), Blocks.STONE.defaultBlockState()};
+        return new BlockState[]{Blocks.GRASS_BLOCK.defaultBlockState(), Blocks.DIRT.defaultBlockState(),
+                Blocks.STONE.defaultBlockState()};
     }
 
     private static boolean natural(BlockState state) {
@@ -412,7 +417,8 @@ public class Zones {
 
     private static boolean dense(ServerLevel from, int x, int y, int z) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int filled = 0, total = 0;
+        int filled = 0;
+        int total = 0;
         for (int dy = 1; dy <= DENSE_DEPTH; dy++) {
             for (int dx = -DENSE_REACH; dx <= DENSE_REACH; dx++) {
                 for (int dz = -DENSE_REACH; dz <= DENSE_REACH; dz++) {
@@ -425,104 +431,144 @@ public class Zones {
     }
 
     private static List<BlockPos> copy(ServerLevel hyperspace, ServerLevel from, BlockPos origin, BlockPos centre, int slot) {
-        int lowest = from.getMinBuildHeight(), highest = from.getMaxBuildHeight() - 1;
+        int lowest = from.getMinBuildHeight();
+        int highest = from.getMaxBuildHeight() - 1;
         boolean covered = covered(from, origin);
         BlockState[] palette = palette(from);
         int size = REACH * 2 + 1;
-        int[][] grounds = new int[size][size], wets = new int[size][size], tops = new int[size][size], fills = new int[size][size];
-        boolean[][] used = new boolean[size][size], inside = new boolean[size][size];
+        int[][] grounds = new int[size][size];
+        int[][] waterTops = new int[size][size];
+        int[][] tops = new int[size][size];
+        boolean[][] used = new boolean[size][size];
+        boolean[][] inside = new boolean[size][size];
         List<BlockPos> placed = new ArrayList<>();
         BlockPos.MutableBlockPos read = new BlockPos.MutableBlockPos();
         for (int dx = -REACH; dx <= REACH; dx++) {
             for (int dz = -REACH; dz <= REACH; dz++) {
-                double d = Math.sqrt(dx * dx + dz * dz);
-                double r = edge(slot, Math.atan2(dz, dx));
-                if (d > r + OVERHANG) continue;
-                int sx = origin.getX() + dx, sz = origin.getZ() + dz;
-                ChunkAccess chunk = from.getChunk(sx >> 4, sz >> 4);
-                int surface = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, sx & 15, sz & 15);
-                int[] heights = covered ? column(chunk, sx, sz, origin.getY(), lowest)
-                        : new int[]{groundAt(from, chunk, sx, sz, Math.min(surface, highest), lowest), surface};
-                int ground = heights[0], top = heights[1];
+                double distance = Math.sqrt(dx * dx + dz * dz);
+                double edge = edge(slot, Math.atan2(dz, dx));
+                if (distance > edge + OVERHANG) continue;
+                int fromX = origin.getX() + dx;
+                int fromZ = origin.getZ() + dz;
+                ChunkAccess chunk = from.getChunk(fromX >> 4, fromZ >> 4);
+                int surface = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, fromX & 15, fromZ & 15);
+                int ground;
+                int top;
+                if (covered) {
+                    int[] heights = column(chunk, fromX, fromZ, origin.getY(), lowest);
+                    ground = heights[0];
+                    top = heights[1];
+                } else {
+                    ground = groundAt(from, chunk, fromX, fromZ, Math.min(surface, highest), lowest);
+                    top = surface;
+                }
                 if (ground <= lowest) continue;
-                int i = dx + REACH, j = dz + REACH;
+                int i = dx + REACH;
+                int j = dz + REACH;
                 used[i][j] = true;
-                inside[i][j] = d <= r;
-                int wet = ground;
-                while (wet < top && !chunk.getBlockState(read.set(sx, wet + 1, sz)).getFluidState().isEmpty()) wet++;
+                inside[i][j] = distance <= edge;
+                int waterTop = ground;
+                while (waterTop < top && !chunk.getBlockState(read.set(fromX, waterTop + 1, fromZ)).getFluidState().isEmpty()) {
+                    waterTop++;
+                }
                 grounds[i][j] = ground;
-                wets[i][j] = wet;
+                waterTops[i][j] = waterTop;
                 tops[i][j] = top;
             }
         }
 
-        int[][] raised = new int[size][size];
-        for (int pass = 0; pass < 2; pass++) {
-            int[][] in = pass == 0 ? wets : raised, out = pass == 0 ? raised : fills;
-            for (int i = 0; i < size; i++) {
-                for (int j = 0; j < size; j++) {
-                    if (!inside[i][j]) continue;
-                    int m = in[i][j];
-                    for (int a = Math.max(0, i - PIT); a <= Math.min(size - 1, i + PIT); a++) {
-                        for (int b = Math.max(0, j - PIT); b <= Math.min(size - 1, j + PIT); b++) {
-                            if (inside[a][b]) m = pass == 0 ? Math.max(m, in[a][b]) : Math.min(m, in[a][b]);
-                        }
-                    }
-                    out[i][j] = m;
-                }
-            }
-        }
+        int[][] raised = spread(waterTops, inside, true);
+        int[][] fills = spread(raised, inside, false);
 
         Map<Long, Integer> bottoms = new HashMap<>();
         List<BlockPos> fluids = new ArrayList<>();
         for (int i = 0; i < size; i++) {
             for (int j = 0; j < size; j++) {
                 if (!used[i][j]) continue;
-                int dx = i - REACH, dz = j - REACH;
-                double d = Math.sqrt(dx * dx + dz * dz);
-                double r = edge(slot, Math.atan2(dz, dx));
-                int sx = origin.getX() + dx, sz = origin.getZ() + dz;
-                ChunkAccess chunk = from.getChunk(sx >> 4, sz >> 4);
+                int dx = i - REACH;
+                int dz = j - REACH;
+                double distance = Math.sqrt(dx * dx + dz * dz);
+                double edge = edge(slot, Math.atan2(dz, dx));
+                int fromX = origin.getX() + dx;
+                int fromZ = origin.getZ() + dz;
+                ChunkAccess chunk = from.getChunk(fromX >> 4, fromZ >> 4);
                 int ground = grounds[i][j];
-                int fill = inside[i][j] && fills[i][j] > wets[i][j] && open(chunk, read, sx, sz, ground, fills[i][j]) ? fills[i][j] : ground;
-                int floor = Math.min(ground, origin.getY());
-                int bottom = inside[i][j] ? floor - 4 - (int) Math.round(DEEP * Math.sqrt(Math.max(0, 1 - (d / r) * (d / r)))) : ground + 1;
-                int tx = centre.getX() + dx, tz = centre.getZ() + dz;
-                bottoms.put(BlockPos.asLong(tx, 0, tz), bottom);
-                // a filled dip gets its own ground and snow back, not plain grass
-                BlockState own = chunk.getBlockState(read.set(sx, ground, sz)), lying = chunk.getBlockState(read.set(sx, ground + 1, sz));
+                int fill = ground;
+                if (inside[i][j] && fills[i][j] > waterTops[i][j] && open(chunk, read, fromX, fromZ, ground, fills[i][j])) {
+                    fill = fills[i][j];
+                }
+                int bottom = ground + 1;
+                if (inside[i][j]) {
+                    double out = distance / edge;
+                    int depth = (int) Math.round(DEEP * Math.sqrt(Math.max(0, 1 - out * out)));
+                    bottom = Math.min(ground, origin.getY()) - 4 - depth;
+                }
+                int toX = centre.getX() + dx;
+                int toZ = centre.getZ() + dz;
+                bottoms.put(BlockPos.asLong(toX, 0, toZ), bottom);
+                BlockState groundBlock = chunk.getBlockState(read.set(fromX, ground, fromZ));
+                BlockState groundCover = chunk.getBlockState(read.set(fromX, ground + 1, fromZ));
                 for (int y = Math.max(bottom, lowest); y <= Math.min(Math.max(tops[i][j], fill), highest); y++) {
-                    BlockState state = chunk.getBlockState(read.set(sx, y, sz));
+                    BlockState state = chunk.getBlockState(read.set(fromX, y, fromZ));
                     if (!inside[i][j] && !state.is(BlockTags.LEAVES)) continue;
                     if (y < ground) {
                         state = underground(state, palette[2]);
-                    } else if (y > ground && y <= fill && (state.isAir() || !state.getFluidState().isEmpty() || state.getCollisionShape(chunk, read).isEmpty())) {
-                        state = y == fill ? own : y == fill - 1 ? palette[1] : palette[2];
+                    } else if (y > ground && y <= fill && (state.isAir() || !state.getFluidState().isEmpty()
+                            || state.getCollisionShape(chunk, read).isEmpty())) {
+                        if (y == fill) state = groundBlock;
+                        else state = y == fill - 1 ? palette[1] : palette[2];
                     }
                     state = dry(state);
                     if (state.isAir() || skipped(state, from, read)) continue;
-                    BlockPos to = new BlockPos(tx, y, tz);
+                    BlockPos to = new BlockPos(toX, y, toZ);
                     hyperspace.setBlock(to, state, QUIET);
                     placed.add(to);
                     if (!state.getFluidState().isEmpty()) fluids.add(to);
                 }
-                BlockPos over = new BlockPos(tx, fill + 1, tz);
-                if (inside[i][j] && fill > ground && lying.is(Blocks.SNOW) && hyperspace.getBlockState(over).isAir()) {
-                    hyperspace.setBlock(over, lying, QUIET);
-                    placed.add(over);
+                BlockPos above = new BlockPos(toX, fill + 1, toZ);
+                if (inside[i][j] && fill > ground && groundCover.is(Blocks.SNOW) && hyperspace.getBlockState(above).isAir()) {
+                    hyperspace.setBlock(above, groundCover, QUIET);
+                    placed.add(above);
                 }
             }
         }
+        sealFluids(hyperspace, fluids, bottoms, centre, slot, palette[2]);
+        return placed;
+    }
+
+    private static int[][] spread(int[][] heights, boolean[][] inside, boolean highest) {
+        int size = heights.length;
+        int[][] result = new int[size][size];
+        for (int i = 0; i < size; i++) {
+            for (int j = 0; j < size; j++) {
+                if (!inside[i][j]) continue;
+                int height = heights[i][j];
+                for (int x = Math.max(0, i - PIT); x <= Math.min(size - 1, i + PIT); x++) {
+                    for (int z = Math.max(0, j - PIT); z <= Math.min(size - 1, j + PIT); z++) {
+                        if (!inside[x][z]) continue;
+                        height = highest ? Math.max(height, heights[x][z]) : Math.min(height, heights[x][z]);
+                    }
+                }
+                result[i][j] = height;
+            }
+        }
+        return result;
+    }
+
+    private static void sealFluids(ServerLevel hyperspace, List<BlockPos> fluids, Map<Long, Integer> bottoms, BlockPos centre,
+                                   int slot, BlockState rock) {
         for (BlockPos pos : fluids) {
             for (BlockPos side : new BlockPos[]{pos.below(), pos.north(), pos.south(), pos.east(), pos.west()}) {
                 if (!hyperspace.getBlockState(side).isAir()) continue;
-                int dx = side.getX() - centre.getX(), dz = side.getZ() - centre.getZ();
+                int dx = side.getX() - centre.getX();
+                int dz = side.getZ() - centre.getZ();
                 boolean outside = Math.sqrt(dx * dx + dz * dz) > edge(slot, Math.atan2(dz, dx));
                 Integer bottom = bottoms.get(BlockPos.asLong(side.getX(), 0, side.getZ()));
-                if (outside || bottom == null || side.getY() < bottom || side.getY() < pos.getY()) hyperspace.setBlock(side, palette[2], QUIET);
+                if (outside || bottom == null || side.getY() < bottom || side.getY() < pos.getY()) {
+                    hyperspace.setBlock(side, rock, QUIET);
+                }
             }
         }
-        return placed;
     }
 
     private static boolean open(ChunkAccess chunk, BlockPos.MutableBlockPos read, int x, int z, int ground, int fill) {
@@ -534,31 +580,32 @@ public class Zones {
     }
 
     private static void tidy(ServerLevel level, List<BlockPos> placed) {
-        Map<BlockPos, Integer> reach = new HashMap<>();
+        Map<BlockPos, Integer> logDistances = new HashMap<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         List<BlockPos> leaves = new ArrayList<>();
         for (BlockPos pos : placed) {
             BlockState state = level.getBlockState(pos);
-            if (state.is(BlockTags.LEAVES)) leaves.add(pos);
-            else if (state.is(BlockTags.LOGS)) {
-                reach.put(pos, 0);
+            if (state.is(BlockTags.LEAVES)) {
+                leaves.add(pos);
+            } else if (state.is(BlockTags.LOGS)) {
+                logDistances.put(pos, 0);
                 queue.add(pos);
             }
         }
         while (!queue.isEmpty()) {
             BlockPos pos = queue.poll();
-            int d = reach.get(pos);
-            if (d >= 6) continue;
+            int distance = logDistances.get(pos);
+            if (distance >= 6) continue;
             for (Direction dir : Direction.values()) {
                 BlockPos next = pos.relative(dir);
-                if (reach.containsKey(next) || !level.getBlockState(next).is(BlockTags.LEAVES)) continue;
-                reach.put(next, d + 1);
+                if (logDistances.containsKey(next) || !level.getBlockState(next).is(BlockTags.LEAVES)) continue;
+                logDistances.put(next, distance + 1);
                 queue.add(next);
             }
         }
         ArrayDeque<BlockPos> check = new ArrayDeque<>(placed);
         for (BlockPos pos : leaves) {
-            if (reach.containsKey(pos)) continue;
+            if (logDistances.containsKey(pos)) continue;
             level.setBlock(pos, AIR, QUIET);
             for (Direction dir : Direction.values()) check.add(pos.relative(dir));
         }
@@ -575,7 +622,7 @@ public class Zones {
     }
 
     static List<String> types(Holder<Biome> biome) {
-        String path = biome.unwrapKey().map(k -> k.location().getPath()).orElse("");
+        String path = biome.unwrapKey().map(key -> key.location().getPath()).orElse("");
         if (biome.is(BiomeTags.IS_NETHER)) return List.of("fire", "dark");
         if (biome.is(BiomeTags.IS_END)) return List.of("dragon", "psychic");
         if (path.contains("deep_dark")) return List.of("ghost", "dark");
@@ -584,16 +631,21 @@ public class Zones {
         if (biome.is(BiomeTags.IS_RIVER)) return List.of("water", "normal");
         if (biome.is(BiomeTags.IS_BEACH)) return List.of("water", "ground");
         if (path.contains("mushroom")) return List.of("psychic", "fairy");
-        if (path.contains("cherry") || path.contains("flower") || path.contains("meadow") || path.contains("lavender")) return List.of("fairy", "grass");
+        if (path.contains("cherry") || path.contains("flower") || path.contains("meadow") || path.contains("lavender")) {
+            return List.of("fairy", "grass");
+        }
         if (path.contains("dark_forest") || path.contains("dead") || path.contains("spooky")) return List.of("ghost", "dark");
         if (biome.is(BiomeTags.IS_JUNGLE)) return List.of("bug", "grass");
         if (path.contains("desert") || path.contains("dune")) return List.of("ground", "fire");
         if (biome.is(BiomeTags.IS_BADLANDS)) return List.of("ground", "rock");
         if (path.contains("ice") || path.contains("frozen") || path.contains("snow") || path.contains("tundra")) return List.of("ice");
-        if (path.contains("peak") || path.contains("slope") || path.contains("windswept") || path.contains("stony") || path.contains("crag")) return List.of("rock", "flying");
+        if (path.contains("windswept")) return List.of("flying", "fighting");
+        if (path.contains("stony") || path.contains("crag")) return List.of("rock", "steel");
+        if (path.contains("peak") || path.contains("slope")) return List.of("dragon", "flying");
         if (biome.is(BiomeTags.IS_SAVANNA)) return List.of("normal", "fire");
         if (path.contains("cave")) return List.of("rock", "steel");
         if (biome.is(BiomeTags.IS_FOREST) || biome.is(BiomeTags.IS_TAIGA)) return List.of("grass", "bug");
+        if (path.contains("plains")) return List.of("normal", "electric");
         return List.of("normal", "grass");
     }
 }

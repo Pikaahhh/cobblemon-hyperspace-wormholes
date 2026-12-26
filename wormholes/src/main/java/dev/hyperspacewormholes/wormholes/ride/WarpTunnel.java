@@ -3,10 +3,7 @@ package dev.hyperspacewormholes.wormholes.ride;
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * Where each wormhole and golden ring is in the tunnel. Both sides work it out from the ride's seed, so it has
- * to give the same answer on each. One block is a light-year.
- */
+/** Where each wormhole and golden ring is in the tunnel, worked out from the ride's seed. */
 public final class WarpTunnel {
     public static final int OPENING_TICKS = 141;
     private static final int BEND_EASE_TICKS = 60;
@@ -60,32 +57,36 @@ public final class WarpTunnel {
     }
 
     public static Wormhole wormhole(long seed, int index, boolean gameColours, boolean legendaries) {
-        long h = mix(seed ^ (index * 0x9E3779B97F4A7C15L));
-        double jitter = (unit(h) * 2 - 1) * SPACING_JITTER;
-        h = mix(h);
-        double angle = unit(h) * Math.PI * 2;
-        h = mix(h);
-        double r = Math.sqrt(unit(h)) * LATERAL_SPREAD;
-        h = mix(h);
+        long hash = mix(seed ^ (index * 0x9E3779B97F4A7C15L));
+        double jitter = (unit(hash) * 2 - 1) * SPACING_JITTER;
+        hash = mix(hash);
+        double angle = unit(hash) * Math.PI * 2;
+        hash = mix(hash);
+        double radius = Math.sqrt(unit(hash)) * LATERAL_SPREAD;
+        hash = mix(hash);
         double distance = FIRST_WORMHOLE + index * SPACING + jitter;
-        h = mix(h);
-        WormholeType type = WormholeType.pick(unit(h), warpDistance(distance), gameColours, legendaries);
-        h = mix(h);
-        int rings = gameColours && type != WormholeType.PURPLE ? gameRings(h, lightYears(warpDistance(distance)))
-                : rings(h, GAME_TOP_RINGS, warpDistance(distance));
+        hash = mix(hash);
+        WormholeType type = WormholeType.pick(unit(hash), warpDistance(distance), gameColours, legendaries);
+        hash = mix(hash);
+        int rings = gameColours && type != WormholeType.PURPLE ? gameRings(hash, lightYears(warpDistance(distance)))
+                : rings(hash, GAME_TOP_RINGS, warpDistance(distance));
         return new Wormhole(index, distance,
-                (float) (Math.cos(angle) * r), (float) (Math.sin(angle) * r), rings, type, 1f, type == WormholeType.GOLD);
+                (float) (Math.cos(angle) * radius), (float) (Math.sin(angle) * radius), rings, type, 1f, type == WormholeType.GOLD);
     }
 
-    private static int rings(long h, int max, double warpDistance) {
+    private static int rings(long hash, int max, double warpDistance) {
         int rings = Math.min(max, (int) (warpDistance / FREE_RING_EVERY));
         GameplayConfig config = GameplayConfig.get();
         double none = Math.max(config.ringWeight(0), 1.0E-6);
-        while (rings < max && unit(h = mix(h)) < RING_CHANCE * config.ringWeight(rings + 1) / none) rings++;
+        hash = mix(hash);
+        while (rings < max && unit(hash) < RING_CHANCE * config.ringWeight(rings + 1) / none) {
+            rings++;
+            hash = mix(hash);
+        }
         return rings;
     }
 
-    private static int gameRings(long h, double lightYears) {
+    private static int gameRings(long hash, double lightYears) {
         if (lightYears < FIRST_RINGS_AT) return 0;
         int row = Math.min(GAME_RING_ODDS.length - 1, (int) ((lightYears - FIRST_RINGS_AT) / LIGHT_YEAR_BAND));
         int[] odds = GAME_RING_ODDS[row];
@@ -93,7 +94,7 @@ public final class WarpTunnel {
         double total = 0;
         for (int i = 0; i <= GAME_TOP_RINGS; i++) total += odds[i] * config.ringWeight(i);
         if (total <= 0) return 0;
-        double roll = unit(mix(h)) * total, below = odds[0] * config.ringWeight(0);
+        double roll = unit(mix(hash)) * total, below = odds[0] * config.ringWeight(0);
         int rings = 0;
         while (rings < GAME_TOP_RINGS && roll >= below) {
             rings++;
@@ -111,8 +112,8 @@ public final class WarpTunnel {
     }
 
     private static double goldRingsPerGap(double warpDistance) {
-        double ly = lightYears(warpDistance);
-        double thinned = Math.min(1, Math.max(0, (ly - GOLD_THIN_FROM) / (GOLD_THIN_TO - GOLD_THIN_FROM)));
+        double lightYears = lightYears(warpDistance);
+        double thinned = Math.min(1, Math.max(0, (lightYears - GOLD_THIN_FROM) / (GOLD_THIN_TO - GOLD_THIN_FROM)));
         return GOLD_RINGS_PER_GAP * (1 - (1 - GOLD_RINGS_FLOOR) * thinned);
     }
 
@@ -127,15 +128,15 @@ public final class WarpTunnel {
 
     private static @Nullable GoldRing goldRing(long seed, int slot, double from, double to) {
         int half = slot & 1;
-        long h = mix(seed ^ 0x60D5L ^ (slot * 0xD1B54A32D192ED03L));
-        if (unit(h) >= goldRingsPerGap(warpDistance((from + to) / 2)) / 2) return null;
-        h = mix(h);
-        double distance = from + (to - from) * (0.2 + 0.5 * half + 0.25 * unit(h));
-        h = mix(h);
-        double angle = unit(h) * Math.PI * 2;
-        h = mix(h);
-        double r = Math.sqrt(unit(h)) * GOLD_RING_SPREAD;
-        return new GoldRing(slot, distance, (float) (Math.cos(angle) * r), (float) (Math.sin(angle) * r));
+        long hash = mix(seed ^ 0x60D5L ^ (slot * 0xD1B54A32D192ED03L));
+        if (unit(hash) >= goldRingsPerGap(warpDistance((from + to) / 2)) / 2) return null;
+        hash = mix(hash);
+        double distance = from + (to - from) * (0.2 + 0.5 * half + 0.25 * unit(hash));
+        hash = mix(hash);
+        double angle = unit(hash) * Math.PI * 2;
+        hash = mix(hash);
+        double radius = Math.sqrt(unit(hash)) * GOLD_RING_SPREAD;
+        return new GoldRing(slot, distance, (float) (Math.cos(angle) * radius), (float) (Math.sin(angle) * radius));
     }
 
     public static double goldRingPassedAt(long seed, int slot) {
@@ -190,7 +191,7 @@ public final class WarpTunnel {
         return z ^ (z >>> 31);
     }
 
-    private static double unit(long h) {
-        return (h >>> 11) * 0x1.0p-53;
+    private static double unit(long hash) {
+        return (hash >>> 11) * 0x1.0p-53;
     }
 }

@@ -15,10 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Vanilla's camera has no roll, so the rotation and direction vectors are rebuilt here. The high priority makes
- * this win over other camera mixins.
- */
+/** Moves and rolls the camera during cutscenes. */
 @Mixin(value = Camera.class, priority = 1500)
 public abstract class CinematicCameraMixin {
     @Shadow

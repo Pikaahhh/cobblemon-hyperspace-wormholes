@@ -16,10 +16,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Holds the mount still in a ride, as Cobblemon moves it too, and stops wormhole Pokemon being pushed off their
- * spot. The hidden ones have no AI for Cobblemon to pick a pose by, so they're posed here.
- */
+/** Holds wormhole Pokemon and mounts in place and picks their poses. */
 @Mixin(PokemonEntity.class)
 public abstract class PokemonEntityMoveMixin {
     @Inject(method = "move", at = @At("HEAD"), cancellable = true)
@@ -29,7 +26,7 @@ public abstract class PokemonEntityMoveMixin {
 
     @ModifyVariable(method = "move", at = @At("HEAD"), argsOnly = true)
     private Vec3 hyperspace_wormholes$straightUpAndDown(Vec3 movement) {
-        return WormholeDestinations.held((PokemonEntity) (Object) this) ? new Vec3(0, movement.y, 0) : movement;
+        return WormholeDestinations.staysPut((PokemonEntity) (Object) this) ? new Vec3(0, movement.y, 0) : movement;
     }
 
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)

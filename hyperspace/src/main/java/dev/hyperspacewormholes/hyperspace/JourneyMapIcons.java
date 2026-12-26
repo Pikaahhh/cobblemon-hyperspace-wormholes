@@ -5,8 +5,8 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 
 import java.lang.reflect.Constructor;
@@ -16,10 +16,7 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * Spatial distortions on JourneyMap, through its API by reflection so it isn't needed to build or run.
- * JourneyMap can drop markers, so they're checked every second.
- */
+/** Shows spatial distortions on JourneyMap if it's installed. */
 public final class JourneyMapIcons {
     private static final String IMPL = "journeymap.api.client.impl.ClientAPI";
     private static final String API = "journeymap.api.v2.client.";
@@ -27,11 +24,11 @@ public final class JourneyMapIcons {
     private static final int CHECK_EVERY = 20;
     private static boolean failed;
     private static Object api;
-    private static Method show, removeAll, exists, setDimension, setTitle, setOrder, setListener, centre;
-    private static Constructor<?> marker, image;
+    private static Method show, removeAll, exists, setDimension, setTitle, setOrder, setListener, centreAnchors;
+    private static Constructor<?> markerConstructor, imageConstructor;
     private static Class<?> listenerType, fullscreen;
     private static MapDistortions.Mark hovered;
-    private static Object shownFor, probe;
+    private static Object lastShown, firstOverlay;
     private static int ticks;
 
     private JourneyMapIcons() {}
@@ -51,33 +48,34 @@ public final class JourneyMapIcons {
         if (failed) return;
         try {
             if (minecraft.level == null) {
-                if (shownFor != null && api != null) removeAll.invoke(api, Hyperspace.MOD_ID);
-                shownFor = probe = null;
+                if (lastShown != null && api != null) removeAll.invoke(api, Hyperspace.MOD_ID);
+                firstOverlay = null;
+                lastShown = null;
                 return;
             }
-            List<Object> now = List.of(MapIcons.marks(Level.OVERWORLD), minecraft.level);
-            boolean dropped = probe != null && ++ticks % CHECK_EVERY == 0 && !(Boolean) exists.invoke(api, probe);
-            if (now.equals(shownFor) && !dropped) return;
+            List<Object> current = List.of(MapIcons.marks(Level.OVERWORLD), minecraft.level);
+            boolean dropped = firstOverlay != null && ++ticks % CHECK_EVERY == 0 && !(Boolean) exists.invoke(api, firstOverlay);
+            if (current.equals(lastShown) && !dropped) return;
             if (api == null) lookUp();
-            shownFor = now;
-            put();
+            lastShown = current;
+            refresh();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             failed = true;
             Hyperspace.LOGGER.warn("Couldn't put map icons on JourneyMap; leaving them off", e);
         }
     }
 
-    private static void put() throws ReflectiveOperationException {
+    private static void refresh() throws ReflectiveOperationException {
         removeAll.invoke(api, Hyperspace.MOD_ID);
-        probe = null;
+        firstOverlay = null;
         hovered = null;
         for (MapDistortions.Mark mark : MapIcons.marks(Level.OVERWORLD)) show(mark);
     }
 
     private static void show(MapDistortions.Mark mark) throws ReflectiveOperationException {
-        Object icon = image.newInstance(MapIcons.DISTORTION, 16, 16);
-        centre.invoke(icon);
-        Object overlay = marker.newInstance(Hyperspace.MOD_ID, mark.pos(), icon);
+        Object icon = imageConstructor.newInstance(MapIcons.DISTORTION, 16, 16);
+        centreAnchors.invoke(icon);
+        Object overlay = markerConstructor.newInstance(Hyperspace.MOD_ID, mark.pos(), icon);
         setDimension.invoke(overlay, Level.OVERWORLD);
         if (fullscreen == null) {
             setTitle.invoke(overlay, MapIcons.tooltip(mark).stream().map(Component::getString).collect(Collectors.joining("\n")));
@@ -87,10 +85,9 @@ public final class JourneyMapIcons {
         }
         setOrder.invoke(overlay, 100);
         show.invoke(api, overlay);
-        if (probe == null) probe = overlay;
+        if (firstOverlay == null) firstOverlay = overlay;
     }
 
-    /** Clicks are left to the map. */
     private static Object listen(MapDistortions.Mark mark, Object proxy, Method method, Object[] args) throws Throwable {
         switch (method.getName()) {
             case "onMouseMove" -> hovered = mark;
@@ -126,7 +123,7 @@ public final class JourneyMapIcons {
         setDimension = overlay.getMethod("setDimension", ResourceKey.class);
         setTitle = overlay.getMethod("setTitle", String.class);
         setOrder = overlay.getMethod("setDisplayOrder", int.class);
-        centre = imageType.getMethod("centerAnchors");
+        centreAnchors = imageType.getMethod("centerAnchors");
         listenerType = Class.forName(API + "display.IOverlayListener");
         setListener = overlay.getMethod("setOverlayListener", listenerType);
         try {
@@ -134,7 +131,7 @@ public final class JourneyMapIcons {
         } catch (ClassNotFoundException e) {
             fullscreen = null;
         }
-        marker = markerType.getConstructor(String.class, BlockPos.class, imageType);
-        image = imageType.getConstructor(ResourceLocation.class, int.class, int.class);
+        markerConstructor = markerType.getConstructor(String.class, BlockPos.class, imageType);
+        imageConstructor = imageType.getConstructor(ResourceLocation.class, int.class, int.class);
     }
 }

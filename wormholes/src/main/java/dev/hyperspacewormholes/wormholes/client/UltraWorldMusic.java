@@ -1,9 +1,8 @@
 package dev.hyperspacewormholes.wormholes.client;
 
-import com.cobblemon.mod.common.client.CobblemonClient;
 import com.cobblemon.mod.common.client.sound.BattleMusicController;
-import com.cobblemon.mod.common.client.sound.instances.BattleMusicInstance;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
+import dev.hyperspacewormholes.hyperspace.HyperspaceMusic;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -34,10 +33,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
-/**
- * Plays the Ultra worlds' themes from the mod itself. They don't work as biome music, because Reactive Music
- * takes over vanilla's music player.
- */
+/** Plays the Ultra worlds' music and fades between them. */
 public final class UltraWorldMusic extends AbstractTickableSoundInstance implements FabricSoundInstance {
     private static final String INTRO = "_intro.ogg";
     private static final int RETRY_TICKS = 40;
@@ -46,7 +42,7 @@ public final class UltraWorldMusic extends AbstractTickableSoundInstance impleme
     private static final double FIGHT_RANGE = 64;
     private static final Set<String> FUSED = Set.of("dusk-fusion", "dawn-fusion", "ultra-fusion");
     private static @Nullable UltraWorldMusic current;
-    private static int wait, sinceHold = Integer.MAX_VALUE;
+    private static int retryTicks, ticksSinceHold = Integer.MAX_VALUE;
     private static @Nullable Method reactiveHold;
     private static boolean reactiveLooked;
 
@@ -79,54 +75,56 @@ public final class UltraWorldMusic extends AbstractTickableSoundInstance impleme
     }
 
     private static void update(Minecraft mc) {
-        if (wait > 0) wait--;
+        if (retryTicks > 0) retryTicks--;
         if (mc.player == null || mc.level == null) {
-            sinceHold = Integer.MAX_VALUE;
-        } else if (CobblemonClient.INSTANCE.getBattle() != null && ownBattleMusic(mc) || Cinematics.isShowing()
-                || NecrozmaWeakened.holdsDown()) {
-            sinceHold = 0;
-        } else if (sinceHold < Integer.MAX_VALUE) {
-            sinceHold++;
+            ticksSinceHold = Integer.MAX_VALUE;
+        } else if (battleSong(mc) || Cinematics.isShowing() || NecrozmaWeakened.holdsDown()) {
+            ticksSinceHold = 0;
+        } else if (ticksSinceHold < Integer.MAX_VALUE) {
+            ticksSinceHold++;
         }
-        boolean held = sinceHold < AFTER_HOLD || sinceHold < FIGHT_HOLD && near(mc, FUSED);
+        boolean held = ticksSinceHold < AFTER_HOLD || ticksSinceHold < FIGHT_HOLD && fusedNecrozmaNear(mc);
         if (held && current != null) {
             mc.getSoundManager().stop(current);
             current = null;
         }
-        SoundEvent theme = mc.player == null || mc.level == null || UltraWormholeMusic.isPlayingForRide() || held ? null : themeAt(mc);
+        boolean silent = mc.player == null || mc.level == null || UltraWormholeMusic.isPlayingForRide() || held;
+        SoundEvent theme = silent ? null : themeAt(mc);
         if (current != null && !mc.getSoundManager().isActive(current)) current = null;
         if (current != null) {
             current.fading = theme == null || !theme.getLocation().equals(current.getLocation());
             return;
         }
-        if (theme == null || wait > 0) return;
-        wait = RETRY_TICKS;
+        if (theme == null || retryTicks > 0) return;
+        retryTicks = RETRY_TICKS;
         mc.getMusicManager().stopPlaying();
-        if (sinceHold < Integer.MAX_VALUE) Wormholes.LOGGER.debug("[music] {} fades back in {} ticks after the last hold", theme.getLocation(), sinceHold);
+        boolean wasHeld = ticksSinceHold < Integer.MAX_VALUE;
+        if (wasHeld) {
+            Wormholes.LOGGER.debug("[music] {} fades back in {} ticks after the last hold", theme.getLocation(), ticksSinceHold);
+        }
         boolean arriving = UltraWormholeMusic.isPlaying();
-        current = new UltraWorldMusic(theme, arriving || sinceHold < Integer.MAX_VALUE, arriving ? ARRIVE_PER_TICK : FADE_PER_TICK);
-        sinceHold = Integer.MAX_VALUE;
+        current = new UltraWorldMusic(theme, arriving || wasHeld, arriving ? ARRIVE_PER_TICK : FADE_PER_TICK);
+        ticksSinceHold = Integer.MAX_VALUE;
         mc.getSoundManager().play(current);
         holdReactiveMusic(current);
     }
 
-    private static boolean near(Minecraft mc, Set<String> forms) {
+    private static boolean fusedNecrozmaNear(Minecraft mc) {
         for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(FIGHT_RANGE))) {
             if (entity instanceof PokemonEntity pokemon && pokemon.getOwner() == null
-                    && pokemon.getEntityData().get(PokemonEntity.getASPECTS()).stream().anyMatch(forms::contains)) return true;
+                    && pokemon.getEntityData().get(PokemonEntity.getASPECTS()).stream().anyMatch(FUSED::contains)) return true;
         }
         return false;
     }
 
-    private static boolean ownBattleMusic(Minecraft mc) {
-        BattleMusicInstance music = BattleMusicController.INSTANCE.getMusic();
-        return !music.isFading() && mc.getSoundManager().isActive(music);
+    private static boolean battleSong(Minecraft mc) {
+        return mc.getSoundManager().isActive(BattleMusicController.INSTANCE.getMusic());
     }
 
     public static boolean keepsThemeOver(SoundInstance battleMusic) {
         Minecraft mc = Minecraft.getInstance();
         return mc.player != null && mc.level != null && !UltraWormholeMusic.isPlayingForRide()
-                && !battleMusic.getLocation().getNamespace().equals(Wormholes.MOD_ID) && themeAt(mc) != null;
+                && !HyperspaceMusic.hasSong(battleMusic) && themeAt(mc) != null;
     }
 
     private static @Nullable SoundEvent themeAt(Minecraft mc) {

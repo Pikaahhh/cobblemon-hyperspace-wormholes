@@ -2,11 +2,11 @@ package dev.hyperspacewormholes.usum.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.geom.ModelPart;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,10 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/**
- * Locators for effects that have to follow a battling Pokemon's body. Cobblemon's own ones can't see bones moved
- * by a primary animation, or the model motion.
- */
+/** Works out particle locators that follow a battling Pokemon's body. */
 public final class BodyLocators {
     public enum Kind { CENTROID, RING }
 
@@ -32,7 +29,6 @@ public final class BodyLocators {
                     "membrane_lower_left2", "finger_right4", "finger_right8", "outer_wing_arch_right_rotation",
                     "membrane_lower_right2"), 0.6f));
 
-    /** In one part's own space, in pixels. path leads to the part from the root joint. */
     private record Points(List<ModelPart> path, List<Vector3f> local) {}
 
     private static final Map<ModelPart, List<List<Points>>> RESOLVED = Collections.synchronizedMap(new WeakHashMap<>());
@@ -41,27 +37,25 @@ public final class BodyLocators {
     private BodyLocators() {
     }
 
-    /** Relative to the entity's feet, like Cobblemon's own. bbHeight is used when the model doesn't have the bones. */
     public static Map<String, Matrix4f> compute(ModelPart joint, Matrix4fc rootLocator, @Nullable Matrix4fc motion,
                                                 float bbHeight) {
         List<List<Points>> resolved = RESOLVED.computeIfAbsent(joint, BodyLocators::resolve);
         Matrix4f base = new Matrix4f(rootLocator).rotateZ(PI);
-        Matrix4f lin = new Matrix4f(rootLocator).setTranslation(0, 0, 0);
+        Matrix4f orientation = new Matrix4f(rootLocator).setTranslation(0, 0, 0);
         Vector3f origin = rootLocator.getTranslation(new Vector3f());
-        float scale = lin.getScale(new Vector3f()).x;
-        Vector3f front = lin.transformDirection(new Vector3f(0, 0, -1)).normalize();
+        float scale = orientation.getScale(new Vector3f()).x;
+        Vector3f front = orientation.transformDirection(new Vector3f(0, 0, -1)).normalize();
         Map<String, Matrix4f> out = new LinkedHashMap<>();
         for (int i = 0; i < SPECS.size(); i++) {
             Spec spec = SPECS.get(i);
-            List<Vector3f> pts = world(base, resolved.get(i));
+            List<Vector3f> points = world(base, resolved.get(i));
             Matrix4f m;
-            if (pts.isEmpty()) {
-                m = new Matrix4f().translation(origin.x, origin.y + spec.fallbackHeight() * bbHeight, origin.z).mul(lin);
-            } else if (spec.kind() == Kind.CENTROID || pts.size() < 3) {
-                Vector3f c = mean(pts);
-                m = new Matrix4f().translation(c).mul(lin);
+            if (points.isEmpty()) {
+                m = new Matrix4f().translation(origin.x, origin.y + spec.fallbackHeight() * bbHeight, origin.z).mul(orientation);
+            } else if (spec.kind() == Kind.CENTROID || points.size() < 3) {
+                m = new Matrix4f().translation(mean(points)).mul(orientation);
             } else {
-                m = ring(pts, front, scale);
+                m = ring(points, front, scale);
             }
             out.put(spec.name(), motion == null ? m : new Matrix4f(motion).mul(m));
         }
@@ -80,29 +74,28 @@ public final class BodyLocators {
         return out;
     }
 
-    private static Vector3f mean(List<Vector3f> pts) {
+    private static Vector3f mean(List<Vector3f> points) {
         Vector3f c = new Vector3f();
-        for (Vector3f p : pts) c.add(p);
-        return c.div(pts.size());
+        for (Vector3f p : points) c.add(p);
+        return c.div(points.size());
     }
 
-    /** Best-fit plane, then the best-fit circle in it. */
-    private static Matrix4f ring(List<Vector3f> pts, Vector3f front, float scale) {
-        Vector3f c = mean(pts);
-        float[][] cov = new float[3][3];
-        for (Vector3f p : pts) {
-            float[] d = {p.x - c.x, p.y - c.y, p.z - c.z};
-            for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) cov[a][b] += d[a] * d[b];
+    private static Matrix4f ring(List<Vector3f> points, Vector3f front, float scale) {
+        Vector3f average = mean(points);
+        float[][] covariance = new float[3][3];
+        for (Vector3f p : points) {
+            float[] d = {p.x - average.x, p.y - average.y, p.z - average.z};
+            for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) covariance[a][b] += d[a] * d[b];
         }
-        Vector3f n = smallestEigenvector(cov);
-        if (n.dot(front) < 0) n.negate();
-        Vector3f e1 = Math.abs(n.y) < 0.9f ? new Vector3f(0, 1, 0).cross(n).normalize() : new Vector3f(1, 0, 0).cross(n).normalize();
-        Vector3f e2 = new Vector3f(n).cross(e1);
-        // least squares: 2u a + 2v b + k = u^2 + v^2
+        Vector3f normal = smallestEigenvector(covariance);
+        if (normal.dot(front) < 0) normal.negate();
+        Vector3f e1 = Math.abs(normal.y) < 0.9f ? new Vector3f(0, 1, 0).cross(normal).normalize()
+                : new Vector3f(1, 0, 0).cross(normal).normalize();
+        Vector3f e2 = new Vector3f(normal).cross(e1);
         Matrix3f ata = new Matrix3f().zero();
         Vector3f atb = new Vector3f();
-        for (Vector3f p : pts) {
-            Vector3f d = new Vector3f(p).sub(c);
+        for (Vector3f p : points) {
+            Vector3f d = new Vector3f(p).sub(average);
             float u = d.dot(e1), v = d.dot(e2);
             float[] row = {2 * u, 2 * v, 1};
             float rhs = u * u + v * v;
@@ -111,22 +104,21 @@ public final class BodyLocators {
             }
             atb.add(row[0] * rhs, row[1] * rhs, row[2] * rhs);
         }
-        Vector3f centre = new Vector3f(c);
+        Vector3f centre = new Vector3f(average);
         if (Math.abs(ata.determinant()) > 1e-9f) {
-            Vector3f sol = ata.invert().transform(atb);
-            centre.add(new Vector3f(e1).mul(sol.x)).add(new Vector3f(e2).mul(sol.y));
+            Vector3f solution = ata.invert().transform(atb);
+            centre.add(new Vector3f(e1).mul(solution.x)).add(new Vector3f(e2).mul(solution.y));
         }
-        Vector3f x = new Vector3f(0, 1, 0).cross(n);
+        Vector3f x = new Vector3f(0, 1, 0).cross(normal);
         if (x.lengthSquared() < 1e-6f) x.set(e1);
         x.normalize();
-        Vector3f y = new Vector3f(n).cross(x);
+        Vector3f y = new Vector3f(normal).cross(x);
         return new Matrix4f(x.x * scale, x.y * scale, x.z * scale, 0,
                 y.x * scale, y.y * scale, y.z * scale, 0,
-                n.x * scale, n.y * scale, n.z * scale, 0,
+                normal.x * scale, normal.y * scale, normal.z * scale, 0,
                 centre.x, centre.y, centre.z, 1);
     }
 
-    /** Eigenvector of the smallest eigenvalue of a symmetric matrix, by cyclic Jacobi. */
     static Vector3f smallestEigenvector(float[][] m) {
         double[][] a = new double[3][3], v = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) a[i][j] = m[i][j];
@@ -162,7 +154,6 @@ public final class BodyLocators {
         return new Vector3f((float) v[0][best], (float) v[1][best], (float) v[2][best]).normalize();
     }
 
-    /** An empty list means the fallback spot. */
     private static List<List<Points>> resolve(ModelPart joint) {
         Map<String, List<ModelPart>> paths = new LinkedHashMap<>();
         walk(joint, new ArrayList<>(), paths);
@@ -188,7 +179,6 @@ public final class BodyLocators {
         return out;
     }
 
-    /** ModelPart's children and cubes are public through Cobblemon's access widener. */
     private static void walk(ModelPart part, List<ModelPart> path, Map<String, List<ModelPart>> out) {
         for (Map.Entry<String, ModelPart> e : part.children.entrySet()) {
             List<ModelPart> next = new ArrayList<>(path);

@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Shadow;
 
 import java.util.List;
 
-/** For something already sent that becomes one player's, like a ball that hits their own Pokemon. */
+/** Lets OwnEncounters update which players an entity is sent to. */
 @Mixin(targets = "net.minecraft.server.level.ChunkMap$TrackedEntity")
 public abstract class OwnTrackedEntityMixin implements OwnEncounters.Tracked {
     @Shadow

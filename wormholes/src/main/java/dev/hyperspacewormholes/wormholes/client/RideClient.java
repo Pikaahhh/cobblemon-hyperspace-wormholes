@@ -35,8 +35,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 
+/** Runs the client's side of a ride through an Ultra Wormhole. */
 public final class RideClient {
     public static final int TRAIL_LENGTH = 26;
     private static final float STEER_ACCEL = 0.17f;
@@ -74,7 +74,7 @@ public final class RideClient {
     private static float flash, prevFlash;
     private static float whiteOutRate;
     private static int whiteTicks;
-    private static int whiteWait;
+    private static int whiteOutDelay;
     private static int seatWait;
     private static boolean arriving;
     private static final Map<Integer, Integer> COLLECTED_RINGS = new HashMap<>();
@@ -110,18 +110,16 @@ public final class RideClient {
         return ticks + partialTick;
     }
 
-    /** In the opening shot this runs up to the tunnel's start at cruising speed. */
     public static double progress(float partialTick) {
         float time = time(partialTick);
         double at = WarpEntryClose.flying(time) ? WarpEntryClose.progress(time) : Mth.lerp(partialTick, prevProgress, progress);
-        return at - lead(time);
+        return at - openingDistance(time);
     }
 
-    private static double lead(float time) {
+    private static double openingDistance(float time) {
         return Math.max(0f, WarpTunnel.OPENING_TICKS + 1 - time) * WarpTunnel.CRUISE_SPEED;
     }
 
-    /** How far the HUD, trail, rings and wormholes have faded in after the opening, 0 to 1. */
     public static float arrival(float partialTick) {
         float x = Mth.clamp((time(partialTick) - WarpTunnel.OPENING_TICKS + 8) / ARRIVAL_TICKS, 0f, 1f);
         return x * x * (3 - 2 * x);
@@ -150,10 +148,12 @@ public final class RideClient {
         if (!active) return;
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return;
-        Entity mount = player.getVehicle(), body = mount != null ? mount : player;
-        float size = Math.max(WarpEntryClose.legendScale(partialTick), 1e-4f), roll = roll(partialTick);
+        Entity vehicle = player.getVehicle();
+        Entity body = vehicle != null ? vehicle : player;
+        float size = Math.max(WarpEntryClose.legendScale(partialTick), 1e-4f);
+        float roll = roll(partialTick);
         boolean shrinks = size < 1f && (entity == body || entity.getVehicle() == body);
-        boolean banks = Math.abs(roll) >= 0.05f && (entity == player || entity == mount);
+        boolean banks = Math.abs(roll) >= 0.05f && (entity == player || entity == vehicle);
         if (!shrinks && !banks) return;
 
         Vec3 pivot = body.getPosition(partialTick).add(0, body.getBbHeight() * 0.5, 0)
@@ -165,7 +165,6 @@ public final class RideClient {
         poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
     }
 
-    /** Share of this tick's movement already done. */
     public static float travelled(float partialTick) {
         double step = progress - prevProgress;
         if (!WarpEntryClose.flying(time(partialTick)) || step < 1e-4) return partialTick;
@@ -186,7 +185,6 @@ public final class RideClient {
         return Math.max(f * f * (3 - 2 * f), WarpEntryClose.white(partialTick));
     }
 
-    /** While the white waits for the world behind it to load. */
     public static boolean isCovered() {
         return arriving;
     }
@@ -227,14 +225,9 @@ public final class RideClient {
 
     public static void start(RideStartPayload payload) {
         Minecraft mc = Minecraft.getInstance();
-        List<RideStartPayload.WaystoneHole> holes = payload.waystones();
         active = true;
         seed = payload.seed();
-        layout = holes.isEmpty() ? TunnelLayout.seeded(seed, payload.gameColours(), payload.legendaries(),
-                payload.only() < 0 ? null : WormholeType.byId(payload.only()), payload.onlyRings()) : TunnelLayout.fixed(seed,
-                IntStream.range(0, holes.size()).mapToObj(i -> new WarpTunnel.Wormhole(i, holes.get(i).distance(),
-                        holes.get(i).x(), holes.get(i).y(), 0, WormholeType.byId(holes.get(i).type()))).toList(),
-                holes.stream().map(RideStartPayload.WaystoneHole::name).toList());
+        layout = layoutFor(payload);
         mount = RideLegend.byId(payload.mount());
         passenger = payload.passenger();
         followProgress = followX = followY = 0;
@@ -259,13 +252,27 @@ public final class RideClient {
         seatWait = 0;
         WarpEntryCamera.reset();
         WarpEntryClose.reset();
-        whiteWait = 0;
+        whiteOutDelay = 0;
 
         previousCamera = mc.options.getCameraType();
         mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
         RideFlightSounds.forMount(mount).forEach(mc.getSoundManager()::play);
         JadeCompat.hide();
         play(SoundEvents.BEACON_ACTIVATE, 1.8f, 1f);
+    }
+
+    private static TunnelLayout layoutFor(RideStartPayload payload) {
+        List<RideStartPayload.WaystoneHole> holes = payload.waystones();
+        if (holes.isEmpty()) {
+            WormholeType only = payload.only() < 0 ? null : WormholeType.byId(payload.only());
+            return TunnelLayout.seeded(payload.seed(), payload.gameColours(), payload.legendaries(), only, payload.onlyRings());
+        }
+        List<WarpTunnel.Wormhole> wormholes = new ArrayList<>();
+        for (RideStartPayload.WaystoneHole hole : holes) {
+            wormholes.add(new WarpTunnel.Wormhole(wormholes.size(), hole.distance(), hole.x(), hole.y(), 0,
+                    WormholeType.byId(hole.type())));
+        }
+        return TunnelLayout.fixed(payload.seed(), wormholes, holes.stream().map(RideStartPayload.WaystoneHole::name).toList());
     }
 
     public static void end() {
@@ -280,7 +287,7 @@ public final class RideClient {
         active = false;
         WarpEntryCamera.reset();
         WarpEntryClose.reset();
-        whiteWait = 0;
+        whiteOutDelay = 0;
         Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
         previousCamera = null;
         JadeCompat.restore();
@@ -292,10 +299,10 @@ public final class RideClient {
         active = false;
         WarpEntryCamera.reset();
         WarpEntryClose.reset();
-        whiteWait = 0;
+        whiteOutDelay = 0;
         flash = prevFlash = 0f;
         arriving = false;
-        hush(mc);
+        updateHush(mc);
         whiteOutRate = 0f;
         if (previousCamera != null) mc.options.setCameraType(previousCamera);
         previousCamera = null;
@@ -306,7 +313,7 @@ public final class RideClient {
     public static void whiteOut(int ticks) {
         int ramp = ticks > LONG_WHITE_OUT ? LAST_WHITE_TICKS : Math.max(1, ticks);
         whiteOutRate = 1f / ramp;
-        whiteWait = Math.max(0, ticks - ramp);
+        whiteOutDelay = Math.max(0, ticks - ramp);
         whiteTicks = 0;
         play(SoundEvents.BEACON_POWER_SELECT, 0.7f, 1f);
     }
@@ -329,7 +336,7 @@ public final class RideClient {
             flash = 1f;
         } else if (whiteOutRate > 0) {
             arriving = false;
-            if (whiteWait > 0) whiteWait--;
+            if (whiteOutDelay > 0) whiteOutDelay--;
             else if (!WarpEntryClose.playing()) flash = Math.min(1f, flash + whiteOutRate);
             if (active) flash = Math.max(flash, WarpEntryClose.white(1f));
             if (!active && ++whiteTicks > COVER_LIMIT_TICKS) whiteOutRate = 0f;
@@ -338,7 +345,7 @@ public final class RideClient {
             boolean opening = active && ticks <= WarpTunnel.OPENING_TICKS;
             flash = Math.max(0f, flash - 1f / (opening ? COVER_FADE_TICKS : CLEAR_TICKS));
         }
-        hush(mc);
+        updateHush(mc);
         if (!active) return;
 
         LocalPlayer player = mc.player;
@@ -362,7 +369,7 @@ public final class RideClient {
             prevOffX = offX;
             prevOffY = offY;
         } else if (WarpEntryClose.playing()) {
-            drawnIn();
+            flyIntoWormhole();
         } else if (passenger) {
             follow();
         } else {
@@ -373,9 +380,9 @@ public final class RideClient {
             steer(player);
             advance();
         }
-        WarpEntryClose.tick(ticks, whiteOutRate > 0 ? whiteWait + (1f - flash) / whiteOutRate : -1f);
+        WarpEntryClose.tick(ticks, whiteOutRate > 0 ? whiteOutDelay + (1f - flash) / whiteOutRate : -1f);
         recordTrail();
-        if (!opening && !WarpEntryClose.playing()) foresee();
+        if (!opening && !WarpEntryClose.playing()) watchNextWormhole();
         WarpEntryCamera.tick(ticks, whiteOutRate > 0);
         keepSeated(player);
         if (ticks % 10 == 0) clearGhosts(mc, player);
@@ -386,7 +393,7 @@ public final class RideClient {
         if (!passenger) ClientPlayNetworking.send(new RideStatePayload(progress, offX, offY));
     }
 
-    private static void hush(Minecraft mc) {
+    private static void updateHush(Minecraft mc) {
         RideHush.set(mc, Math.max(flash(1f), active ? WarpEntryClose.quiet(1f) : 0f));
     }
 
@@ -396,12 +403,12 @@ public final class RideClient {
         System.arraycopy(TRAIL_PROGRESS, 0, TRAIL_PROGRESS, 1, TRAIL_LENGTH - 1);
         TRAIL_X[0] = offX;
         TRAIL_Y[0] = offY;
-        TRAIL_PROGRESS[0] = progress - lead(ticks + 1);
+        TRAIL_PROGRESS[0] = progress - openingDistance(ticks + 1);
     }
 
     private static void steer(LocalPlayer player) {
         if (dragTarget >= 0) {
-            dragged();
+            steerToDragTarget();
             return;
         }
         float accel = STEER_ACCEL * Math.min(1f, (ticks - WarpTunnel.OPENING_TICKS) / STEER_EASE_TICKS);
@@ -425,7 +432,7 @@ public final class RideClient {
         speed = Mth.lerp(boosted ? 0.2f : 0.06f, speed, cruise * (boosted ? 2f : 1f));
     }
 
-    private static void dragged() {
+    private static void steerToDragTarget() {
         WarpTunnel.Wormhole target = layout.wormhole(dragTarget);
         float remaining = (float) Math.max(1, target.distance() - progress);
         float pull = Mth.clamp(speed * 2f / remaining, 0.04f, 1f);
@@ -436,7 +443,7 @@ public final class RideClient {
         speed = Mth.lerp(0.06f, speed, WarpTunnel.BOOST_SPEED);
     }
 
-    private static void drawnIn() {
+    private static void flyIntoWormhole() {
         prevProgress = WarpEntryClose.progress(ticks);
         progress = WarpEntryClose.progress(ticks + 1);
         prevOffX = WarpEntryClose.offX(ticks);
@@ -483,15 +490,14 @@ public final class RideClient {
         progress += speed;
         prevWarp = warp;
         warp = Math.min(WarpTunnel.MAX_WARP_DISTANCE, warp + layout.warpDistance(speed));
-        crossings();
+        passObjects();
     }
 
-    /** Once the next wormhole can't be missed. */
-    private static void foresee() {
-        WarpTunnel.Wormhole w = layout.wormhole(nextWormhole);
-        float left = (float) (w.distance() - progress) / Math.max(speed, 0.1f);
+    private static void watchNextWormhole() {
+        WarpTunnel.Wormhole hole = layout.wormhole(nextWormhole);
+        float left = (float) (hole.distance() - progress) / Math.max(speed, 0.1f);
         if (left > WarpEntryCamera.LEAD_TICKS) return;
-        boolean certain = layout.isUncharted(w.index()) || !passenger && dragTarget == nextWormhole;
+        boolean certain = layout.isUncharted(hole.index()) || !passenger && dragTarget == nextWormhole;
         if (!certain) {
             float x = offX, y = offY, vx = velX, vy = velY, steered = 0, reach = 0;
             for (int i = passenger ? -3 : 0; i < left; i++) {
@@ -502,13 +508,14 @@ public final class RideClient {
                 steered = (steered + STEER_ACCEL * Mth.SQRT_OF_TWO) * STEER_DRAG;
                 reach += steered;
             }
-            float dx = x - w.x(), dy = y - w.y(), off = Math.max(Mth.sqrt(dx * dx + dy * dy), 1e-3f);
-            certain = WarpTunnel.touches(w, x + dx / off * reach, y + dy / off * reach);
+            float dx = x - hole.x(), dy = y - hole.y();
+            float away = Math.max(Mth.sqrt(dx * dx + dy * dy), 1e-3f);
+            certain = WarpTunnel.touches(hole, x + dx / away * reach, y + dy / away * reach);
         }
         if (certain) WarpEntryCamera.approach(ticks, ticks + 1 + left);
     }
 
-    private static void crossings() {
+    private static void passObjects() {
         for (; WarpTunnel.goldRingPassedAt(seed, nextGoldRing) <= progress; nextGoldRing++) {
             WarpTunnel.GoldRing ring = WarpTunnel.goldRing(seed, nextGoldRing);
             if (ring == null || !WarpTunnel.touches(ring, offX, offY)) continue;
@@ -519,24 +526,28 @@ public final class RideClient {
             play(STAT_UP, 1f, 1f);
         }
         while (true) {
-            WarpTunnel.Wormhole w = layout.wormhole(nextWormhole);
-            if (w.distance() > progress) return;
-            if (layout.isUncharted(w.index()) || WarpTunnel.touches(w, offX, offY)) {
-                TOUCHED.put(w.index(), ticks);
-                double moved = progress - prevProgress;
-                float at = moved > 0 ? (float) Mth.clamp((w.distance() - prevProgress) / moved, 0, 1) : 1f;
-                float x = Mth.lerp(at, prevOffX, offX), y = Mth.lerp(at, prevOffY, offY);
-                WarpEntryCamera.enter(ticks + at, w.x(), w.y(), w.distance(), x, y, (float) moved, offX - prevOffX,
-                        offY - prevOffY);
-                WarpEntryClose.touch(w.index(), ticks + at, w.x(), w.y(), w.distance(), (float) moved, x, y, offX - prevOffX,
-                        offY - prevOffY, Mth.lerp(at, prevRoll, roll), roll - prevRoll);
-                play(SoundEvents.BEACON_POWER_SELECT, 1.5f + 0.1f * w.rings(), 1f);
-                play(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8f, 1f);
-            } else if (Mth.square(w.x() - offX) + Mth.square(w.y() - offY) < 16 * 16) {
+            WarpTunnel.Wormhole hole = layout.wormhole(nextWormhole);
+            if (hole.distance() > progress) return;
+            if (layout.isUncharted(hole.index()) || WarpTunnel.touches(hole, offX, offY)) {
+                touch(hole);
+            } else if (Mth.square(hole.x() - offX) + Mth.square(hole.y() - offY) < 16 * 16) {
                 play(SoundEvents.ENDER_DRAGON_FLAP, 1.7f, 0.5f);
             }
             nextWormhole++;
         }
+    }
+
+    private static void touch(WarpTunnel.Wormhole hole) {
+        TOUCHED.put(hole.index(), ticks);
+        double moved = progress - prevProgress;
+        float at = moved > 0 ? (float) Mth.clamp((hole.distance() - prevProgress) / moved, 0, 1) : 1f;
+        float x = Mth.lerp(at, prevOffX, offX), y = Mth.lerp(at, prevOffY, offY);
+        WarpEntryCamera.enter(ticks + at, hole.x(), hole.y(), hole.distance(), x, y, (float) moved, offX - prevOffX,
+                offY - prevOffY);
+        WarpEntryClose.touch(hole.index(), ticks + at, hole.x(), hole.y(), hole.distance(), (float) moved, x, y, offX - prevOffX,
+                offY - prevOffY, Mth.lerp(at, prevRoll, roll), roll - prevRoll);
+        play(SoundEvents.BEACON_POWER_SELECT, 1.5f + 0.1f * hole.rings(), 1f);
+        play(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8f, 1f);
     }
 
     private static boolean onLegend(LocalPlayer player) {

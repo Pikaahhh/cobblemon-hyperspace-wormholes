@@ -11,10 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-/**
- * Spatial distortions on Xaero's Minimap, drawn with its own icons rather than as waypoints. By reflection, so
- * it isn't needed to build or run.
- */
+/** Draws spatial distortions on Xaero's Minimap if it's installed. */
 public final class MinimapIcons {
     private static final String OVER_MAP = "xaero.hud.minimap.element.render.over.MinimapElementOverMapRendererHandler";
     private static final float ICON = 0.6f;
@@ -37,12 +34,13 @@ public final class MinimapIcons {
             RenderSystem.defaultBlendFunc();
             double[] partial = (double[]) partialTranslate.get(handler);
             PoseStack stack = graphics.pose();
-            Object[] place = {stack, specW.getInt(handler), specH.getInt(handler), halfViewW.getInt(handler), halfViewH.getInt(handler),
+            Object[] translateArgs = {stack, specW.getInt(handler), specH.getInt(handler),
+                    halfViewW.getInt(handler), halfViewH.getInt(handler),
                     ps.getDouble(handler), pc.getDouble(handler), 0.0, 0.0, zoom.getDouble(handler), circle.getBoolean(handler), partial};
             for (MapDistortions.Mark mark : MapIcons.marks(shown)) {
-                place[7] = mark.pos().getX() + 0.5 - renderPos.x;
-                place[8] = mark.pos().getZ() + 0.5 - renderPos.z;
-                draw(graphics, stack, place, partial, scale);
+                translateArgs[7] = mark.pos().getX() + 0.5 - renderPos.x;
+                translateArgs[8] = mark.pos().getZ() + 0.5 - renderPos.z;
+                draw(graphics, stack, translateArgs, partial, scale);
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             failed = true;
@@ -50,11 +48,11 @@ public final class MinimapIcons {
         }
     }
 
-    private static void draw(GuiGraphics graphics, PoseStack stack, Object[] place, double[] partial, float scale)
+    private static void draw(GuiGraphics graphics, PoseStack stack, Object[] translateArgs, double[] partial, float scale)
             throws ReflectiveOperationException {
         stack.pushPose();
         try {
-            if ((Boolean) translate.invoke(null, place)) return;
+            if ((Boolean) translate.invoke(null, translateArgs)) return;
             stack.translate(partial[0], partial[1], 0);
             stack.scale(scale, scale, 1);
             graphics.blit(MapIcons.DISTORTION, -8, -8, 0, 0, 16, 16, 16, 16);

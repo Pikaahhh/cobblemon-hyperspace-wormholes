@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
-/** Shows your trip's pool in CobbleNav's spawn list while you're in Hyperspace. */
+/** Shows your trip's spawns in CobbleNav's list while you're in Hyperspace. */
 public class CobbleNavSpawns {
     private static final List<String> BUCKETS = List.of("common", "uncommon", "rare", "ultra-rare");
     private static final String ALPHA_BUCKET = "boss";
@@ -62,9 +62,14 @@ public class CobbleNavSpawns {
             if (result == null) continue;
             SpawnData data = new SpawnData(detail.getId(), result, "grounded", bucketName, 1f, null,
                     List.of(), List.of(), new BlockConditions(new HashSet<>()), new BlockConditions(new HashSet<>()));
-            list.add(new CheckedSpawnData(data, 100f / pool.size()));
+            double share = 1.0 / pool.size();
+            if (Spawns.wholeList(trip)) {
+                share = entry.entry().weight() / pool.stream().mapToDouble(other -> other.entry().weight()).sum();
+            }
+            list.add(new CheckedSpawnData(data, (float) (100 * share)));
         }
-        float chance = alpha ? Spawns.alphaChance(trip) : Spawns.bucketChances(buckets, Spawns.rarity(trip))[index];
+        float chance = alpha ? Spawns.alphaChance(trip)
+                : Spawns.bucketChances(buckets, Spawns.rarity(trip), Spawns.wholeList(trip))[index];
         return new Pair<>(new WeightedBucket(bucketName, chance), list);
     }
 

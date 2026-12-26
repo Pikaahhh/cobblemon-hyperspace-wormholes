@@ -16,9 +16,6 @@ import com.cobblemon.mod.common.api.moves.animations.keyframes.ActionEffectKeyfr
 import com.cobblemon.mod.common.api.moves.animations.keyframes.AnimationActionEffectKeyframe;
 import com.cobblemon.mod.common.api.moves.animations.keyframes.EntityConditionalActionEffectKeyframe;
 import com.cobblemon.mod.common.api.moves.animations.keyframes.EntityParticlesActionEffectKeyframe;
-import com.cobblemon.mod.common.net.messages.client.effect.SpawnSnowstormParticlePacket;
-import dev.hyperspacewormholes.wormholes.ride.OwnEncounters;
-import net.minecraft.core.particles.ParticleTypes;
 import com.cobblemon.mod.common.api.moves.animations.keyframes.PauseActionEffectKeyframe;
 import com.cobblemon.mod.common.api.moves.animations.keyframes.RemoveHoldsActionEffectKeyframe;
 import com.cobblemon.mod.common.api.moves.categories.DamageCategories;
@@ -27,9 +24,11 @@ import com.cobblemon.mod.common.api.types.ElementalType;
 import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.net.messages.client.animation.PlayPosableAnimationPacket;
+import com.cobblemon.mod.common.net.messages.client.effect.SpawnSnowstormParticlePacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.google.gson.JsonParser;
 import dev.hyperspacewormholes.wormholes.ride.ItemAnalyser;
+import dev.hyperspacewormholes.wormholes.ride.OwnEncounters;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -39,6 +38,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -77,7 +77,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** The server side of quick battles: your sent-out Pokemon runs over and uses the move you picked. */
+/** The server side of quick battles, where your Pokemon runs over and attacks. */
 public class QuickBattles {
     public static final String FIT_PATH = "hyperspace_wormholes_fit_path";
     private static final double RANGE = 48;
@@ -107,7 +107,8 @@ public class QuickBattles {
     private static final List<String> PROTECTED = List.of("legendary", "mythical", "ultra_beast", "paradox");
     private static final int LANDING = 10;
     private static final int GIVE_UP = 200;
-    private static final double RECOIL = 0.2, BURST_RANGE = 64;
+    private static final double RECOIL = 0.2;
+    private static final double BURST_RANGE = 64;
 
     private static class Attack {
         final UUID owner;
@@ -117,9 +118,9 @@ public class QuickBattles {
         final boolean physical, runs;
         final ActionEffectTimeline timeline;
         final int contact;
-        boolean ran;
+        boolean timelinePlayed;
         int age, stuck, started = -1;
-        Vec3 last;
+        Vec3 lastPosition;
         BlockPos goal;
         final Set<BlockPos> avoid = new HashSet<>();
 
@@ -147,7 +148,8 @@ public class QuickBattles {
     public record Payload(int ball, int slot, int contact, Optional<UUID> pokemon, boolean runs) implements CustomPacketPayload {
         public static final Type<Payload> TYPE = new Type<>(Hyperspace.id("ball_attack"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Payload> CODEC =
-                StreamCodec.composite(ByteBufCodecs.VAR_INT, Payload::ball, ByteBufCodecs.VAR_INT, Payload::slot, ByteBufCodecs.VAR_INT, Payload::contact,
+                StreamCodec.composite(ByteBufCodecs.VAR_INT, Payload::ball, ByteBufCodecs.VAR_INT, Payload::slot,
+                        ByteBufCodecs.VAR_INT, Payload::contact,
                         ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), Payload::pokemon, ByteBufCodecs.BOOL, Payload::runs, Payload::new);
 
         @Override
@@ -159,7 +161,8 @@ public class QuickBattles {
     public record Strike(BlockPos monitor, int slot, int contact, Optional<UUID> pokemon, boolean runs) implements CustomPacketPayload {
         public static final Type<Strike> TYPE = new Type<>(Hyperspace.id("monitor_attack"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Strike> CODEC =
-                StreamCodec.composite(BlockPos.STREAM_CODEC, Strike::monitor, ByteBufCodecs.VAR_INT, Strike::slot, ByteBufCodecs.VAR_INT, Strike::contact,
+                StreamCodec.composite(BlockPos.STREAM_CODEC, Strike::monitor, ByteBufCodecs.VAR_INT, Strike::slot,
+                        ByteBufCodecs.VAR_INT, Strike::contact,
                         ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC), Strike::pokemon, ByteBufCodecs.BOOL, Strike::runs, Strike::new);
 
         @Override
@@ -255,7 +258,8 @@ public class QuickBattles {
         ServerLevel level = player.serverLevel();
         BlockPos at = order.monitor();
         Vec3 centre = Vec3.atCenterOf(at);
-        if (!ItemAnalyser.isMonitor(level.getBlockState(at)) || !ItemAnalyser.canBreak(level, at) || centre.distanceTo(player.getEyePosition()) > TARGET_RANGE) return;
+        if (!ItemAnalyser.isMonitor(level.getBlockState(at)) || !ItemAnalyser.canBreak(level, at)) return;
+        if (centre.distanceTo(player.getEyePosition()) > TARGET_RANGE) return;
         PokemonEntity pokemon = sentOut(player, order.pokemon());
         if (pokemon == null || attacks.containsKey(pokemon)) return;
         Move move = chosen(player, pokemon, order.slot());
@@ -270,12 +274,14 @@ public class QuickBattles {
         List<Move> moves = pokemon.getPokemon().getMoveSet().getMoves();
         if (slot < 0 || slot >= moves.size()) return null;
         Move move = moves.get(slot);
-        return quickUsable(move.getTemplate()) && move.getCurrentPp() > 0 && cooldown(player.server, pokemon, move) <= 0 ? move : null;
+        if (!quickUsable(move.getTemplate()) || move.getCurrentPp() <= 0) return null;
+        return cooldown(player.server, pokemon, move) <= 0 ? move : null;
     }
 
-    private static void begin(ServerPlayer player, PokemonEntity pokemon, Move move, Entity target, BlockPos monitor, int contact, boolean runs, Optional<UUID> selected) {
+    private static void begin(ServerPlayer player, PokemonEntity pokemon, Move move, Entity target, BlockPos monitor,
+                              int contact, boolean runs, Optional<UUID> selected) {
         move.setCurrentPp(move.getCurrentPp() - 1);
-        cooldowns.computeIfAbsent(pokemon.getPokemon().getUuid(), u -> new HashMap<>())
+        cooldowns.computeIfAbsent(pokemon.getPokemon().getUuid(), id -> new HashMap<>())
                 .put(move.getName(), (long) player.server.getTickCount() + cooldown(move.getTemplate()));
         boolean physical = move.getTemplate().getDamageCategory() == DamageCategories.INSTANCE.getPHYSICAL();
         attacks.put(pokemon, new Attack(player.getUUID(), target, monitor, move, physical, contact, runs));
@@ -289,23 +295,23 @@ public class QuickBattles {
     private static void tick(MinecraftServer server) {
         bursts.removeIf(burst -> {
             if (burst.at > server.getTickCount()) return false;
-            new SpawnSnowstormParticlePacket(ResourceLocation.parse(burst.effect), burst.where).sendToPlayers(PlayerLookup.around(burst.level, burst.where, BURST_RANGE));
+            new SpawnSnowstormParticlePacket(ResourceLocation.parse(burst.effect), burst.where)
+                    .sendToPlayers(PlayerLookup.around(burst.level, burst.where, BURST_RANGE));
             return true;
         });
         for (Iterator<Map.Entry<PokemonEntity, Attack>> it = attacks.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<PokemonEntity, Attack> entry = it.next();
             boolean[] over = {false};
-            OwnEncounters.only(entry.getValue().target, () -> over[0] = step(server, entry.getKey(), entry.getValue()));
+            OwnEncounters.runForOwner(entry.getValue().target, () -> over[0] = step(server, entry.getKey(), entry.getValue()));
             if (!over[0]) continue;
             it.remove();
-            freed(server, entry.getKey(), entry.getValue());
+            finish(server, entry.getKey(), entry.getValue());
         }
     }
 
     private static boolean step(MinecraftServer server, PokemonEntity pokemon, Attack attack) {
         Entity target = attack.target;
-        if (!pokemon.isAlive() || pokemon.isRemoved() || !target.isAlive() || pokemon.level() != target.level()
-                || !(target instanceof FloatingBall || wild(target) || attack.monitor != null && ItemAnalyser.isMonitor(target.level().getBlockState(attack.monitor)))) return true;
+        if (!pokemon.isAlive() || pokemon.isRemoved() || !canStillHit(pokemon, attack)) return true;
         attack.age++;
         pokemon.getLookControl().setLookAt(target);
         if (pokemon.isVehicle() || attack.started < 0 && attack.age > GIVE_UP) {
@@ -327,6 +333,13 @@ public class QuickBattles {
         return true;
     }
 
+    private static boolean canStillHit(PokemonEntity pokemon, Attack attack) {
+        Entity target = attack.target;
+        if (!target.isAlive() || pokemon.level() != target.level()) return false;
+        if (target instanceof FloatingBall || wild(target)) return true;
+        return attack.monitor != null && ItemAnalyser.isMonitor(target.level().getBlockState(attack.monitor));
+    }
+
     private static void callOff(PokemonEntity pokemon, Attack attack) {
         attack.move.setCurrentPp(Math.min(attack.move.getMaxPp(), attack.move.getCurrentPp() + 1));
         Map<String, Long> timers = cooldowns.get(pokemon.getPokemon().getUuid());
@@ -340,11 +353,14 @@ public class QuickBattles {
         boolean sprinting = attack.runs && (pokemon.isSprinting() ? distance > SPRINT_UNTIL : distance > SPRINT_FROM);
         if (sprinting == pokemon.isSprinting()) return;
         pokemon.setSprinting(sprinting);
-        pokemon.getNavigation().setSpeedModifier(sprinting ? SPRINT_SPEED : SPEED);
-        if (attack.goal != null) pokemon.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(attack.goal, sprinting ? SPRINT_SPEED : SPEED, 0));
+        float speed = sprinting ? SPRINT_SPEED : SPEED;
+        pokemon.getNavigation().setSpeedModifier(speed);
+        if (attack.goal != null) {
+            pokemon.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(attack.goal, speed, 0));
+        }
     }
 
-    private static void freed(MinecraftServer server, PokemonEntity pokemon, Attack attack) {
+    private static void finish(MinecraftServer server, PokemonEntity pokemon, Attack attack) {
         pokemon.getNavigation().resetMaxVisitedNodesMultiplier();
         pokemon.setSprinting(false);
         pokemon.removeTag(FIT_PATH);
@@ -354,7 +370,7 @@ public class QuickBattles {
     }
 
     private static void chase(PokemonEntity pokemon, Attack attack, Entity target) {
-        if (attack.last != null && pokemon.position().distanceToSqr(attack.last) < STUCK_MOVE * STUCK_MOVE) {
+        if (attack.lastPosition != null && pokemon.position().distanceToSqr(attack.lastPosition) < STUCK_MOVE * STUCK_MOVE) {
             if (++attack.stuck >= STUCK_REPATHS && attack.goal != null) {
                 attack.avoid.add(attack.goal);
                 attack.stuck = 0;
@@ -362,7 +378,7 @@ public class QuickBattles {
         } else {
             attack.stuck = 0;
         }
-        attack.last = pokemon.position();
+        attack.lastPosition = pokemon.position();
         pokemon.getNavigation().setMaxVisitedNodesMultiplier(SEARCH);
         Set<BlockPos> spots = approaches(pokemon, target, attack.avoid);
         pokemon.addTag(FIT_PATH);
@@ -391,7 +407,8 @@ public class QuickBattles {
         Set<BlockPos> spots = new HashSet<>();
         for (int dx = -cells; dx <= cells; dx++) {
             for (int dz = -cells; dz <= cells; dz++) {
-                double x = centre.getX() + dx + 0.5 - target.getX(), z = centre.getZ() + dz + 0.5 - target.getZ();
+                double x = centre.getX() + dx + 0.5 - target.getX();
+                double z = centre.getZ() + dz + 0.5 - target.getZ();
                 if ((dx != 0 || dz != 0) && x * x + z * z > reach * reach) continue;
                 BlockPos ground = ground(level, centre.offset(dx, 1, dz));
                 if (ground != null && !avoid.contains(ground)) spots.add(ground);
@@ -418,14 +435,14 @@ public class QuickBattles {
         pokemon.getNavigation().resetMaxVisitedNodesMultiplier();
         pokemon.getNavigation().stop();
         pokemon.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-        attack.ran = attack.timeline != null && run(attack.timeline, pokemon, attack.target);
-        if (attack.ran && attack.monitor != null) landOnMonitor(server, pokemon, attack);
-        if (!attack.ran) {
+        attack.timelinePlayed = attack.timeline != null && run(attack.timeline, pokemon, attack.target);
+        if (attack.timelinePlayed && attack.monitor != null) landOnMonitor(server, pokemon, attack);
+        if (!attack.timelinePlayed) {
             new PlayPosableAnimationPacket(pokemon.getId(), new LinkedHashSet<>(animations(attack.move.getName(), attack.physical)), List.of())
                     .sendToPlayers(PlayerLookup.tracking(pokemon));
             String actor = "move." + attack.move.getName().toLowerCase(Locale.ROOT) + ".actor";
-            if (!has(actor)) actor += "_1";
-            if (has(actor)) play((ServerLevel) pokemon.level(), pokemon.position(), actor);
+            if (!hasSound(actor)) actor += "_1";
+            if (hasSound(actor)) play((ServerLevel) pokemon.level(), pokemon.position(), actor);
         }
         ServerPlayer owner = server.getPlayerList().getPlayer(attack.owner);
         if (owner != null) {
@@ -444,35 +461,40 @@ public class QuickBattles {
                 continue;
             }
             seconds += delay(keyframe, runtime);
-            if (keyframe instanceof EntityParticlesActionEffectKeyframe particles && particles.getEffect() != null && onTarget(particles)) {
-                bursts.add(new Burst((ServerLevel) pokemon.level(), server.getTickCount() + (int) Math.round(seconds * 20), particles.getEffect(), centre));
+            if (keyframe instanceof EntityParticlesActionEffectKeyframe particles && particles.getEffect() != null
+                    && onTarget(particles)) {
+                int at = server.getTickCount() + (int) Math.round(seconds * 20);
+                bursts.add(new Burst((ServerLevel) pokemon.level(), at, particles.getEffect(), centre));
             }
         }
     }
 
     private static boolean onTarget(EntityConditionalActionEffectKeyframe keyframe) {
-        return keyframe.getEntityCondition() != null && keyframe.getEntityCondition().toString().replace(" ", "").contains("is_user==false");
+        return keyframe.getEntityCondition() != null
+                && keyframe.getEntityCondition().toString().replace(" ", "").contains("is_user==false");
     }
 
     private static void hit(MinecraftServer server, PokemonEntity pokemon, Attack attack) {
         ServerLevel level = (ServerLevel) pokemon.level();
         Vec3 centre = attack.target.getBoundingBox().getCenter();
-        if (!attack.physical && !attack.ran) {
+        if (!attack.physical && !attack.timelinePlayed) {
             int hue = attack.move.getType().getHue();
-            DustParticleOptions dust = new DustParticleOptions(new Vector3f((hue >> 16 & 255) / 255f, (hue >> 8 & 255) / 255f, (hue & 255) / 255f), 1.2f);
+            Vector3f colour = new Vector3f((hue >> 16 & 255) / 255f, (hue >> 8 & 255) / 255f, (hue & 255) / 255f);
+            DustParticleOptions dust = new DustParticleOptions(colour, 1.2f);
             Vec3 from = pokemon.getEyePosition();
             int steps = (int) Math.ceil(from.distanceTo(centre) * 3);
             for (int i = 0; i <= steps; i++) {
-                Vec3 p = from.lerp(centre, i / (double) steps);
-                level.sendParticles(dust, p.x, p.y, p.z, 1, 0.05, 0.05, 0.05, 0);
+                Vec3 point = from.lerp(centre, i / (double) steps);
+                level.sendParticles(dust, point.x, point.y, point.z, 1, 0.05, 0.05, 0.05, 0);
             }
         }
         String sound = "move." + attack.move.getName().toLowerCase(Locale.ROOT) + ".target";
-        if (!has(sound)) sound = "impact." + attack.move.getType().getName().toLowerCase(Locale.ROOT);
-        if (!attack.ran || !(attack.target instanceof PokemonEntity)) play(level, centre, sound);
+        if (!hasSound(sound)) sound = "impact." + attack.move.getType().getName().toLowerCase(Locale.ROOT);
+        if (!attack.timelinePlayed || !(attack.target instanceof PokemonEntity)) play(level, centre, sound);
         if (attack.monitor != null) {
             level.sendParticles(ParticleTypes.CRIT, centre.x, centre.y, centre.z, 12, 0.3, 0.3, 0.3, 0.3);
-            ItemAnalyser.struck(level, attack.monitor, attack.move.getType().getName().equalsIgnoreCase("electric"), attack.move.getTemplate().getPower());
+            boolean electric = attack.move.getType().getName().equalsIgnoreCase("electric");
+            ItemAnalyser.struck(level, attack.monitor, electric, attack.move.getTemplate().getPower());
         } else if (attack.target instanceof FloatingBall ball) {
             ServerPlayer owner = server.getPlayerList().getPlayer(attack.owner);
             if (owner != null) {
@@ -486,7 +508,8 @@ public class QuickBattles {
     }
 
     public static boolean wild(Entity entity) {
-        if (!(entity instanceof PokemonEntity pokemon) || !pokemon.isAlive() || pokemon.getOwnerUUID() != null || pokemon.isBattling()) return false;
+        if (!(entity instanceof PokemonEntity pokemon)) return false;
+        if (!pokemon.isAlive() || pokemon.getOwnerUUID() != null || pokemon.isBattling()) return false;
         Pokemon wild = pokemon.getPokemon();
         if (wild.isFainted() || wild.getShiny()) return false;
         Set<String> labels = wild.getSpecies().getLabels();
@@ -521,7 +544,9 @@ public class QuickBattles {
         if (ESCALATING.contains(name)) return 6;
         if (TWO_TO_FIVE.contains(name)) {
             float roll = attacker.getEntity() == null ? 0.5f : attacker.getEntity().getRandom().nextFloat();
-            return roll < 0.35f ? 2 : roll < 0.7f ? 3 : roll < 0.85f ? 4 : 5;
+            if (roll < 0.35f) return 2;
+            if (roll < 0.7f) return 3;
+            return roll < 0.85f ? 4 : 5;
         }
         if (TWICE.contains(name)) return 2;
         if (THRICE.contains(name)) return 3;
@@ -584,7 +609,8 @@ public class QuickBattles {
     private static boolean run(ActionEffectTimeline timeline, PokemonEntity user, Entity target) {
         try {
             List<Object> providers = new ArrayList<>(List.of(new UsersProvider(user), new TargetsProvider(target)));
-            timeline.run(new ActionEffectContext(timeline, new HashSet<>(), providers, runtime(), false, false, new ArrayList<>(), user.level()));
+            timeline.run(new ActionEffectContext(timeline, new HashSet<>(), providers, runtime(), false, false,
+                    new ArrayList<>(), user.level()));
             return true;
         } catch (RuntimeException e) {
             return false;
@@ -592,14 +618,17 @@ public class QuickBattles {
     }
 
     public static List<String> animations(String move, boolean physical) {
-        String name = move.toLowerCase(Locale.ROOT), kind = physical ? "physical" : "special";
+        String name = move.toLowerCase(Locale.ROOT);
+        String kind = physical ? "physical" : "special";
         List<String> names = new ArrayList<>();
         ActionEffectTimeline timeline = timeline(name);
         if (timeline != null) {
             for (ActionEffectKeyframe keyframe : timeline.getTimeline()) {
                 if (!(keyframe instanceof AnimationActionEffectKeyframe animation)) continue;
                 for (String entry : animation.getAnimation()) {
-                    String resolved = entry.equals("q.move.name") ? name : entry.equals("q.move.damage_category") ? kind : entry;
+                    String resolved = entry;
+                    if (entry.equals("q.move.name")) resolved = name;
+                    else if (entry.equals("q.move.damage_category")) resolved = kind;
                     if (!resolved.startsWith("q.") && !names.contains(resolved)) names.add(resolved);
                 }
                 break;
@@ -621,7 +650,7 @@ public class QuickBattles {
         return ready == null ? 0 : (int) Math.max(0, ready - server.getTickCount());
     }
 
-    private static boolean has(String sound) {
+    private static boolean hasSound(String sound) {
         if (sounds == null) {
             sounds = new HashSet<>();
             FabricLoader.getInstance().getModContainer("cobblemon").flatMap(mod -> mod.findPath("assets/cobblemon/sounds.json"))

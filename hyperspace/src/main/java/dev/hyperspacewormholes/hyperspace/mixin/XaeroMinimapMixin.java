@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Draws our icons after the minimap's own. Does nothing without Xaero's Minimap. */
+/** Draws our icons on Xaero's Minimap. */
 @Pseudo
 @Mixin(targets = "xaero.hud.minimap.element.render.MinimapElementRendererHandler", remap = false)
 public class XaeroMinimapMixin {

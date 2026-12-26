@@ -43,10 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Plays Light That Burns the Sky, timed like Ultra Sun's (BurnsSkyTimeline). Necrozma's light ball follows the
- * mouth of its posed model.
- */
+/** Plays the Light That Burns the Sky Z-Move on the client. */
 public final class BurnsSkyClient {
     private static final double DARK_RANGE = 160;
     private static final double DARK_FADE_FROM = 128;
@@ -141,14 +138,15 @@ public final class BurnsSkyClient {
         private static double gap(Box box, Vec3 centre, double radius, double half) {
             Vec3 onBall = centre, onBox = centre;
             for (int i = 0; i < PROJECTIONS; i++) {
-                Vec3 d = onBall.subtract(box.centre());
+                Vec3 offset = onBall.subtract(box.centre());
                 onBox = box.centre();
                 for (int j = 0; j < 3; j++) {
                     Vector3f axis = box.axes()[j];
-                    double along = Mth.clamp(d.x * axis.x + d.y * axis.y + d.z * axis.z, -box.extents()[j], box.extents()[j]);
+                    double along = Mth.clamp(offset.x * axis.x + offset.y * axis.y + offset.z * axis.z, -box.extents()[j], box.extents()[j]);
                     onBox = onBox.add(axis.x * along, axis.y * along, axis.z * along);
                 }
-                double x = onBox.x - centre.x, z = onBox.z - centre.z, across = Math.sqrt(x * x + z * z);
+                double x = onBox.x - centre.x, z = onBox.z - centre.z;
+                double across = Math.sqrt(x * x + z * z);
                 double scale = across > radius ? radius / across : 1;
                 onBall = new Vec3(centre.x + x * scale, Mth.clamp(onBox.y, centre.y - half, centre.y + half), centre.z + z * scale);
             }
@@ -207,11 +205,11 @@ public final class BurnsSkyClient {
         if (!(user instanceof PokemonEntity pokemon) || !(pokemon.getDelegate() instanceof PosableState state)) return false;
         BedrockAnimation animation = BedrockAnimationRepository.INSTANCE.getAnimationOrNull(MOTIONS, "animation." + MOTIONS + ".ultra");
         if (animation == null) return false;
-        int[] last = BurnsSkyTimeline.FILLS[BurnsSkyTimeline.FILLS.length - 1];
-        float out = (float) last[1] / BurnsSkyTimeline.END;
-        float gone = (float) last[2] / BurnsSkyTimeline.END;
+        int[] lastFill = BurnsSkyTimeline.FILLS[BurnsSkyTimeline.FILLS.length - 1];
+        float fadeFrom = (float) lastFill[1] / BurnsSkyTimeline.END;
+        float fadeEnd = (float) lastFill[2] / BurnsSkyTimeline.END;
         state.addPrimaryAnimation(new PrimaryAnimation(new BedrockActiveAnimation(animation),
-                t -> Mth.clamp(Math.min(t / MOTION_FADE_IN, (gone - t) / (gone - out)), 0f, 1f), Set.of(), true));
+                t -> Mth.clamp(Math.min(t / MOTION_FADE_IN, (fadeEnd - t) / (fadeEnd - fadeFrom)), 0f, 1f), Set.of(), true));
         return true;
     }
 
@@ -251,23 +249,11 @@ public final class BurnsSkyClient {
         Vec3 along = jawWorld.subtract(headWorld);
         if (along.lengthSqr() < 1e-6) return;
         Vec3 at = entity.getPosition(state.getPartialTicks());
-        run.body = body(entity, model, state);
+        run.body = bodyBoxes(entity, model, state);
         run.bodyAt = at;
         if (run.tipBox >= run.body.size() || run.tipBox >= 0 && !run.body.get(run.tipBox).jaw()) run.tipBox = -1;
         Vec3 ahead = along.normalize();
-        int frontBox = -1;
-        double front = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < run.body.size(); i++) {
-            Box box = run.body.get(i);
-            if (!box.jaw()) continue;
-            double reach = box.front(ahead).subtract(headWorld).dot(ahead);
-            if (reach > front) {
-                front = reach;
-                frontBox = i;
-            }
-        }
-        if (run.tipBox < 0 || frontBox >= 0 && frontBox != run.tipBox
-                && front > run.body.get(run.tipBox).front(ahead).subtract(headWorld).dot(ahead) + TIP_SWITCH) run.tipBox = frontBox;
+        run.tipBox = tipBox(run, headWorld, ahead);
         Vec3 tip = run.tipBox >= 0 ? run.body.get(run.tipBox).front(ahead) : jawWorld.add(along.scale(MOUTH_TIP));
         Vec3 offset = tip.subtract(at);
         run.mouthOffset = run.mouthOffset == null ? offset : run.mouthOffset.lerp(offset, TRACKING);
@@ -281,7 +267,28 @@ public final class BurnsSkyClient {
         run.push = need >= run.push ? need : Mth.lerp(PUSH_EASE, run.push, need);
     }
 
-    private static List<Box> body(Entity entity, PosableModel model, PosableState state) {
+    private static int tipBox(Run run, Vec3 head, Vec3 ahead) {
+        int frontBox = -1;
+        double front = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < run.body.size(); i++) {
+            Box box = run.body.get(i);
+            if (!box.jaw()) continue;
+            double reach = reach(box, head, ahead);
+            if (reach > front) {
+                front = reach;
+                frontBox = i;
+            }
+        }
+        if (run.tipBox < 0) return frontBox;
+        if (frontBox < 0 || frontBox == run.tipBox) return run.tipBox;
+        return front > reach(run.body.get(run.tipBox), head, ahead) + TIP_SWITCH ? frontBox : run.tipBox;
+    }
+
+    private static double reach(Box box, Vec3 head, Vec3 ahead) {
+        return box.front(ahead).subtract(head).dot(ahead);
+    }
+
+    private static List<Box> bodyBoxes(Entity entity, PosableModel model, PosableState state) {
         MatrixWrapper root = state.getLocatorStates().get("root");
         if (root == null) return List.of();
         PoseStack pose = new PoseStack();
@@ -294,13 +301,13 @@ public final class BurnsSkyClient {
             part.visit(pose, (cubePose, path, index, cube) -> {
                 float[] lo = {cube.minX / 16f, cube.minY / 16f, cube.minZ / 16f};
                 float[] hi = {cube.maxX / 16f, cube.maxY / 16f, cube.maxZ / 16f};
-                Matrix4f m = cubePose.pose();
-                Vector3f middle = m.transformPosition((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, new Vector3f());
+                Matrix4f matrix = cubePose.pose();
+                Vector3f middle = matrix.transformPosition((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, new Vector3f());
                 Vector3f[] axes = new Vector3f[3];
                 float[] extents = new float[3];
                 Vector3f half = new Vector3f();
                 for (int i = 0; i < 3; i++) {
-                    Vector3f axis = m.transformDirection(i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0, new Vector3f());
+                    Vector3f axis = matrix.transformDirection(i == 0 ? 1 : 0, i == 1 ? 1 : 0, i == 2 ? 1 : 0, new Vector3f());
                     float scale = axis.length();
                     extents[i] = (hi[i] - lo[i]) / 2 * scale;
                     axes[i] = scale > 1e-6f ? axis.div(scale) : axis;
@@ -404,8 +411,10 @@ public final class BurnsSkyClient {
         if (dark <= 0.01f) return;
         double fromCentre = viewCamera.distanceTo(darkCentre);
         if (fromCentre + SHADE_BEYOND_CAMERA > SHADE_MAX) return;
-        float inner = (float) Math.min(SHADE_MAX - SHADE_EDGE, Math.max(Math.max(Math.max(SHADE_FROM, battlersExtent(partialTick)),
-                effectsExtent(mc, partialTick) + SHADE_CLEARANCE), fromCentre + SHADE_BEYOND_CAMERA));
+        double covered = Math.max(SHADE_FROM, battlersExtent(partialTick));
+        covered = Math.max(covered, effectsExtent(mc, partialTick) + SHADE_CLEARANCE);
+        covered = Math.max(covered, fromCentre + SHADE_BEYOND_CAMERA);
+        float inner = (float) Math.min(SHADE_MAX - SHADE_EDGE, covered);
         Vector3f centre = new Vector3f((float) (darkCentre.x - viewCamera.x), (float) (darkCentre.y - viewCamera.y),
                 (float) (darkCentre.z - viewCamera.z));
         VertexConsumer out = PASS.begin(WarpRenderTypes.SHADE, VIEW);
@@ -449,9 +458,7 @@ public final class BurnsSkyClient {
             double age = age(run, partialTick);
             for (int[] fill : BurnsSkyTimeline.FILLS) {
                 if (age < fill[0] || age > fill[3]) continue;
-                double amount = age < fill[1] ? (age - fill[0]) / Math.max(1, fill[1] - fill[0])
-                        : age < fill[2] ? 1 : 1 - (age - fill[2]) / Math.max(1, fill[3] - fill[2]);
-                float strength = (float) (Mth.clamp(amount, 0, 1) * fill[7] / 100.0);
+                float strength = (float) (Mth.clamp(fillAmount(fill, age), 0, 1) * fill[7] / 100.0);
                 if (strength > best) {
                     best = strength;
                     colour = fill[4] << 16 | fill[5] << 8 | fill[6];
@@ -460,5 +467,11 @@ public final class BurnsSkyClient {
         }
         if (best <= 0.01f) return;
         graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), ((int) (best * 255) << 24) | colour);
+    }
+
+    private static double fillAmount(int[] fill, double age) {
+        if (age < fill[1]) return (age - fill[0]) / Math.max(1, fill[1] - fill[0]);
+        if (age < fill[2]) return 1;
+        return 1 - (age - fill[2]) / Math.max(1, fill[3] - fill[2]);
     }
 }

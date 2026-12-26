@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/** Uses our own layout for the mod's advancement tabs. */
 @Mixin(TreeNodePosition.class)
 public class AdvancementLayoutMixin {
     @Inject(method = "run", at = @At("TAIL"))

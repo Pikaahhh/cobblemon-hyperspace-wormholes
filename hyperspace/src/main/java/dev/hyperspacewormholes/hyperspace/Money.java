@@ -9,7 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import java.lang.reflect.Method;
 import java.math.BigInteger;
 
-/** Gives CobbleDollars through reflection, so the mod stays optional. */
+/** Gives players CobbleDollars when that mod is installed. */
 public class Money {
     public static void give(ServerPlayer player, long amount) {
         if (!FabricLoader.getInstance().isModLoaded("cobbledollars")) return;

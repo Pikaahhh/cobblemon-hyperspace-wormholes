@@ -36,15 +36,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Puts the zone trainers in their worlds as Cobblemon NPCs while players are near. One who sees a player walks
- * up, says their line and starts a battle, once per visit unless the player loses or runs.
- */
+/** Places the zone trainers in their worlds and has them battle players who come near. */
 public final class TrainerPosts {
     static final String TAG = "hyperspace_wormholes.zone_trainer";
-    private static final double SPAWN_RANGE = 64, DESPAWN_RANGE = 96, STEP = 0.16, KEEP = 1.6, MIN_HALF_WIDTH = 1.0;
+    private static final double SPAWN_RANGE = 64, DESPAWN_RANGE = 96;
+    private static final double WALK_SPEED = 0.16, TALK_DISTANCE = 1.6, MIN_HALF_WIDTH = 1.0;
     private static final int NOTICE_TICKS = 24, WALK_LIMIT = 160, TALK_TICKS = 40, RETRY_TICKS = 200, LOST_BATTLE_TICKS = 200;
-    private static final float TURN = 20;
+    private static final float TURN_SPEED = 20;
     private static final Map<String, Post> POSTS = new HashMap<>();
     private static final Map<UUID, Post> ENGAGED = new HashMap<>();
     private static final Map<UUID, Set<String>> BEATEN = new HashMap<>();
@@ -105,7 +103,7 @@ public final class TrainerPosts {
                 for (ServerPlayer player : level.players()) {
                     if (player.isSpectator()) continue;
                     Vec3 home = base.add(file.copyNear(base, player.getX(), player.getZ()));
-                    if (flat(player.position(), home) > SPAWN_RANGE) continue;
+                    if (flatDistance(player.position(), home) > SPAWN_RANGE) continue;
                     String key = RctZoneTrainers.trainerId(file, person) + "@" + Mth.floor(home.x) + "," + Mth.floor(home.z);
                     if (POSTS.containsKey(key) || !level.isLoaded(BlockPos.containing(home))) continue;
                     spawn(level, file, person, home, key);
@@ -117,7 +115,7 @@ public final class TrainerPosts {
             if (post.stage != Stage.WATCH && post.stage != Stage.RETURN) continue;
             boolean near = false;
             for (ServerPlayer player : ((ServerLevel) post.entity.level()).players()) {
-                if (!player.isSpectator() && flat(player.position(), post.home) <= DESPAWN_RANGE) near = true;
+                if (!player.isSpectator() && flatDistance(player.position(), post.home) <= DESPAWN_RANGE) near = true;
             }
             if (near) continue;
             release(post);
@@ -155,12 +153,12 @@ public final class TrainerPosts {
         boolean held = post.stage == Stage.NOTICE || post.stage == Stage.WALK || post.stage == Stage.TALK;
         if (held && (player == null || player.level() != level || player.isSpectator()
                 || BattleRegistry.getBattleByParticipatingPlayer(player) != null)) {
-            back(post);
+            walkBack(post);
             return;
         }
         switch (post.stage) {
             case WATCH -> {
-                face(npc, post.yaw, TURN);
+                face(npc, post.yaw, TURN_SPEED);
                 if (post.person.battles() && now % 4 == 0) {
                     ServerPlayer seen = spotted(level, post, now);
                     if (seen != null) notice(post, seen);
@@ -168,7 +166,7 @@ public final class TrainerPosts {
             }
             case NOTICE -> {
                 hold(player, post);
-                face(npc, towards(npc.position(), player.position()), TURN);
+                face(npc, towards(npc.position(), player.position()), TURN_SPEED);
                 if (post.mark != null) post.mark.setPos(npc.getX(), npc.getY() + npc.getBbHeight() + 0.7, npc.getZ());
                 if (--post.timer <= 0) {
                     unmark(post);
@@ -179,19 +177,19 @@ public final class TrainerPosts {
             case WALK -> {
                 hold(player, post);
                 Vec3 to = player.position().subtract(npc.position()).multiply(1, 0, 1);
-                Vec3 target = to.length() <= KEEP ? npc.position() : player.position().subtract(to.normalize().scale(KEEP));
+                Vec3 target = to.length() <= TALK_DISTANCE ? npc.position() : player.position().subtract(to.normalize().scale(TALK_DISTANCE));
                 if (walk(level, npc, target) || --post.timer <= 0) talk(post, player);
             }
             case TALK -> {
                 hold(player, post);
-                face(npc, towards(npc.position(), player.position()), TURN);
+                face(npc, towards(npc.position(), player.position()), TURN_SPEED);
                 if (--post.timer <= 0) begin(post, player, now);
             }
             case BATTLE -> {
-                if (player != null && player.level() == level) face(npc, towards(npc.position(), player.position()), TURN);
-                if (post.battle == null || BattleRegistry.getBattle(post.battle) == null && ++post.timer > LOST_BATTLE_TICKS) {
+                if (player != null && player.level() == level) face(npc, towards(npc.position(), player.position()), TURN_SPEED);
+                if (post.battle == null || (BattleRegistry.getBattle(post.battle) == null && ++post.timer > LOST_BATTLE_TICKS)) {
                     if (player != null) RESTING.put(player.getUUID(), now + RETRY_TICKS);
-                    back(post);
+                    walkBack(post);
                 }
             }
             case RETURN -> {
@@ -206,15 +204,15 @@ public final class TrainerPosts {
     private static @Nullable ServerPlayer spotted(ServerLevel level, Post post, long now) {
         NPCEntity npc = post.entity;
         float yaw = post.yaw * Mth.DEG_TO_RAD;
-        double fx = -Mth.sin(yaw), fz = Mth.cos(yaw);
+        double facingX = -Mth.sin(yaw), facingZ = Mth.cos(yaw);
         double range = post.file.blocks(post.person.sightRange()) + npc.getBbWidth();
-        double half = Math.max(post.file.blocks(post.person.sightHalfWidth()), MIN_HALF_WIDTH);
+        double halfWidth = Math.max(post.file.blocks(post.person.sightHalfWidth()), MIN_HALF_WIDTH);
         for (ServerPlayer player : level.players()) {
             if (!ready(player, post, now)) continue;
-            Vec3 rel = player.position().subtract(npc.position());
-            if (Math.abs(rel.y) > 2.5) continue;
-            double along = rel.x * fx + rel.z * fz, side = Math.abs(rel.x * fz - rel.z * fx);
-            if (along <= 0 || along > range + player.getBbWidth() / 2 || side > half + player.getBbWidth() / 2) continue;
+            Vec3 offset = player.position().subtract(npc.position());
+            if (Math.abs(offset.y) > 2.5) continue;
+            double along = offset.x * facingX + offset.z * facingZ, side = Math.abs(offset.x * facingZ - offset.z * facingX);
+            if (along <= 0 || along > range + player.getBbWidth() / 2 || side > halfWidth + player.getBbWidth() / 2) continue;
             if (npc.hasLineOfSight(player)) return player;
         }
         return null;
@@ -223,7 +221,8 @@ public final class TrainerPosts {
     private static boolean ready(ServerPlayer player, Post post, long now) {
         if (player.isSpectator() || !player.isAlive() || player.isPassenger() || player.isSleeping()) return false;
         Post held = ENGAGED.get(player.getUUID());
-        if (held != null && held != post || RESTING.getOrDefault(player.getUUID(), 0L) > now) return false;
+        if (held != null && held != post) return false;
+        if (RESTING.getOrDefault(player.getUUID(), 0L) > now) return false;
         if (BEATEN.getOrDefault(player.getUUID(), Set.of()).contains(post.beatenKey())) return false;
         if (BattleRegistry.getBattleByParticipatingPlayer(player) != null) return false;
         for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) {
@@ -259,7 +258,7 @@ public final class TrainerPosts {
         post.timer = TALK_TICKS;
         Vec3 eyes = player.getEyePosition(), at = post.entity.getEyePosition();
         float yaw = towards(player.position(), post.entity.position());
-        float pitch = (float) -(Mth.atan2(at.y - eyes.y, flat(eyes, at)) * Mth.RAD_TO_DEG);
+        float pitch = (float) -(Mth.atan2(at.y - eyes.y, flatDistance(eyes, at)) * Mth.RAD_TO_DEG);
         Vec3 lock = post.lock == null ? player.position() : post.lock;
         player.connection.teleport(lock.x, lock.y, lock.z, yaw, pitch);
         say(player, post, post.person.lines().before());
@@ -267,14 +266,14 @@ public final class TrainerPosts {
 
     private static void begin(Post post, ServerPlayer player, long now) {
         if (!ready(player, post, now)) {
-            back(post);
+            walkBack(post);
             return;
         }
         post.lock = null;
         UUID battle = RctZoneTrainers.start(player, post.file, post.person, post.entity);
         if (battle == null) {
             RESTING.put(player.getUUID(), now + RETRY_TICKS);
-            back(post);
+            walkBack(post);
             return;
         }
         post.battle = battle;
@@ -294,11 +293,11 @@ public final class TrainerPosts {
             } else if (player != null && server != null) {
                 RESTING.put(player.getUUID(), server.overworld().getGameTime() + RETRY_TICKS);
             }
-            back(post);
+            walkBack(post);
         }
     }
 
-    private static void back(Post post) {
+    private static void walkBack(Post post) {
         release(post);
         unmark(post);
         post.stage = Stage.RETURN;
@@ -326,14 +325,17 @@ public final class TrainerPosts {
 
     private static boolean walk(ServerLevel level, NPCEntity npc, Vec3 target) {
         Vec3 pos = npc.position();
-        double dx = target.x - pos.x, dz = target.z - pos.z, distance = Math.sqrt(dx * dx + dz * dz);
+        double dx = target.x - pos.x, dz = target.z - pos.z;
+        double distance = Math.sqrt(dx * dx + dz * dz);
         if (distance < 0.05) return true;
-        double step = Math.min(STEP, distance), x = pos.x + dx / distance * step, z = pos.z + dz / distance * step;
+        double step = Math.min(WALK_SPEED, distance);
+        double x = pos.x + dx / distance * step;
+        double z = pos.z + dz / distance * step;
         double y = standY(level, x, z, pos.y);
         if (y - pos.y > 1.05) return true;
         npc.setPos(x, y, z);
-        face(npc, towards(pos, target), TURN * 2);
-        return distance <= STEP;
+        face(npc, towards(pos, target), TURN_SPEED * 2);
+        return distance <= WALK_SPEED;
     }
 
     static void onUse(ServerPlayer player, Entity entity) {
@@ -381,7 +383,7 @@ public final class TrainerPosts {
 
     static void onLeave(ServerPlayer player, ServerLevel from) {
         Post post = ENGAGED.get(player.getUUID());
-        if (post != null && post.stage != Stage.BATTLE) back(post);
+        if (post != null && post.stage != Stage.BATTLE) walkBack(post);
         String prefix = from.dimension().location() + "|";
         Set<String> beaten = BEATEN.get(player.getUUID());
         if (beaten != null) {
@@ -392,7 +394,7 @@ public final class TrainerPosts {
 
     static void onDisconnect(ServerPlayer player) {
         Post post = ENGAGED.get(player.getUUID());
-        if (post != null) back(post);
+        if (post != null) walkBack(post);
     }
 
     static void clear(boolean everything) {
@@ -419,11 +421,10 @@ public final class TrainerPosts {
         return (float) (Mth.atan2(to.z - from.z, to.x - from.x) * Mth.RAD_TO_DEG) - 90;
     }
 
-    private static double flat(Vec3 a, Vec3 b) {
+    private static double flatDistance(Vec3 a, Vec3 b) {
         return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
     }
 
-    /** The highest ground a person fits on, searching down from just above guess. */
     static double standY(Level level, double x, double z, double guess) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int top = Mth.floor(guess) + 3;

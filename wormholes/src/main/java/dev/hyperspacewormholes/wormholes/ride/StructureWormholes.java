@@ -29,7 +29,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Picks the structure a purple wormhole leads to, rarer with more rings. */
+/** Picks the structure a purple wormhole leads to. */
 public final class StructureWormholes {
     private static final int SEARCH_CHUNKS = 100;
     private static final int ATTEMPTS = 4;
@@ -49,7 +49,7 @@ public final class StructureWormholes {
 
     private static final Set<String> MONUMENTS_WITHOUT_LEGENDS = Set.of(
             "distortion_nexus", "distortion_portal", "dyna_tree", "frost_carrot", "hall_of_origin", "outskirt_stand",
-            "thalic_pyramid", "thalic_well", "turnback_cave");
+            "thalic_pyramid", "turnback_cave");
 
     record Target(ResourceKey<Level> dimension, BlockPos pos, ResourceLocation structure) {}
 
@@ -66,8 +66,8 @@ public final class StructureWormholes {
         List<Entry> all = catalogue(server);
         Random random = new Random(seed);
         for (int tier = Math.max(0, Math.min(3, rings)); tier >= 0; tier--) {
-            int t = tier;
-            List<Entry> choices = all.stream().filter(e -> tierOf(e.id()) == t).toList();
+            int wanted = tier;
+            List<Entry> choices = all.stream().filter(e -> tierOf(e.id()) == wanted).toList();
             for (int attempt = 0; attempt < ATTEMPTS && !choices.isEmpty(); attempt++) {
                 Entry entry = choices.get(random.nextInt(choices.size()));
                 ServerLevel level = server.getLevel(entry.dimension());
@@ -130,40 +130,44 @@ public final class StructureWormholes {
         for (int attempt = 0; attempt < 16; attempt++) {
             double angle = start + attempt * Math.PI / 4;
             double distance = attempt < 8 ? SKY_DISTANCE : SKY_DISTANCE * 0.6;
-            double ax = Math.cos(angle), az = Math.sin(angle);
-            int rx = structure.getX() + (int) Math.round(ax * distance);
-            int rz = structure.getZ() + (int) Math.round(az * distance);
-            int wx = rx + (int) Math.round(ax * SKY_BEHIND), wz = rz + (int) Math.round(az * SKY_BEHIND);
-            float yaw = (float) (Mth.atan2(ax, -az) * Mth.RAD_TO_DEG);
-            for (int[] c : new int[][]{{rx, rz}, {wx, wz}, {structure.getX(), structure.getZ()}}) level.getChunk(c[0] >> 4, c[1] >> 4);
+            double dirX = Math.cos(angle), dirZ = Math.sin(angle);
+            int riderX = structure.getX() + (int) Math.round(dirX * distance);
+            int riderZ = structure.getZ() + (int) Math.round(dirZ * distance);
+            int wormholeX = riderX + (int) Math.round(dirX * SKY_BEHIND);
+            int wormholeZ = riderZ + (int) Math.round(dirZ * SKY_BEHIND);
+            float yaw = (float) (Mth.atan2(dirX, -dirZ) * Mth.RAD_TO_DEG);
+            level.getChunk(riderX >> 4, riderZ >> 4);
+            level.getChunk(wormholeX >> 4, wormholeZ >> 4);
+            level.getChunk(structure.getX() >> 4, structure.getZ() >> 4);
             Integer y;
             if (!ceiling) {
                 int top = Integer.MIN_VALUE;
-                for (int[] c : new int[][]{{rx, rz}, {wx, wz}, {structure.getX(), structure.getZ()},
-                        {(rx + structure.getX()) / 2, (rz + structure.getZ()) / 2}}) {
-                    int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING, c[0], c[1]);
-                    if (h > level.getMinBuildHeight() + 1) top = Math.max(top, h);
+                for (int[] column : new int[][]{{riderX, riderZ}, {wormholeX, wormholeZ}, {structure.getX(), structure.getZ()},
+                        {(riderX + structure.getX()) / 2, (riderZ + structure.getZ()) / 2}}) {
+                    int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING, column[0], column[1]);
+                    if (height > level.getMinBuildHeight() + 1) top = Math.max(top, height);
                 }
                 y = top == Integer.MIN_VALUE ? VOID_SKY_Y : Math.min(top + SKY_ABOVE, level.getMaxBuildHeight() - 12);
             } else {
-                y = cavePocket(level, rx, rz, wx, wz);
+                y = cavePocket(level, riderX, riderZ, wormholeX, wormholeZ);
                 if (y == null) continue;
             }
-            return skySpot(rx, y, rz, wx, wz, yaw);
+            return skySpot(riderX, y, riderZ, wormholeX, wormholeZ, yaw);
         }
-        int rx = structure.getX() + SKY_DISTANCE, rz = structure.getZ();
+        int riderX = structure.getX() + SKY_DISTANCE, riderZ = structure.getZ();
         int y = Math.min(level.getMinBuildHeight() + level.getLogicalHeight() + 8, level.getMaxBuildHeight() - 12);
-        return skySpot(rx, y, rz, rx + SKY_BEHIND, rz, 90f);
+        return skySpot(riderX, y, riderZ, riderX + SKY_BEHIND, riderZ, 90f);
     }
 
-    private static SkySpot skySpot(int rx, int y, int rz, int wx, int wz, float yaw) {
-        Vec3 wormholeBase = new Vec3(wx + 0.5, y + WormholeDestinations.EXIT_AIM_HEIGHT - WormholeEntity.SIZE / 2, wz + 0.5);
-        return new SkySpot(new Vec3(rx + 0.5, y, rz + 0.5), yaw, wormholeBase);
+    private static SkySpot skySpot(int riderX, int y, int riderZ, int wormholeX, int wormholeZ, float yaw) {
+        Vec3 wormholeBase = new Vec3(wormholeX + 0.5, y + WormholeDestinations.EXIT_AIM_HEIGHT - WormholeEntity.SIZE / 2,
+                wormholeZ + 0.5);
+        return new SkySpot(new Vec3(riderX + 0.5, y, riderZ + 0.5), yaw, wormholeBase);
     }
 
-    private static @Nullable Integer cavePocket(ServerLevel level, int rx, int rz, int wx, int wz) {
+    private static @Nullable Integer cavePocket(ServerLevel level, int riderX, int riderZ, int wormholeX, int wormholeZ) {
         for (int y = WormholeDestinations.caveTop(level); y > level.getMinBuildHeight() + 8; y--) {
-            if (openColumn(level, rx, rz, y - 1, y + 4) && openColumn(level, wx, wz, y - 2, y + 5)) return y;
+            if (openColumn(level, riderX, riderZ, y - 1, y + 4) && openColumn(level, wormholeX, wormholeZ, y - 2, y + 5)) return y;
         }
         return null;
     }
@@ -179,12 +183,11 @@ public final class StructureWormholes {
 
     static WormholeEntity openWayHome(ServerLevel level, SkySpot spot, HomePoint home, ServerPlayer owner,
                                       List<ServerPlayer> passengers) {
-        int lifetime = WormholeDestinations.RETURN_WORMHOLE_TICKS + RiderArrival.TICKS;
         WormholeEntity wormhole = WormholeDestinations.open(level, spot.wormholeBase(), spot.yaw(), 0f, 1f,
-                WormholeType.PURPLE, lifetime, false);
+                WormholeType.PURPLE, 0, false);
         wormhole.addReturn(owner.getUUID(), home);
         for (ServerPlayer p : passengers) wormhole.addReturn(p.getUUID(), home);
-        WaysHome.track(wormhole, lifetime, owner, passengers);
+        WaysHome.track(wormhole, owner, passengers, false);
         return wormhole;
     }
 }

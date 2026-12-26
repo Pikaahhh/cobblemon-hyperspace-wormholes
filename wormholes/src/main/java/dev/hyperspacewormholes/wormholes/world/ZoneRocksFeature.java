@@ -19,11 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Crag World's rocks, spread over the rest of its world, one per cell. Each sits in a pit like the rocks in the
- * playable area, and every pit is dug before any rock is placed. Picks are cached, as some 50 chunks ask for
- * each one.
- */
+/** Scatters rocks across Crag World, each in its own pit. */
 public class ZoneRocksFeature extends CellFeature {
     private static final int CELL = 18, REACH = 24, ATTEMPTS = 6, STEP = 2, PIT = 22, SKIN = 4, SCAN_FROM = 76;
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
@@ -43,13 +39,13 @@ public class ZoneRocksFeature extends CellFeature {
         ChunkPos chunk = new ChunkPos(origin);
         RandomState noise = level.getLevel().getChunkSource().randomState();
         Zone home = Zone.get(zone);
-        int far = REACH + PIT;
-        int x0 = Math.floorDiv(chunk.getMinBlockX() - far, CELL), x1 = Math.floorDiv(chunk.getMaxBlockX() + far, CELL);
-        int z0 = Math.floorDiv(chunk.getMinBlockZ() - far, CELL), z1 = Math.floorDiv(chunk.getMaxBlockZ() + far, CELL);
+        int margin = REACH + PIT;
+        int x0 = Math.floorDiv(chunk.getMinBlockX() - margin, CELL), x1 = Math.floorDiv(chunk.getMaxBlockX() + margin, CELL);
+        int z0 = Math.floorDiv(chunk.getMinBlockZ() - margin, CELL), z1 = Math.floorDiv(chunk.getMaxBlockZ() + margin, CELL);
         List<Rock> near = new ArrayList<>();
         for (int cx = x0; cx <= x1; cx++) {
             for (int cz = z0; cz <= z1; cz++) {
-                Rock rock = picked(level, chunkGenerator, noise, home, cx, cz);
+                Rock rock = rockAt(level, chunkGenerator, noise, home, cx, cz);
                 if (rock != null && reaches(rock, chunk, rock.shape().reach() + PIT)) near.add(rock);
             }
         }
@@ -62,10 +58,11 @@ public class ZoneRocksFeature extends CellFeature {
         return true;
     }
 
-    private @Nullable Rock picked(WorldGenLevel level, ChunkGenerator generator, RandomState noise, Zone home, int cx, int cz) {
+    private @Nullable Rock rockAt(WorldGenLevel level, ChunkGenerator generator, RandomState noise, Zone home, int cx, int cz) {
         long cell = cellHash(level.getSeed(), cx, cz, 0x20C4);
         if (picked.size() > 100_000) picked.clear();
-        return picked.computeIfAbsent(cell, key -> Optional.ofNullable(pick(level, generator, noise, home, cx, cz, cell))).orElse(null);
+        return picked.computeIfAbsent(cell, key -> Optional.ofNullable(pick(level, generator, noise, home, cx, cz, cell)))
+                .orElse(null);
     }
 
     private @Nullable Rock pick(WorldGenLevel level, ChunkGenerator generator, RandomState noise, Zone home, int cx, int cz,
@@ -80,8 +77,8 @@ public class ZoneRocksFeature extends CellFeature {
             Zone copy = home.near(x, z);
             if (copy.overlaps(x, z, reach) && !shape.clearOf(copy, x, z, rotation)) continue;
             int ground = Integer.MAX_VALUE;
-            for (int[] at : new int[][]{{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                ground = Math.min(ground, generator.getBaseHeight(x + at[0] * reach / 2, z + at[1] * reach / 2,
+            for (int[] offset : new int[][]{{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                ground = Math.min(ground, generator.getBaseHeight(x + offset[0] * reach / 2, z + offset[1] * reach / 2,
                         Heightmap.Types.WORLD_SURFACE_WG, level, noise) - 1);
             }
             return new Rock(shape, x, z, ground - 1, rotation, 2 + (int) (unit(mix(h + 5)) * 2));

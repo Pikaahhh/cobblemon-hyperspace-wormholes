@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.Optional;
 
-/** Named lodestones, which waystone wormholes can lead to. The name is given in an anvil. */
+/** Registers named lodestones and finds where to land beside one. */
 public final class Lodestones {
     public static final BlockEntityType<LodestoneBlockEntity> BLOCK_ENTITY = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
             Wormholes.id("lodestone"), BlockEntityType.Builder.of(LodestoneBlockEntity::new, Blocks.LODESTONE).build(null));
@@ -38,7 +38,6 @@ public final class Lodestones {
         });
     }
 
-    /** Every player can travel to every named lodestone. */
     public static List<WaystoneLinks.Target> destinations(ServerPlayer player) {
         MinecraftServer server = player.server;
         return LodestoneIndex.of(server).existing(server).stream()
@@ -54,7 +53,9 @@ public final class Lodestones {
         }
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos beside = target.pos().relative(side);
-            if (hasRoom(level, beside)) return Optional.of(new WaystoneLinks.Landing(level, Vec3.atBottomCenterOf(beside), side.toYRot()));
+            if (hasRoom(level, beside)) {
+                return Optional.of(new WaystoneLinks.Landing(level, Vec3.atBottomCenterOf(beside), side.toYRot()));
+            }
         }
         return Optional.of(new WaystoneLinks.Landing(level, Vec3.atBottomCenterOf(target.pos().above()), Direction.SOUTH.toYRot()));
     }

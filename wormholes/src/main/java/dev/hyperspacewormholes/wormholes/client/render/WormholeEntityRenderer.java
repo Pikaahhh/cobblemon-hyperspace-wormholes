@@ -22,10 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * Draws each wormhole twice, against the depth with and without water, so water behind it never covers it and
- * water in front tints it. The shadow pass is skipped, or BSL shows a second wormhole that follows the player.
- */
+/** Draws wormholes in the world, tinted by any water in front of them. */
 public class WormholeEntityRenderer extends EntityRenderer<WormholeEntity> {
     private static final float WATER_SHOWS = 1f - 180f / 255f;
     private static final List<Consumer<MultiBufferSource>> QUEUED = new ArrayList<>();

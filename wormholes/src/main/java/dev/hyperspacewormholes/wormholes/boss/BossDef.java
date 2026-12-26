@@ -12,14 +12,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** A boss from data/&lt;namespace&gt;/bosses/&lt;id&gt;.json. Every key is optional. */
+/** A boss, read from data/&lt;namespace&gt;/bosses/&lt;id&gt;.json. */
 public final class BossDef {
     public static final int MAX_MOVES = 6;
+    public static final int SCALE_TICKS = 40;
     public static final List<String> STATS = List.of("atk", "def", "spa", "spd", "spe", "accuracy", "evasion");
     public static final List<String> BANNED = List.of("fissure", "sheercold", "guillotine", "horndrill", "endeavor", "painsplit",
             "finalgambit", "superfang", "naturesmadness", "ruination", "guardianofalola", "destinybond", "perishsong");
 
-    /** In hard mode the move is used again below hardAgainBelow of its HP (0 for never). */
     public record Ultimate(String move, boolean zMove, double hpBelow, double hardAgainBelow) {}
 
     public record DefeatEffect(String id, int at, List<String> aspects) {}
@@ -27,17 +27,13 @@ public final class BossDef {
     public record Form(double hpBelow, @Nullable String name, String properties, @Nullable String species, int level,
                        @Nullable String ability, @Nullable String item, @Nullable ResourceLocation heldItem, List<String> moves,
                        Map<String, Integer> boosts, @Nullable ResourceLocation music, @Nullable Ultimate ultimate,
-                       @Nullable String zItem, float scale, @Nullable FormEffect effect, int powerUpTicks) {}
+                       @Nullable String zItem, float scale, @Nullable FormEffect effect, int powerUpTicks,
+                       @Nullable BossCamera camera) {}
 
-    /**
-     * A Mega Showdown effect, or a particle id if there isn't one by that name. at is in ticks after the change
-     * starts.
-     */
     public record FormEffect(String id, int at, List<String> aspects, int count, int ticks) {}
 
-    public static final int SCALE_TICKS = 40;
-
-    public record Variant(@Nullable String name, String properties, List<String> moves, @Nullable ResourceLocation music) {}
+    public record Variant(@Nullable String name, String properties, List<String> moves, @Nullable ResourceLocation music,
+                          @Nullable BossCamera camera) {}
 
     public final ResourceLocation id;
     public final @Nullable String name;
@@ -51,9 +47,9 @@ public final class BossDef {
     public final Map<String, Integer> boosts;
     public final @Nullable ResourceLocation music;
     public final @Nullable Ultimate ultimate;
+    public final @Nullable BossCamera camera;
     public final List<Form> forms;
     public final Map<String, Variant> variants;
-    /** For bosses whose code picks the species itself. */
     public final String spawnSpecies;
     public final @Nullable String defeatedProperties;
     public final int powerUpTicks, defeatTicks, defeatFormTicks;
@@ -80,6 +76,7 @@ public final class BossDef {
         this.boosts = boosts(json);
         this.music = id(json, "music");
         this.ultimate = ultimate(json);
+        this.camera = BossCamera.read(json);
         List<Form> forms = new ArrayList<>();
         if (json.has("forms")) {
             for (JsonElement element : json.getAsJsonArray("forms")) {
@@ -89,7 +86,7 @@ public final class BossDef {
                         string(form, "ability"), string(form, "item"), id(form, "held_item"), moves(form), boosts(form),
                         id(form, "music"), ultimate(form), string(form, "z_item"),
                         form.has("scale") ? Math.max(0f, form.get("scale").getAsFloat()) : 0f, formEffect(form),
-                        integer(form, "power_up_ticks", -1)));
+                        integer(form, "power_up_ticks", -1), BossCamera.read(form)));
             }
         }
         forms.sort((a, b) -> Double.compare(b.hpBelow(), a.hpBelow()));
@@ -99,7 +96,7 @@ public final class BossDef {
             for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("variants").entrySet()) {
                 JsonObject variant = entry.getValue().getAsJsonObject();
                 variants.put(entry.getKey(), new Variant(string(variant, "name"), string(variant, "properties", ""), moves(variant),
-                        id(variant, "music")));
+                        id(variant, "music"), BossCamera.read(variant)));
             }
         }
         this.variants = Map.copyOf(variants);
@@ -110,9 +107,8 @@ public final class BossDef {
         this.defeatFormTicks = integer(json, "defeat_form_ticks", defeatTicks);
         if (json.has("defeat_effect") && json.get("defeat_effect").isJsonObject()) {
             JsonObject effect = json.getAsJsonObject("defeat_effect");
-            List<String> aspects = new ArrayList<>();
-            if (effect.has("aspects")) for (JsonElement aspect : effect.getAsJsonArray("aspects")) aspects.add(aspect.getAsString());
-            this.defeatEffect = new DefeatEffect(string(effect, "id", ""), integer(effect, "at", 0), List.copyOf(aspects));
+            List<String> aspects = aspects(effect);
+            this.defeatEffect = new DefeatEffect(string(effect, "id", ""), integer(effect, "at", 0), aspects);
         } else {
             this.defeatEffect = null;
         }
@@ -147,10 +143,17 @@ public final class BossDef {
         JsonObject effect = json.getAsJsonObject("effect");
         String id = string(effect, "id");
         if (id == null || id.isBlank()) return null;
-        List<String> aspects = new ArrayList<>();
-        if (effect.has("aspects")) for (JsonElement aspect : effect.getAsJsonArray("aspects")) aspects.add(aspect.getAsString());
-        return new FormEffect(id, Math.max(0, integer(effect, "at", 0)), List.copyOf(aspects), Math.max(1, integer(effect, "count", 30)),
+        List<String> aspects = aspects(effect);
+        return new FormEffect(id, Math.max(0, integer(effect, "at", 0)), aspects, Math.max(1, integer(effect, "count", 30)),
                 Math.max(1, integer(effect, "ticks", 1)));
+    }
+
+    private static List<String> aspects(JsonObject effect) {
+        List<String> out = new ArrayList<>();
+        if (effect.has("aspects")) {
+            for (JsonElement aspect : effect.getAsJsonArray("aspects")) out.add(aspect.getAsString());
+        }
+        return List.copyOf(out);
     }
 
     private static @Nullable String string(JsonObject json, String key) {
@@ -194,8 +197,9 @@ public final class BossDef {
         if (!json.has("boosts")) return out;
         for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("boosts").entrySet()) {
             String stat = entry.getKey().toLowerCase(Locale.ROOT);
-            // highest is worked out when the form is taken (Boss.powerUp)
-            if ((STATS.contains(stat) || stat.equals("highest")) && entry.getValue().getAsInt() != 0) out.put(stat, entry.getValue().getAsInt());
+            if (!STATS.contains(stat) && !stat.equals("highest")) continue;
+            int stages = entry.getValue().getAsInt();
+            if (stages != 0) out.put(stat, stages);
         }
         return Map.copyOf(out);
     }

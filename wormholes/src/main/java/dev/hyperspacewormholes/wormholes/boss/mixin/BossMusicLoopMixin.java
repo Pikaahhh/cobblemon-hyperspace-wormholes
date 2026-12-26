@@ -17,10 +17,7 @@ import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
-/**
- * Plays boss themes that have loop points without a gap. It's hooked where every looping stream is opened, so
- * Cobblemon's battle music works unchanged.
- */
+/** Loops boss themes at their loop points without a gap. */
 @Mixin(SoundBufferLibrary.class)
 public abstract class BossMusicLoopMixin {
     @Shadow

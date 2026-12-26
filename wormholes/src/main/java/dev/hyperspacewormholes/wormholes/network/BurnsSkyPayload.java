@@ -7,12 +7,11 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.phys.Vec3;
 
-/** Starts Light That Burns the Sky for nearby players. targetFeet is the floor where the ball lands. */
+/** Starts Light That Burns the Sky for nearby players. */
 public record BurnsSkyPayload(int userId, int targetId, Vec3 mouth, Vec3 dir, Vec3 targetCentre, Vec3 targetFeet,
                               int travelTicks)
         implements CustomPacketPayload {
     public static final Type<BurnsSkyPayload> TYPE = new Type<>(Wormholes.id("burns_sky"));
-    /** Vec3 has no stream codec in vanilla. */
     static final StreamCodec<ByteBuf, Vec3> VEC3 = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, Vec3::x,
             ByteBufCodecs.DOUBLE, Vec3::y,
@@ -26,8 +25,8 @@ public record BurnsSkyPayload(int userId, int targetId, Vec3 mouth, Vec3 dir, Ve
         VEC3.encode(buf, p.targetCentre());
         VEC3.encode(buf, p.targetFeet());
         ByteBufCodecs.VAR_INT.encode(buf, p.travelTicks());
-    }, buf -> new BurnsSkyPayload(ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), VEC3.decode(buf), VEC3.decode(buf),
-            VEC3.decode(buf), VEC3.decode(buf), ByteBufCodecs.VAR_INT.decode(buf)));
+    }, buf -> new BurnsSkyPayload(ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), VEC3.decode(buf),
+            VEC3.decode(buf), VEC3.decode(buf), VEC3.decode(buf), ByteBufCodecs.VAR_INT.decode(buf)));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

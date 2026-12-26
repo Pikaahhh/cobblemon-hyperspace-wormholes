@@ -9,10 +9,7 @@ import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 
-/**
- * The boss fights' screen transitions, after the slices in Pokemon Emerald. The HUD and battle screen stay
- * hidden until the cutscene that follows is over.
- */
+/** Draws the screen wipes used by boss fights. */
 public final class BossTransition {
     private static final int BARS = 16;
 
@@ -36,38 +33,37 @@ public final class BossTransition {
     }
 
     public static void draw(GuiGraphics graphics, DeltaTracker delta) {
-        BossTransitionPayload p = playing;
-        if (p == null) return;
-        float t = age + delta.getGameTimeDeltaPartialTick(false);
-        if (t >= p.length()) return;
-        int w = graphics.guiWidth(), h = graphics.guiHeight();
-        // go over anything already drawn, whatever its depth
+        BossTransitionPayload payload = playing;
+        if (payload == null) return;
+        float time = age + delta.getGameTimeDeltaPartialTick(false);
+        if (time >= payload.length()) return;
+        int width = graphics.guiWidth(), height = graphics.guiHeight();
         graphics.flush();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        if (t < p.flash()) {
-            float phase = t / p.flash() * 4f;
+        if (time < payload.flash()) {
+            float phase = time / payload.flash() * 4f;
             if ((int) phase % 2 == 0) {
-                float a = 1f - Math.abs(phase % 1f * 2f - 1f);
-                graphics.fill(0, 0, w, h, ((int) (a * 255) << 24) | 0xFFFFFF);
+                float alpha = 1f - Math.abs(phase % 1f * 2f - 1f);
+                graphics.fill(0, 0, width, height, ((int) (alpha * 255) << 24) | 0xFFFFFF);
             }
             return;
         }
         float cover;
-        if (t < p.black()) {
-            cover = ease((t - p.flash()) / Math.max(1, p.close()));
-        } else if (t < p.black() + p.hold()) {
+        if (time < payload.black()) {
+            cover = ease((time - payload.flash()) / Math.max(1, payload.close()));
+        } else if (time < payload.black() + payload.hold()) {
             cover = 1f;
         } else {
-            cover = 1f - ease((t - p.black() - p.hold()) / Math.max(1, p.open()));
+            cover = 1f - ease((time - payload.black() - payload.hold()) / Math.max(1, payload.open()));
         }
         if (cover <= 0f) return;
-        int across = p.vertical() ? h : w;
-        int along = p.vertical() ? w : h;
+        int across = payload.vertical() ? height : width;
+        int along = payload.vertical() ? width : height;
         int length = Mth.ceil(across * Mth.clamp(cover, 0f, 1f));
         for (int i = 0; i < BARS; i++) {
             int from = along * i / BARS, to = along * (i + 1) / BARS;
             int start = i % 2 == 0 ? 0 : across - length;
-            if (p.vertical()) {
+            if (payload.vertical()) {
                 graphics.fill(from, start, to, start + length, 0xFF000000);
             } else {
                 graphics.fill(start, from, start + length, to, 0xFF000000);

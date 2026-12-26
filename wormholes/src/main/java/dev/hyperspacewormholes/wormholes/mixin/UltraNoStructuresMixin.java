@@ -13,10 +13,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.List;
 
-/**
- * These worlds are tagged ocean and jungle so Cobblemon spawns the right things, which brings other structures
- * with it. Flat worlds have structure_overrides for that, but a noise generator doesn't.
- */
+/** Stops other mods' and vanilla's structures from generating in our Ultra worlds. */
 @Mixin(ChunkGenerator.class)
 public abstract class UltraNoStructuresMixin {
     @WrapOperation(method = "createStructures", at = @At(value = "INVOKE",
@@ -24,10 +21,12 @@ public abstract class UltraNoStructuresMixin {
     private List<Holder<StructureSet>> hyperspace_wormholes$onlyZones(ChunkGeneratorStructureState state,
                                                                          Operation<List<Holder<StructureSet>>> original) {
         List<Holder<StructureSet>> sets = original.call(state);
-        if (!((Object) this instanceof NoiseBasedChunkGenerator noise
-                && noise.generatorSettings().unwrapKey().map(key -> key.location().getNamespace().equals(Wormholes.MOD_ID)).orElse(false))) {
-            return sets;
-        }
-        return sets.stream().filter(set -> set.unwrapKey().map(key -> key.location().getNamespace().equals(Wormholes.MOD_ID)).orElse(false)).toList();
+        if (!((Object) this instanceof NoiseBasedChunkGenerator noise)) return sets;
+        boolean ourWorld = noise.generatorSettings().unwrapKey()
+                .map(key -> key.location().getNamespace().equals(Wormholes.MOD_ID)).orElse(false);
+        if (!ourWorld) return sets;
+        return sets.stream()
+                .filter(set -> set.unwrapKey().map(key -> key.location().getNamespace().equals(Wormholes.MOD_ID)).orElse(false))
+                .toList();
     }
 }

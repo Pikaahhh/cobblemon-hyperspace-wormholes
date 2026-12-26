@@ -8,12 +8,9 @@ import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import net.minecraft.world.level.levelgen.placement.PlacementFilter;
 import net.minecraft.world.level.levelgen.placement.PlacementModifierType;
 
-/**
- * Keeps trees and grass off the zones. The Ultra Jungle's plants read heightmaps that include the zone, so
- * they'd grow all over the islet.
- */
+/** Placement filter that keeps trees and grass off a zone. */
 public class OffZoneFilter extends PlacementFilter {
-    public static final MapCodec<OffZoneFilter> CODEC = Codec.STRING.fieldOf("zone").xmap(OffZoneFilter::new, f -> f.zone);
+    public static final MapCodec<OffZoneFilter> CODEC = Codec.STRING.fieldOf("zone").xmap(OffZoneFilter::new, filter -> filter.zone);
     public static final PlacementModifierType<OffZoneFilter> TYPE = () -> CODEC;
     private final String zone;
 

@@ -11,10 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * A mob standing still turns its head first and its body later, so Guzzlord would still be coming round as it
- * roars.
- */
+/** Turns Guzzlord's whole body at once instead of its head first. */
 @Mixin(BodyRotationControl.class)
 public abstract class GuzzlordTurnMixin {
     @Shadow

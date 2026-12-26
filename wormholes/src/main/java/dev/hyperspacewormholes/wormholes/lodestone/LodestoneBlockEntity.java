@@ -17,14 +17,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * A lodestone's name, which comes from the item and goes back to it, as with vanilla's banners. Clients need it
- * too, as they make the item for ctrl + pick block.
- */
+/** Stores a lodestone's name. */
 public class LodestoneBlockEntity extends BlockEntity implements Nameable {
     private @Nullable Component name;
 
-    /** For LodestoneLabelRenderer on the client. */
     public float labelFade;
     public double labelAt;
 

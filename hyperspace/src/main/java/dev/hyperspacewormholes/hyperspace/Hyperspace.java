@@ -9,6 +9,7 @@ import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/** Starts up the Hyperspace half of the mod. */
 public class Hyperspace implements ModInitializer {
     public static final String MOD_ID = "hyperspace_wormholes";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
@@ -26,6 +27,7 @@ public class Hyperspace implements ModInitializer {
         LevelScaling.register();
         Trips.register();
         Portals.register();
+        LostItems.register();
         HoopaSummon.register();
         HoopaEvent.register();
         Feeding.register();

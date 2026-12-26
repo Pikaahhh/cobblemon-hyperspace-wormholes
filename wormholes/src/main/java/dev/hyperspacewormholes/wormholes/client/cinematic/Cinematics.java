@@ -6,15 +6,15 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
-/** Whichever of Necrozma's cutscenes is playing, for the mixins to ask about. */
+/** Passes calls on to whichever of Necrozma's cutscenes is playing. */
 public final class Cinematics {
     private Cinematics() {}
 
@@ -25,8 +25,9 @@ public final class Cinematics {
         if (Boolean.getBoolean("horizons.autotest")) {
             ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(
                     ClientCommandManager.literal("necrozmascene")
-                            .then(ClientCommandManager.literal("seek").then(ClientCommandManager.argument("frame", DoubleArgumentType.doubleArg(0))
-                                    .executes(c -> NecrozmaSceneCinematic.seek(DoubleArgumentType.getDouble(c, "frame")) ? 1 : 0)))
+                            .then(ClientCommandManager.literal("seek")
+                                    .then(ClientCommandManager.argument("frame", DoubleArgumentType.doubleArg(0))
+                                            .executes(c -> NecrozmaSceneCinematic.seek(DoubleArgumentType.getDouble(c, "frame")) ? 1 : 0)))
                             .then(ClientCommandManager.argument("kind", StringArgumentType.word())
                                     .executes(c -> testScene(StringArgumentType.getString(c, "kind"))))));
         }
@@ -41,9 +42,10 @@ public final class Cinematics {
                     && (nearest == null || p.distanceToSqr(mc.player) < nearest.distanceToSqr(mc.player))) nearest = p;
         }
         if (nearest == null) return 0;
-        int k = kind.equals("defeat") ? NecrozmaScenePayload.DEFEAT : NecrozmaScenePayload.POWER_UP;
-        return NecrozmaSceneCinematic.play(new NecrozmaScenePayload(k, nearest.getId(),
-                k == NecrozmaScenePayload.DEFEAT ? NecrozmaSceneCinematic.DEFEAT_TICKS : NecrozmaSceneCinematic.POWER_UP_TICKS)) ? 1 : 0;
+        boolean defeat = kind.equals("defeat");
+        int scene = defeat ? NecrozmaScenePayload.DEFEAT : NecrozmaScenePayload.POWER_UP;
+        int ticks = defeat ? NecrozmaSceneCinematic.DEFEAT_TICKS : NecrozmaSceneCinematic.POWER_UP_TICKS;
+        return NecrozmaSceneCinematic.play(new NecrozmaScenePayload(scene, nearest.getId(), ticks)) ? 1 : 0;
     }
 
     public static void receive(NecrozmaScenePayload payload) {

@@ -36,20 +36,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * The Ultra Plant's Xurkitrees: real Pokemon in a statue pose, placed from the world seed. Only the zone's own
- * can be caught, once a player gets close and lightning wakes it. Cobblemon turns a body to its spawn direction
- * for the first second, so that's set too.
- */
+/** The Ultra Plant's Xurkitrees, both the giant statues and the one that can be caught. */
 public final class PlantXurkitrees {
     public static final String STATUE = "hyperspace_statue";
     private static final String SCENERY = "hyperspace_wormholes.plant_scenery";
     private static final String OLD_SCENERY = "hyperspace_wormholes.plant_statue";
     private static final String WAKE_TAG = "hyperspace_wormholes.plant_wake";
     private static final String HOLD_TAG = "hyperspace_wormholes.plant_hold";
-    private static final int EVERY = 40, REACH = 192, CACHE = 50_000, GAP = 3;
+    private static final int CHECK_INTERVAL_TICKS = 40, SPAWN_REACH = 192, MAX_CACHED_SPOTS = 50_000, GAP = 3;
     private static final float STATUE_HEIGHT = 5.96f * 0.9f, FOOTPRINT = 0.44f;
-    private static final double WAKE = 7;
+    private static final double WAKE_RANGE = 7;
     private static final int BOLT_TICKS = 3;
 
     private record Size(int height, int weight) {}
@@ -85,8 +81,8 @@ public final class PlantXurkitrees {
     }
 
     private static final Map<PokemonEntity, Integer> WAITING = new HashMap<>();
-    private static final Map<PokemonEntity, Float> HELD = new HashMap<>();
-    private static final Despawner<PokemonEntity> NEVER = new Despawner<>() {
+    private static final Map<PokemonEntity, Float> HELD_YAWS = new HashMap<>();
+    private static final Despawner<PokemonEntity> NEVER_DESPAWN = new Despawner<>() {
         @Override
         public void beginTracking(PokemonEntity entity) {}
 
@@ -105,12 +101,12 @@ public final class PlantXurkitrees {
         });
         ServerEntityEvents.ENTITY_LOAD.register(PlantXurkitrees::onLoad);
         ServerTickEvents.END_SERVER_TICK.register(PlantXurkitrees::tick);
-        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> HELD.remove(entity));
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> HELD_YAWS.remove(entity));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             SMALL.spots().clear();
             GIANT.spots().clear();
             WAITING.clear();
-            HELD.clear();
+            HELD_YAWS.clear();
         });
     }
 
@@ -155,22 +151,22 @@ public final class PlantXurkitrees {
         }
         if (pokemon.getTags().contains(WAKE_TAG)) WAITING.putIfAbsent(pokemon, -1);
         if (pokemon.getTags().contains(SCENERY) || pokemon.getTags().contains(HOLD_TAG)) {
-            pokemon.setDespawner(NEVER);
+            pokemon.setDespawner(NEVER_DESPAWN);
             float yaw = Mth.wrapDegrees(pokemon.getYRot());
             pokemon.getEntityData().set(PokemonEntity.getSPAWN_DIRECTION(), yaw);
-            HELD.put(pokemon, yaw);
+            HELD_YAWS.put(pokemon, yaw);
         }
     }
 
-    private static void hold() {
-        for (Iterator<Map.Entry<PokemonEntity, Float>> it = HELD.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<PokemonEntity, Float> e = it.next();
-            PokemonEntity pokemon = e.getKey();
+    private static void keepTurned() {
+        for (Iterator<Map.Entry<PokemonEntity, Float>> it = HELD_YAWS.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<PokemonEntity, Float> entry = it.next();
+            PokemonEntity pokemon = entry.getKey();
             if (pokemon.isRemoved()) {
                 it.remove();
                 continue;
             }
-            float yaw = e.getValue();
+            float yaw = entry.getValue();
             if (pokemon.getYRot() != yaw || pokemon.yBodyRot != yaw || pokemon.getYHeadRot() != yaw || pokemon.getXRot() != 0) {
                 pokemon.setYRot(yaw);
                 pokemon.setXRot(0);
@@ -184,41 +180,44 @@ public final class PlantXurkitrees {
         ServerLevel level = server.getLevel(Wormholes.ULTRA_PLANT);
         if (level == null) return;
         wake(level);
-        hold();
-        if (server.getTickCount() % EVERY != 0 || level.players().isEmpty()) return;
-        int reach = Math.max(REACH, server.getPlayerList().getViewDistance() * 16);
+        keepTurned();
+        if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0 || level.players().isEmpty()) return;
+        int reach = Math.max(SPAWN_REACH, server.getPlayerList().getViewDistance() * 16);
         CellFeature.Ground ground = new CellFeature.Ground(level.getChunkSource().getGenerator(), level,
                 level.getChunkSource().randomState(), level.getSeed());
         for (Layer layer : List.of(SMALL, GIANT)) {
-            if (layer.spots().size() > CACHE) layer.spots().clear();
+            if (layer.spots().size() > MAX_CACHED_SPOTS) layer.spots().clear();
             Set<Long> done = new HashSet<>();
             for (ServerPlayer player : level.players()) {
                 int x = player.getBlockX(), z = player.getBlockZ(), cell = layer.cell();
-                for (int cx = Math.floorDiv(x - reach, cell), toX = Math.floorDiv(x + reach, cell); cx <= toX; cx++) {
-                    for (int cz = Math.floorDiv(z - reach, cell), toZ = Math.floorDiv(z + reach, cell); cz <= toZ; cz++) {
+                int maxX = Math.floorDiv(x + reach, cell), maxZ = Math.floorDiv(z + reach, cell);
+                for (int cx = Math.floorDiv(x - reach, cell); cx <= maxX; cx++) {
+                    for (int cz = Math.floorDiv(z - reach, cell); cz <= maxZ; cz++) {
                         if (!done.add(ChunkPos.asLong(cx, cz))) continue;
-                        Spot spot = candidate(layer, ground, cx, cz);
-                        if (spot != null && kept(spot, ground)) stand(level, spot);
+                        Spot spot = spotIn(layer, ground, cx, cz);
+                        if (spot != null && hasRoom(spot, ground)) spawnStatue(level, spot);
                     }
                 }
             }
         }
     }
 
-    private static @Nullable Spot candidate(Layer layer, CellFeature.Ground ground, int cx, int cz) {
-        return layer.spots().computeIfAbsent(ChunkPos.asLong(cx, cz), k -> Optional.ofNullable(spot(layer, ground, cx, cz))).orElse(null);
+    private static @Nullable Spot spotIn(Layer layer, CellFeature.Ground ground, int cx, int cz) {
+        return layer.spots().computeIfAbsent(ChunkPos.asLong(cx, cz), key -> Optional.ofNullable(rollSpot(layer, ground, cx, cz)))
+                .orElse(null);
     }
 
-    private static boolean kept(Spot spot, CellFeature.Ground ground) {
+    private static boolean hasRoom(Spot spot, CellFeature.Ground ground) {
         if (crowded(spot, GIANT, ground, spot.reach() + GIANT_REACH + GAP)) return false;
         return spot.rank() == GIANT.rank() || !crowded(spot, SMALL, ground, 2 * spot.reach() + GAP);
     }
 
     private static boolean crowded(Spot spot, Layer layer, CellFeature.Ground ground, double far) {
         int cell = layer.cell();
-        for (int cx = Math.floorDiv((int) (spot.x() - far), cell), toX = Math.floorDiv((int) (spot.x() + far), cell); cx <= toX; cx++) {
-            for (int cz = Math.floorDiv((int) (spot.z() - far), cell), toZ = Math.floorDiv((int) (spot.z() + far), cell); cz <= toZ; cz++) {
-                Spot other = candidate(layer, ground, cx, cz);
+        int maxX = Math.floorDiv((int) (spot.x() + far), cell), maxZ = Math.floorDiv((int) (spot.z() + far), cell);
+        for (int cx = Math.floorDiv((int) (spot.x() - far), cell); cx <= maxX; cx++) {
+            for (int cz = Math.floorDiv((int) (spot.z() - far), cell); cz <= maxZ; cz++) {
+                Spot other = spotIn(layer, ground, cx, cz);
                 if (other != null && spot.crowds(other) && other.beats(spot)) return true;
             }
         }
@@ -227,34 +226,34 @@ public final class PlantXurkitrees {
 
     private static void wake(ServerLevel level) {
         for (Iterator<Map.Entry<PokemonEntity, Integer>> it = WAITING.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<PokemonEntity, Integer> w = it.next();
-            PokemonEntity e = w.getKey();
-            if (e.isRemoved() || e.level() != level) {
+            Map.Entry<PokemonEntity, Integer> entry = it.next();
+            PokemonEntity pokemon = entry.getKey();
+            if (pokemon.isRemoved() || pokemon.level() != level) {
                 it.remove();
                 continue;
             }
-            if (w.getValue() < 0) {
-                Player near = OwnEncounters.nearest(e, level, e.position(), WAKE);
+            if (entry.getValue() < 0) {
+                Player near = OwnEncounters.nearest(pokemon, level, pokemon.position(), WAKE_RANGE);
                 if (near == null) continue;
                 LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
                 if (bolt != null) {
-                    bolt.moveTo(e.position());
+                    bolt.moveTo(pokemon.position());
                     bolt.setVisualOnly(true);
-                    OwnEncounters.share(bolt, e);
+                    OwnEncounters.share(bolt, pokemon);
                     level.addFreshEntity(bolt);
                 }
-                w.setValue(0);
+                entry.setValue(0);
             }
-            w.setValue(w.getValue() + 1);
-            if (w.getValue() < BOLT_TICKS) continue;
-            pose(e, false);
-            e.removeTag(WAKE_TAG);
-            WormholeSounds.cry(e);
+            entry.setValue(entry.getValue() + 1);
+            if (entry.getValue() < BOLT_TICKS) continue;
+            pose(pokemon, false);
+            pokemon.removeTag(WAKE_TAG);
+            WormholeSounds.cry(pokemon);
             it.remove();
         }
     }
 
-    private static @Nullable Spot spot(Layer layer, CellFeature.Ground ground, int cx, int cz) {
+    private static @Nullable Spot rollSpot(Layer layer, CellFeature.Ground ground, int cx, int cz) {
         RandomSource random = RandomSource.create(ground.seed() ^ cx * 0x9E3779B97F4A7C15L ^ cz * 0xC2B2AE3D27D4EB4FL ^ layer.salt());
         if (random.nextInt(100) >= layer.chance()) return null;
         int x = cx * layer.cell() + layer.inset() + random.nextInt(layer.cell() - 2 * layer.inset());
@@ -275,7 +274,7 @@ public final class PlantXurkitrees {
         return new Spot(x, z, size.height(), Mth.wrapDegrees(random.nextFloat() * 360f), layer.rank(), ChunkPos.asLong(cx, cz));
     }
 
-    private static void stand(ServerLevel level, Spot spot) {
+    private static void spawnStatue(ServerLevel level, Spot spot) {
         int x = spot.x(), z = spot.z();
         ChunkPos chunk = new ChunkPos(x >> 4, z >> 4);
         if (!level.hasChunk(chunk.x, chunk.z) || !level.areEntitiesLoaded(chunk.toLong())) return;
@@ -297,7 +296,7 @@ public final class PlantXurkitrees {
             entity.getEntityData().set(PokemonEntity.getUNBATTLEABLE(), true);
             entity.getEntityData().set(PokemonEntity.getHIDE_LABEL(), true);
             entity.addTag(SCENERY);
-            entity.setDespawner(NEVER);
+            entity.setDespawner(NEVER_DESPAWN);
             level.addFreshEntity(entity);
         } catch (RuntimeException e) {
             Wormholes.LOGGER.error("Couldn't stand a Xurkitree in the Ultra Plant", e);

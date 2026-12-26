@@ -9,7 +9,7 @@ import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.Set;
 
-/** The extra move sounds in this jar, if there are any. Without them the animations' stand-in sounds play. */
+/** Finds which extra move sounds this jar has, if any. */
 public final class UsumSounds {
     public static final String NAMESPACE = "horizons_movefx_usum";
 

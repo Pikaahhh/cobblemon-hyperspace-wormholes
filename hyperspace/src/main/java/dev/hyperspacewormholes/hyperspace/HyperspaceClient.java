@@ -4,22 +4,24 @@ import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.client.settings.ServerSettings;
 import com.cobblemon.mod.common.client.tooltips.TooltipGenerator;
 import com.cobblemon.mod.common.client.tooltips.TooltipManager;
-import java.util.List;
-import net.minecraft.world.item.ItemStack;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
+import net.minecraft.world.item.ItemStack;
 
+import java.util.List;
+
+/** Starts up the client side of the Hyperspace half of the mod. */
 public class HyperspaceClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
@@ -46,11 +48,13 @@ public class HyperspaceClient implements ClientModInitializer {
             OtherPlayersLegendaries.hidden.addAll(payload.ids());
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> OtherPlayersLegendaries.hidden.clear());
-        // Cobblemon sends the party on join before its server settings, so a new client still has its own level
-        // cap of 100 and boosted Pokemon fail to decode. Raise it here
         ClientPlayConnectionEvents.INIT.register((handler, client) -> {
-            if (ServerSettings.INSTANCE.getMaxPokemonLevel() < LevelScaling.maxLevel) ServerSettings.INSTANCE.setMaxPokemonLevel(LevelScaling.maxLevel);
-            if (Cobblemon.INSTANCE.getConfig().getMaxPokemonLevel() < LevelScaling.maxLevel) Cobblemon.INSTANCE.getConfig().setMaxPokemonLevel(LevelScaling.maxLevel);
+            if (ServerSettings.INSTANCE.getMaxPokemonLevel() < LevelScaling.maxLevel) {
+                ServerSettings.INSTANCE.setMaxPokemonLevel(LevelScaling.maxLevel);
+            }
+            if (Cobblemon.INSTANCE.getConfig().getMaxPokemonLevel() < LevelScaling.maxLevel) {
+                Cobblemon.INSTANCE.getConfig().setMaxPokemonLevel(LevelScaling.maxLevel);
+            }
         });
         TooltipManager.INSTANCE.registerTooltipGenerator(new TooltipGenerator() {
             @Override

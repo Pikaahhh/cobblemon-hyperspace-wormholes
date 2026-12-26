@@ -5,10 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.Map;
 
-/**
- * Hand-placed spots for our advancement pages, as vanilla's layout makes one long line of the wormhole chain. In
- * vanilla's units: a tile is 28 by 27 pixels.
- */
+/** Sets where each of our advancements sits on the advancements screen. */
 public final class AdvancementLayout {
     private static final Map<String, float[]> SPOTS = Map.ofEntries(
             Map.entry("hyperspace/root", new float[]{0f, 0f}),

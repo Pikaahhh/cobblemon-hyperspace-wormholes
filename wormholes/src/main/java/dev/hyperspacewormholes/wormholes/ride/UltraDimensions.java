@@ -16,7 +16,9 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,10 +33,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-/**
- * Our Ultra dimensions are wiped on every world load. Anyone who logged out in one is sent home when they come
- * back, and waystones aren't allowed.
- */
+/** Wipes the Ultra dimensions on every world load, and sends home anyone who logged out in one. */
 public final class UltraDimensions {
     private static final String WAYSTONES = "waystones";
     private static final int SEND_OUT_DELAY = 10;
@@ -48,30 +47,43 @@ public final class UltraDimensions {
             if (isUltra(handler.getPlayer().level())) JOINED.put(handler.getPlayer().getUUID(), SEND_OUT_DELAY);
         });
         ServerTickEvents.END_SERVER_TICK.register(UltraDimensions::tick);
-        UseBlockCallback.EVENT.register((player, level, hand, hit) ->
-                blocked(player, level, player.getItemInHand(hand))
-                        || BuiltInRegistries.BLOCK.getKey(level.getBlockState(hit.getBlockPos()).getBlock()).getNamespace().equals(WAYSTONES)
-                        && isUltra(level) && refuse(player, level)
-                        ? InteractionResult.FAIL : InteractionResult.PASS);
-        UseItemCallback.EVENT.register((player, level, hand) -> blocked(player, level, player.getItemInHand(hand))
-                ? InteractionResultHolder.fail(player.getItemInHand(hand)) : InteractionResultHolder.pass(player.getItemInHand(hand)));
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (blocked(player, level, player.getItemInHand(hand))) return InteractionResult.FAIL;
+            Block block = level.getBlockState(hit.getBlockPos()).getBlock();
+            if (!BuiltInRegistries.BLOCK.getKey(block).getNamespace().equals(WAYSTONES) || !isUltra(level)) {
+                return InteractionResult.PASS;
+            }
+            tellNoWaystones(player, level);
+            return InteractionResult.FAIL;
+        });
+        UseItemCallback.EVENT.register((player, level, hand) -> {
+            ItemStack stack = player.getItemInHand(hand);
+            return blocked(player, level, stack) ? InteractionResultHolder.fail(stack) : InteractionResultHolder.pass(stack);
+        });
     }
 
     public static boolean isUltra(Level level) {
+        return isOurs(level) || UltraWorlds.has(level.dimension());
+    }
+
+    public static boolean isOurs(Level level) {
         return level.dimension().location().getNamespace().equals(Wormholes.MOD_ID);
     }
 
     private static boolean blocked(Player player, Level level, ItemStack stack) {
-        return !stack.isEmpty() && isUltra(level)
-                && BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals(WAYSTONES) && refuse(player, level);
+        boolean teleports = stack.is(Items.ENDER_PEARL) || stack.is(Items.CHORUS_FRUIT);
+        if (teleports && UltraWorlds.walled(level) && !player.isCreative()) return true;
+        if (stack.isEmpty() || !isUltra(level)) return false;
+        if (!BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals(WAYSTONES)) return false;
+        tellNoWaystones(player, level);
+        return true;
     }
 
-    private static boolean refuse(Player player, Level level) {
+    private static void tellNoWaystones(Player player, Level level) {
         if (player instanceof ServerPlayer serverPlayer && level instanceof ServerLevel serverLevel) {
             serverPlayer.sendSystemMessage(Component.literal("A disturbance prevents you from using waystones inside ")
                     .append(UltraWarpRide.dimensionName(serverLevel)).append(".").withStyle(ChatFormatting.RED));
         }
-        return true;
     }
 
     private static void wipe(MinecraftServer server) {

@@ -29,6 +29,8 @@ public abstract class OwnPlayerListMixin {
         ci.cancel();
         ServerPlayer player = getPlayer(only);
         if (player != null && player != except && player.level().dimension() == dimension
-                && player.distanceToSqr(x, y, z) < range * range) player.connection.send(packet);
+                && player.distanceToSqr(x, y, z) < range * range) {
+            player.connection.send(packet);
+        }
     }
 }

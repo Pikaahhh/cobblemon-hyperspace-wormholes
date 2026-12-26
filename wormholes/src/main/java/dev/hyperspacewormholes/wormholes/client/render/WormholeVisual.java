@@ -9,6 +9,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+/** Draws a wormhole's funnel, glow and rings. */
 public final class WormholeVisual {
     private static final float[] RING_COLOR = {1.00f, 0.78f, 0.25f};
     private static final int PROFILE = 16;
@@ -45,7 +46,6 @@ public final class WormholeVisual {
         rings(buffers, m, funnel, rings, alpha);
     }
 
-    /** For the mode screen, which draws them over the Pokemon coming out. */
     public static void rings(MultiBufferSource buffers, Matrix4f pose, Quaternionf facing, float radius, int rings, float alpha) {
         rings(buffers, new Matrix4f(pose).rotate(facing), new Funnel(radius), rings, alpha);
     }

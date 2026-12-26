@@ -10,11 +10,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/**
- * The light of a closing wormhole, as in Ultra Sun and Ultra Moon. Frames are 30 a second. In a ride it takes
- * the legend's colours and is the same size on screen at any field of view; out in the world it uses the
- * wormhole's own colours and size.
- */
+/** Draws the burst of light when a wormhole closes. */
 public final class WarpCloseLook {
     public static final float FRAMES_PER_TICK = 30f / 20f;
     private static final float UNIT = 0.24f, LEAST_UNIT = 1.6f, MOST_UNIT = 12f;
@@ -27,7 +23,6 @@ public final class WarpCloseLook {
     private static final SmoothCurve HOLE_LIGHT = new SmoothCurve(11, 1, 14, 0);
     private static final int ARMS = 0, SWIRL = 1, BALL = 2, RING = 3, SPIKES = 4, SHELL = 5;
     private static final float[] WHITE = {1, 1, 1};
-    /** How far each part is from the wormhole's colour towards white, or towards a purer colour below 0. */
     private static final float[] OWN_WHITE = {-0.5f, 0.6f, 0.3f, 0.15f, -0.2f, 0.1f};
     private static final float LAST_FRAME = 52;
     private static final int DASHES = 11, SPARKS = 9;
@@ -59,7 +54,6 @@ public final class WarpCloseLook {
             21.5f, 0.8f, 23, 0.55f, 29, 0.48f, 32, 0.4f, 37, 0.33f, 40, 0.28f, 42, 0.22f, 43, 0.17f, 46, 0.03f);
     private static final SmoothCurve RIDE_CORE = new SmoothCurve(11, 0.3f, 13, 0.62f, 14.5f, 0.45f, 17, 0.5f, 18, 1, 19, 1.25f,
             20, 1.15f, 21.5f, 0.8f, 23, 0.55f, 29, 0.48f, 32, 0.4f, WarpWhite.SWELLS_FROM, 0.32f);
-    /** 0 is the burst's own size, 1 reaches the corners of the screen. */
     private static final SmoothCurve FLASH_OUT = new SmoothCurve(16, 0, 16.8f, 0.07f, 17.5f, 0.36f, 18.1f, 1, 18.9f, 1, 20, 0.62f,
             21.5f, 0.34f, 23, 0.18f, 26, 0.06f, 31, 0);
     private static final SmoothCurve FLASH_LIGHT = new SmoothCurve(16, 0, 16.9f, 1, 20.5f, 1, 21.5f, 0.9f, 23, 0.6f, 26, 0.26f, 31, 0);
@@ -98,16 +92,15 @@ public final class WarpCloseLook {
         this.strength = inWorld ? Mth.clamp((away / unit - 0.4f) / 1.4f, 0.15f, strength) : strength;
     }
 
-    /** zoom is one over the tangent of half the field of view. */
     public static void draw(VertexConsumer out, Matrix4f pose, Quaternionf camera, float zoom, float frame, float strength,
                             boolean sun) {
         if (frame < 0 || frame > LAST_FRAME || strength <= 0) return;
         WarpCloseLook look = new WarpCloseLook(out, pose, zoom, false, frame, strength, sun ? SUN : MOON);
-        look.see(camera, zoom);
+        look.projectToScreen(camera, zoom);
         look.draw();
     }
 
-    private void see(Quaternionf camera, float zoom) {
+    private void projectToScreen(Quaternionf camera, float zoom) {
         camera.transform(screenRight.set(1, 0, 0));
         camera.transform(screenUp.set(0, 1, 0));
         float ahead = Math.max(0.1f, centre.dot(camera.transform(new Vector3f(0, 0, -1))));
@@ -118,11 +111,12 @@ public final class WarpCloseLook {
                 RIDE_CORE.at(WarpWhite.SWELLS_FROM) * unit / halfHeight, colours[BALL], colours[RING]);
     }
 
-    /** legend is the one that went in, or null. */
     public static void drawInWorld(VertexConsumer out, Matrix4f pose, float radius, float frame, RideLegend legend,
                                    WormholeType type, boolean rainbow, float time) {
         if (frame < 0 || frame > LAST_FRAME) return;
-        float[][] colours = legend == RideLegend.SOLGALEO ? SUN : legend != RideLegend.NONE ? MOON : own(type, rainbow, time);
+        float[][] colours;
+        if (legend == RideLegend.NONE) colours = wormholeColours(type, rainbow, time);
+        else colours = legend == RideLegend.SOLGALEO ? SUN : MOON;
         new WarpCloseLook(out, pose, radius * WORLD_UNIT, true, frame, 1f, colours).draw();
     }
 
@@ -134,12 +128,21 @@ public final class WarpCloseLook {
         return HOLE_LIGHT.at(frame);
     }
 
-    private static float[][] own(WormholeType type, boolean rainbow, float time) {
+    private static float[][] wormholeColours(WormholeType type, boolean rainbow, float time) {
         float[][] out = new float[OWN_WHITE.length][3];
         for (int i = 0; i < out.length; i++) {
-            int rgb = rainbow ? Mth.hsvToRgb((time * 0.01f + i / 6f) % 1f, 0.75f, 1f) : 0;
-            float r = rainbow ? (rgb >> 16 & 0xFF) / 255f : type.r, g = rainbow ? (rgb >> 8 & 0xFF) / 255f : type.g;
-            float b = rainbow ? (rgb & 0xFF) / 255f : type.b, deep = OWN_WHITE[i] < 0 ? 1 + OWN_WHITE[i] : 1;
+            float r, g, b;
+            if (rainbow) {
+                int rgb = Mth.hsvToRgb((time * 0.01f + i / 6f) % 1f, 0.75f, 1f);
+                r = (rgb >> 16 & 0xFF) / 255f;
+                g = (rgb >> 8 & 0xFF) / 255f;
+                b = (rgb & 0xFF) / 255f;
+            } else {
+                r = type.r;
+                g = type.g;
+                b = type.b;
+            }
+            float deep = OWN_WHITE[i] < 0 ? 1 + OWN_WHITE[i] : 1;
             float white = Math.max(0, OWN_WHITE[i]), least = Math.min(r, Math.min(g, b)) * (1 - deep);
             out[i][0] = Mth.lerp(white, r - least, 1f);
             out[i][1] = Mth.lerp(white, g - least, 1f);
@@ -148,7 +151,6 @@ public final class WarpCloseLook {
         return out;
     }
 
-    /** Anticlockwise, which draws the arms inwards. */
     static float turn(float frame) {
         return Mth.DEG_TO_RAD * (2.4f * frame + 0.045f * frame * frame);
     }
@@ -177,7 +179,7 @@ public final class WarpCloseLook {
 
         float core = at(inWorld ? CORE : RIDE_CORE), lit = inWorld || frame < WarpWhite.SWELLS_FROM ? at(CORE_LIGHT) : 1;
         if (inWorld) face(WarpCloseTextures.disc, core, 0.75f, 0, WHITE, lit);
-        else white(WarpWhite.cells(core * unit / halfHeight), 0, 0.75f, lit);
+        else whiteCircle(WarpWhite.cells(core * unit / halfHeight), 0, 0.75f, lit);
         face(WarpCloseTextures.glow, core * at(CORE_GLOW_SIZE), 0.745f, 0, colours[SWIRL], lit * at(CORE_GLOW));
         if (inWorld) sparks();
         if (inWorld) face(WarpCloseTextures.glow, 3.2f, 0.74f, 0, colours[SWIRL], at(FLASH));
@@ -187,25 +189,25 @@ public final class WarpCloseLook {
     private void flash() {
         float light = at(FLASH_LIGHT), out = at(FLASH_OUT);
         if (light <= 0) return;
-        white(Mth.lerp(out, WarpWhite.cells(0.4f * unit / halfHeight), WarpWhite.toCorner()), Math.min(2, Math.round(out * 16)), 0.12f, light);
+        whiteCircle(Mth.lerp(out, WarpWhite.cells(0.4f * unit / halfHeight), WarpWhite.toCorner()),
+                Math.min(2, Math.round(out * 16)), 0.12f, light);
     }
 
-    /** bands is how many cells wide the bands round it are. */
-    private void white(float radius, int bands, float near, float a) {
+    private void whiteCircle(float radius, int bands, float near, float a) {
         if (a <= 0) return;
         float cell = WarpWhite.cell() * halfHeight, x = (WarpWhite.snappedX() - screenX) * halfHeight;
         float y = (WarpWhite.snappedY() - screenY) * halfHeight;
         Sprite s = WarpCloseTextures.dot;
         WarpWhite.circle((x0, y0, x1, y1, part) -> {
             float[] c = part == 0 ? WHITE : colours[part == 1 ? BALL : RING];
-            flat(x + x0 * cell, y + y0 * cell, near, s.u0(), s.v1(), c, a);
-            flat(x + x1 * cell, y + y0 * cell, near, s.u1(), s.v1(), c, a);
-            flat(x + x1 * cell, y + y1 * cell, near, s.u1(), s.v0(), c, a);
-            flat(x + x0 * cell, y + y1 * cell, near, s.u0(), s.v0(), c, a);
+            screenCorner(x + x0 * cell, y + y0 * cell, near, s.u0(), s.v1(), c, a);
+            screenCorner(x + x1 * cell, y + y0 * cell, near, s.u1(), s.v1(), c, a);
+            screenCorner(x + x1 * cell, y + y1 * cell, near, s.u1(), s.v0(), c, a);
+            screenCorner(x + x0 * cell, y + y1 * cell, near, s.u0(), s.v0(), c, a);
         }, radius, bands, bands);
     }
 
-    private void flat(float x, float y, float near, float u, float v, float[] c, float a) {
+    private void screenCorner(float x, float y, float near, float u, float v, float[] c, float a) {
         out.addVertex((centre.x + screenRight.x * x + screenUp.x * y) * near,
                 (centre.y + screenRight.y * x + screenUp.y * y) * near, (centre.z + screenRight.z * x + screenUp.z * y) * near)
                 .setUv(u, v).setColor(c[0], c[1], c[2], Mth.clamp(a * strength, 0, 1));
@@ -234,7 +236,6 @@ public final class WarpCloseLook {
         face(WarpCloseTextures.ring, size * 0.93f / WarpCloseTextures.RING_AT, 0.755f, 0, colours[BALL], light * at(RING_INSIDE));
     }
 
-    /** For count pictures that each fade into the next. */
     private static float fadingOver(float at, int i, int count) {
         float off = at - i;
         off -= count * Math.round(off / count);
@@ -251,7 +252,8 @@ public final class WarpCloseLook {
             float cos = Mth.cos(angle), sin = Mth.sin(angle), lean = 0.35f;
             float dx = cos * Mth.cos(lean) - sin * Mth.sin(lean), dy = sin * Mth.cos(lean) + cos * Mth.sin(lean);
             float shown = Math.min(1, 4 * life * (1 - life));
-            strip(cos * r, sin * r, dx, dy, 0.14f + 0.06f * r, 0.045f, 0.79f, colours[SHELL], 0.8f * light * shown * shown * (3 - 2 * shown));
+            strip(cos * r, sin * r, dx, dy, 0.14f + 0.06f * r, 0.045f, 0.79f, colours[SHELL],
+                    0.8f * light * shown * shown * (3 - 2 * shown));
         }
     }
 
@@ -261,7 +263,8 @@ public final class WarpCloseLook {
         for (int i = 0; i < SPARKS; i++) {
             float angle = i * 2.399f, r = (0.12f + 0.06f * (i % 4)) * at(SPARK_SPREAD);
             float twinkle = 0.55f + 0.45f * Mth.sin(frame * 1.5f + i * 2.1f);
-            strip(Mth.cos(angle) * r, Mth.sin(angle) * r - 0.02f * (frame - 42), 1, 0, 0.035f, 0.035f, 0.74f, colours[SWIRL], light * twinkle);
+            strip(Mth.cos(angle) * r, Mth.sin(angle) * r - 0.02f * (frame - 42), 1, 0, 0.035f, 0.035f, 0.74f,
+                    colours[SWIRL], light * twinkle);
         }
     }
 

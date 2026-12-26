@@ -10,10 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Slice;
 
-/**
- * Makes vanilla's lodestone a LodestoneBlock. Wrapped rather than redirected, so other mods can hook the same
- * place. The original isn't called, because a block that's made and never registered crashes the game.
- */
+/** Replaces vanilla's lodestone with LodestoneBlock. */
 @Mixin(Blocks.class)
 public class LodestoneBlockMixin {
     @WrapOperation(method = "<clinit>", at = @At(value = "NEW", ordinal = 0,

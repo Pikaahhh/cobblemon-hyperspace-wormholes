@@ -23,10 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Turns a boss to face whoever it's attacking. This runs once a tick rather than once per battle, or a boss
- * fighting several trainers jerks between them.
- */
+/** Turns a boss to face whoever it's attacking. */
 public final class BattleSpacing implements ModInitializer {
     private static final String NECROZMA_BOSS = "hyperspace_wormholes.necrozma_boss";
     private static final String BOSS = "hyperspace_wormholes.boss";
@@ -36,7 +33,7 @@ public final class BattleSpacing implements ModInitializer {
     private static final List<PokemonBattle> BATTLES = new ArrayList<>();
 
     private static @Nullable Method targetMethod;
-    private static boolean targetLooked;
+    private static boolean targetLookedUp;
 
     @Override
     public void onInitialize() {
@@ -89,8 +86,8 @@ public final class BattleSpacing implements ModInitializer {
     }
 
     private static @Nullable Entity bossTarget(PokemonEntity boss) {
-        if (!targetLooked) {
-            targetLooked = true;
+        if (!targetLookedUp) {
+            targetLookedUp = true;
             try {
                 targetMethod = Class.forName("dev.hyperspacewormholes.wormholes.boss.Bosses").getMethod("target", Entity.class);
             } catch (ReflectiveOperationException | LinkageError e) {

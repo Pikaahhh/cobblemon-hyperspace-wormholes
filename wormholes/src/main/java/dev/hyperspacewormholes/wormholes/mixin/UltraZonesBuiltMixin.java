@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** The second half of UltraZonesStartedMixin. */
+/** Builds our zones even when Generate Structures is off. */
 @Mixin(StructureManager.class)
 public abstract class UltraZonesBuiltMixin {
     @Shadow
@@ -19,6 +19,6 @@ public abstract class UltraZonesBuiltMixin {
 
     @ModifyReturnValue(method = "shouldGenerateStructures", at = @At("RETURN"))
     private boolean hyperspace_wormholes$buildZones(boolean generateStructures) {
-        return generateStructures || level instanceof WorldGenLevel world && UltraDimensions.isUltra(world.getLevel());
+        return generateStructures || level instanceof WorldGenLevel world && UltraDimensions.isOurs(world.getLevel());
     }
 }

@@ -7,10 +7,7 @@ import kotlin.Unit;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Plays its keyframes only when the jar has no extra move sounds (UsumSounds).
- * {"type": "horizons_movefx:stand_in", "keyframes": [{"type": "entity_sound", "sound": "cobblemon:impact.flying"}]}
- */
+/** A move animation step that only plays when the extra move sounds are missing. */
 public class StandInKeyframe implements ActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:stand_in";
 

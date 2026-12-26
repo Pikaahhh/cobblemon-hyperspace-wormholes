@@ -13,10 +13,7 @@ import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 
-/**
- * For comparing two builds: -Dhyperspace_wormholes.zoneCheck=true logs a hash and load time for each zone, and
- * how long placing its tiles took.
- */
+/** Logs a hash and load time for each zone, for comparing builds. */
 final class ZoneCheck {
     private static final boolean ON = Boolean.getBoolean("hyperspace_wormholes.zoneCheck");
     private static final int PLACED_EVERY = 256;
@@ -33,7 +30,9 @@ final class ZoneCheck {
         if (!ON) return;
         PLACED_NANOS.add(System.nanoTime() - began);
         long count = PLACED.incrementAndGet();
-        if (count % PLACED_EVERY == 0) Wormholes.LOGGER.debug("zoneCheck placed {} tiles into chunks in {} ms", count, PLACED_NANOS.sum() / 1_000_000);
+        if (count % PLACED_EVERY == 0) {
+            Wormholes.LOGGER.debug("zoneCheck placed {} tiles into chunks in {} ms", count, PLACED_NANOS.sum() / 1_000_000);
+        }
     }
 
     static void log(String kind, String name, long began, Content content) {

@@ -4,10 +4,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-/**
- * The wormholes in a ride's tunnel: endless from the seed, or a fixed list for waystones. On a ride to one
- * destination they all have its colour and rings.
- */
+/** The wormholes in a ride's tunnel, either endless from the seed or a fixed list. */
 public final class TunnelLayout {
     private static final double UNCHARTED_GAP = 400;
     private static final float UNCHARTED_SCALE = 2.2f;
@@ -39,7 +36,8 @@ public final class TunnelLayout {
         return seeded(seed, gameColours, legendaries, null, 0);
     }
 
-    public static TunnelLayout seeded(long seed, boolean gameColours, boolean legendaries, @Nullable WormholeType only, int onlyRings) {
+    public static TunnelLayout seeded(long seed, boolean gameColours, boolean legendaries, @Nullable WormholeType only,
+                                      int onlyRings) {
         return new TunnelLayout(seed, null, List.of(), gameColours, legendaries, only, onlyRings);
     }
 
@@ -69,8 +67,10 @@ public final class TunnelLayout {
 
     public WarpTunnel.Wormhole wormhole(int index) {
         if (fixed == null) {
-            WarpTunnel.Wormhole w = WarpTunnel.wormhole(seed, index, gameColours, legendaries);
-            return only == null ? w : new WarpTunnel.Wormhole(w.index(), w.distance(), w.x(), w.y(), onlyRings, only, w.scale());
+            WarpTunnel.Wormhole wormhole = WarpTunnel.wormhole(seed, index, gameColours, legendaries);
+            if (only == null) return wormhole;
+            return new WarpTunnel.Wormhole(wormhole.index(), wormhole.distance(), wormhole.x(), wormhole.y(), onlyRings, only,
+                    wormhole.scale());
         }
         if (index < fixed.size()) return fixed.get(index);
         if (index == fixed.size()) {

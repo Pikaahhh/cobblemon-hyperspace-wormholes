@@ -3,6 +3,7 @@ package dev.hyperspacewormholes.hyperspace;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.CubeDeformation;
@@ -10,11 +11,10 @@ import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -23,6 +23,7 @@ import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
+/** Draws the floating Poke Balls and the brackets round the one you're aiming at. */
 public class FloatingBallRenderer extends EntityRenderer<FloatingBall> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/poke_balls/poke_ball.png");
     private static final ResourceLocation GOLDEN_TEXTURE = Hyperspace.id("textures/entity/golden_poke_ball.png");
@@ -61,15 +62,18 @@ public class FloatingBallRenderer extends EntityRenderer<FloatingBall> {
                 .texOffs(0, 20).addBox(-4, -8, -4, 8, 4, 8, new CubeDeformation(0.26f)), PartPose.ZERO);
         model = LayerDefinition.create(mesh, 64, 32).bakeRoot();
 
-        float s = EDGE_OUT, y0 = -8 - s, y1 = s, t = EDGE_THICK, h = t / 2;
+        float gap = EDGE_OUT, thick = EDGE_THICK, half = thick / 2;
+        float top = -8 - gap, bottom = gap;
         CubeListBuilder lines = CubeListBuilder.create().texOffs(0, 0);
         CubeListBuilder band = CubeListBuilder.create().texOffs(0, 0);
-        for (float a : new float[]{-4 - s, 4 + s}) {
-            for (float y : new float[]{y0, y1}) {
-                lines.addBox(-4 - s, y - h, a - h, 8 + 2 * s, t, t);
-                lines.addBox(a - h, y - h, -4 - s, t, t, 8 + 2 * s);
+        for (float side : new float[]{-4 - gap, 4 + gap}) {
+            for (float y : new float[]{top, bottom}) {
+                lines.addBox(-4 - gap, y - half, side - half, 8 + 2 * gap, thick, thick);
+                lines.addBox(side - half, y - half, -4 - gap, thick, thick, 8 + 2 * gap);
             }
-            for (float b : new float[]{-4 - s, 4 + s}) lines.addBox(a - h, y0, b - h, t, y1 - y0, t);
+            for (float z : new float[]{-4 - gap, 4 + gap}) {
+                lines.addBox(side - half, top, z - half, thick, bottom - top, thick);
+            }
         }
         band.addBox(-1.4f, -5.4f, -4.5f, 2.8f, 0.6f, 0.4f);
         band.addBox(-1.4f, -3.2f, -4.5f, 2.8f, 0.6f, 0.4f);
@@ -103,18 +107,23 @@ public class FloatingBallRenderer extends EntityRenderer<FloatingBall> {
         pose.translate(0, -size / 2, 0);
         pose.scale(scale, -scale, -scale);
         float hue = time * 0.006f;
-        model.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(golden ? GOLDEN_TEXTURE : TEXTURE)), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-        VertexConsumer wash = buffers.getBuffer(RenderType.entityTranslucent(WHITE));
-        shell.getChild("lid").render(pose, wash, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, SHELL_ALPHA << 24 | (golden
-                ? Mth.hsvToRgb(0.14f + Mth.sin(hue) * 0.02f, 0.35f, 1f)
-                : Mth.hsvToRgb((0.93f + Mth.sin(hue) * 0.06f + 1f) % 1f, 0.35f, 1f)));
-        shell.getChild("bottom").render(pose, wash, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, SHELL_ALPHA << 24 | (golden
-                ? Mth.hsvToRgb(0.11f + Mth.sin(hue * 1.3f) * 0.02f, 0.4f, 1f)
-                : Mth.hsvToRgb(0.5f + Mth.sin(hue * 1.3f) * 0.08f, 0.3f, 1f)));
+        int lidColour, bottomColour, edgeColour;
+        if (golden) {
+            lidColour = Mth.hsvToRgb(0.14f + Mth.sin(hue) * 0.02f, 0.35f, 1f);
+            bottomColour = Mth.hsvToRgb(0.11f + Mth.sin(hue * 1.3f) * 0.02f, 0.4f, 1f);
+            edgeColour = Mth.hsvToRgb(0.13f, 0.3f, 1f);
+        } else {
+            lidColour = Mth.hsvToRgb((0.93f + Mth.sin(hue) * 0.06f + 1f) % 1f, 0.35f, 1f);
+            bottomColour = Mth.hsvToRgb(0.5f + Mth.sin(hue * 1.3f) * 0.08f, 0.3f, 1f);
+            edgeColour = Mth.hsvToRgb((time * 0.01f) % 1f, 0.3f, 0.8f);
+        }
+        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutoutNoCull(golden ? GOLDEN_TEXTURE : TEXTURE));
+        model.render(pose, solid, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+        VertexConsumer tint = buffers.getBuffer(RenderType.entityTranslucent(WHITE));
+        shell.getChild("lid").render(pose, tint, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, SHELL_ALPHA << 24 | lidColour);
+        shell.getChild("bottom").render(pose, tint, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, SHELL_ALPHA << 24 | bottomColour);
         VertexConsumer glowing = buffers.getBuffer(RenderType.eyes(WHITE));
-        edges.getChild("edges").render(pose, glowing, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0xFF000000 | (golden
-                ? Mth.hsvToRgb(0.13f, 0.3f, 1f)
-                : Mth.hsvToRgb((time * 0.01f) % 1f, 0.3f, 0.8f)));
+        edges.getChild("edges").render(pose, glowing, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0xFF000000 | edgeColour);
         edges.getChild("band").render(pose, glowing, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0xFFFFFFFF);
         pose.popPose();
         pose.pushPose();
@@ -123,7 +132,8 @@ public class FloatingBallRenderer extends EntityRenderer<FloatingBall> {
         glow(pose.last().pose(), buffers.getBuffer(RenderType.debugQuads()), time, golden);
         pose.popPose();
         if (QuickBattleTargeting.target == ball.getId()) {
-            target(pose, buffers, entityRenderDispatcher.cameraOrientation(), (float) Math.sqrt(entityRenderDispatcher.distanceToSqr(ball)), RADIUS * grow, time);
+            float distance = (float) Math.sqrt(entityRenderDispatcher.distanceToSqr(ball));
+            target(pose, buffers, entityRenderDispatcher.cameraOrientation(), distance, RADIUS * grow, time);
         }
         pose.popPose();
         super.render(ball, yaw, partialTick, pose, buffers, light);
@@ -138,47 +148,49 @@ public class FloatingBallRenderer extends EntityRenderer<FloatingBall> {
         pose.popPose();
     }
 
-    private static void brackets(Matrix4f m, VertexConsumer vc, float radius, float pixel) {
+    private static void brackets(Matrix4f matrix, VertexConsumer buffer, float radius, float pixel) {
         int cells = Mth.ceil((radius + pixel) / pixel);
         for (int i = -cells; i <= cells; i++) {
             for (int j = -cells; j <= cells; j++) {
                 float x = (i + 0.5f) * pixel, y = (j + 0.5f) * pixel;
-                float r = Mth.sqrt(x * x + y * y);
-                if (r < radius || r >= radius + pixel) continue;
+                float distance = Mth.sqrt(x * x + y * y);
+                if (distance < radius || distance >= radius + pixel) continue;
                 if (Math.abs(Mth.atan2(y, Math.abs(x))) > ARC) continue;
-                square(m, vc, i * pixel, j * pixel, pixel);
+                square(matrix, buffer, i * pixel, j * pixel, pixel);
             }
         }
     }
 
-    private static void glow(Matrix4f m, VertexConsumer vc, float time, boolean golden) {
-        float a1 = 0;
-        int c1 = glowColour(a1, time, golden);
-        for (int s = 0; s < GLOW_STEPS; s++) {
-            float a0 = a1;
-            int c0 = c1;
-            a1 = (s + 1) * Mth.TWO_PI / GLOW_STEPS;
-            c1 = glowColour(a1, time, golden);
-            glowVertex(m, vc, a0, GLOW_INNER, c0, GLOW_ALPHA);
-            glowVertex(m, vc, a0, GLOW_OUTER, c0, 0);
-            glowVertex(m, vc, a1, GLOW_OUTER, c1, 0);
-            glowVertex(m, vc, a1, GLOW_INNER, c1, GLOW_ALPHA);
+    private static void glow(Matrix4f matrix, VertexConsumer buffer, float time, boolean golden) {
+        float angle = 0;
+        int colour = glowColour(angle, time, golden);
+        for (int i = 0; i < GLOW_STEPS; i++) {
+            float lastAngle = angle;
+            int lastColour = colour;
+            angle = (i + 1) * Mth.TWO_PI / GLOW_STEPS;
+            colour = glowColour(angle, time, golden);
+            glowVertex(matrix, buffer, lastAngle, GLOW_INNER, lastColour, GLOW_ALPHA);
+            glowVertex(matrix, buffer, lastAngle, GLOW_OUTER, lastColour, 0);
+            glowVertex(matrix, buffer, angle, GLOW_OUTER, colour, 0);
+            glowVertex(matrix, buffer, angle, GLOW_INNER, colour, GLOW_ALPHA);
         }
     }
 
     private static int glowColour(float angle, float time, boolean golden) {
-        return golden ? Mth.hsvToRgb(0.12f + Mth.sin(angle * 2 + time * 0.05f) * 0.03f, 0.55f, 1f) : Mth.hsvToRgb((angle / Mth.TWO_PI + time * 0.01f) % 1f, 0.35f, 1f);
+        if (golden) return Mth.hsvToRgb(0.12f + Mth.sin(angle * 2 + time * 0.05f) * 0.03f, 0.55f, 1f);
+        return Mth.hsvToRgb((angle / Mth.TWO_PI + time * 0.01f) % 1f, 0.35f, 1f);
     }
 
-    private static void glowVertex(Matrix4f m, VertexConsumer vc, float angle, float r, int rgb, int alpha) {
-        vc.addVertex(m, Mth.cos(angle) * r, Mth.sin(angle) * r, -0.45f).setColor(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, alpha);
+    private static void glowVertex(Matrix4f matrix, VertexConsumer buffer, float angle, float radius, int rgb, int alpha) {
+        buffer.addVertex(matrix, Mth.cos(angle) * radius, Mth.sin(angle) * radius, -0.45f)
+                .setColor(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, alpha);
     }
 
-    private static void square(Matrix4f m, VertexConsumer vc, float x, float y, float size) {
-        vc.addVertex(m, x, y, 0.05f).setColor(255, 255, 255, 230);
-        vc.addVertex(m, x + size, y, 0.05f).setColor(255, 255, 255, 230);
-        vc.addVertex(m, x + size, y + size, 0.05f).setColor(255, 255, 255, 230);
-        vc.addVertex(m, x, y + size, 0.05f).setColor(255, 255, 255, 230);
+    private static void square(Matrix4f matrix, VertexConsumer buffer, float x, float y, float size) {
+        buffer.addVertex(matrix, x, y, 0.05f).setColor(255, 255, 255, 230);
+        buffer.addVertex(matrix, x + size, y, 0.05f).setColor(255, 255, 255, 230);
+        buffer.addVertex(matrix, x + size, y + size, 0.05f).setColor(255, 255, 255, 230);
+        buffer.addVertex(matrix, x, y + size, 0.05f).setColor(255, 255, 255, 230);
     }
 
     @Override

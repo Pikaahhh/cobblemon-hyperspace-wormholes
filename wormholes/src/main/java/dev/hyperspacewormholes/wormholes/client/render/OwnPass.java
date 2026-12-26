@@ -12,10 +12,7 @@ import org.joml.Matrix4fStack;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Draws our own batches at a chosen point of the frame. Each has its own buffer that's kept between frames, so
- * several can be filled at once.
- */
+/** Draws batches of vertices at a chosen point in the frame. */
 public final class OwnPass {
     private record Batch(RenderType type, BufferBuilder builder, Matrix4f modelView) {}
 
@@ -32,7 +29,6 @@ public final class OwnPass {
 
     public void draw() {
         Matrix4fStack stack = RenderSystem.getModelViewStack();
-        // a render type with no depth test leaves it as it was
         RenderSystem.disableDepthTest();
         stack.pushMatrix();
         for (Batch batch : batches) {

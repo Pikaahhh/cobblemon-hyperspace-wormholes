@@ -22,11 +22,14 @@ public class IslandEdgeBlock {
         if (!mover.level().dimension().equals(Hyperspace.HYPERSPACE) || player.isSpectator()) return move;
         AABB box = mover.getBoundingBox();
         double x = move.x, z = move.z;
-        int now = x != 0 || z != 0 ? support(mover, box) : 0;
-        if (x != 0 && worse(mover, box.move(x, 0, 0), now)) x = 0;
-        if (z != 0 && worse(mover, box.move(x, 0, z), now)) z = 0;
+        int corners = x != 0 || z != 0 ? supportedCorners(mover, box) : 0;
+        if (x != 0 && losesSupport(mover, box.move(x, 0, 0), corners)) x = 0;
+        if (z != 0 && losesSupport(mover, box.move(x, 0, z), corners)) z = 0;
         if (x == move.x && z == move.z) {
-            if (player.level().isClientSide() && bumped != null && bumped.distanceToSqr(player.getX(), bumped.y, player.getZ()) > AWAY * AWAY) bumped = null;
+            if (player.level().isClientSide() && bumped != null
+                    && bumped.distanceToSqr(player.getX(), bumped.y, player.getZ()) > AWAY * AWAY) {
+                bumped = null;
+            }
             return move;
         }
         bump(player);
@@ -39,18 +42,21 @@ public class IslandEdgeBlock {
         bumped = player.position();
     }
 
-    private static boolean worse(Entity mover, AABB box, int now) {
-        int next = support(mover, box);
-        return next < 4 && next < now;
+    private static boolean losesSupport(Entity mover, AABB box, int corners) {
+        int moved = supportedCorners(mover, box);
+        return moved < 4 && moved < corners;
     }
 
-    /** How many corners of the box, pushed out by MARGIN, have ground below them. */
-    private static int support(Entity mover, AABB box) {
-        double x0 = box.minX - MARGIN, x1 = box.maxX + MARGIN, z0 = box.minZ - MARGIN, z1 = box.maxZ + MARGIN;
-        return below(mover, box, x0, z0) + below(mover, box, x0, z1) + below(mover, box, x1, z0) + below(mover, box, x1, z1);
+    private static int supportedCorners(Entity mover, AABB box) {
+        double x0 = box.minX - MARGIN;
+        double x1 = box.maxX + MARGIN;
+        double z0 = box.minZ - MARGIN;
+        double z1 = box.maxZ + MARGIN;
+        return groundBelow(mover, box, x0, z0) + groundBelow(mover, box, x0, z1)
+                + groundBelow(mover, box, x1, z0) + groundBelow(mover, box, x1, z1);
     }
 
-    private static int below(Entity mover, AABB box, double x, double z) {
+    private static int groundBelow(Entity mover, AABB box, double x, double z) {
         AABB probe = new AABB(x - 1.0E-3, box.minY - DEPTH, z - 1.0E-3, x + 1.0E-3, box.minY - 1.0E-3, z + 1.0E-3);
         return mover.level().noCollision(mover, probe) ? 0 : 1;
     }

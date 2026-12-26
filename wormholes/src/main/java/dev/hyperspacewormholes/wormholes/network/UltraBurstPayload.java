@@ -6,7 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** It becomes Ultra Necrozma after this many ticks. */
+/** Starts Necrozma's Ultra Burst scene. */
 public record UltraBurstPayload(int entityId, int ticks) implements CustomPacketPayload {
     public static final Type<UltraBurstPayload> TYPE = new Type<>(Wormholes.id("ultra_burst"));
     public static final StreamCodec<ByteBuf, UltraBurstPayload> CODEC = StreamCodec.composite(

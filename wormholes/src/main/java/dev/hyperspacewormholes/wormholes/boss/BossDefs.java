@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/** Loads the bosses from datapacks. Files in config/hyperspace_wormholes/bosses override or add keys. */
+/** Loads the bosses from datapacks and the config folder. */
 public final class BossDefs {
     private static final String FOLDER = "bosses";
     private static final Map<ResourceLocation, BossDef> DEFS = new LinkedHashMap<>();

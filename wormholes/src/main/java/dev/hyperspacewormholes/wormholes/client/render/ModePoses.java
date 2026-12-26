@@ -15,16 +15,12 @@ import org.joml.Vector3f;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/**
- * The Pokemon's poses on the mode screen. Bends are in degrees, as in Cobblemon's animation files, and wiggles
- * are the small loops on top.
- */
+/** Poses and moves the Pokemon on the mode screen. */
 public final class ModePoses {
     private record Bend(String bone, float x, float y, float z) {}
 
     private record Wiggle(String bone, int axis, float degrees, int cycles, float phase) {}
 
-    /** For models that have the marker bone, or any model if it's null. */
     private record Held(@Nullable String marker, Bend[] bends, Wiggle[] wiggles) {}
 
     private static final int X = 0, Y = 1, Z = 2;
@@ -97,7 +93,6 @@ public final class ModePoses {
             bend("bone155", 3.0f, 0.0f, 0.0f), bend("bone156", -2.2f, 0.0f, 0.0f),
             bend("wing_membrane_hidden_left", 0.0f, 0.0f, 60.0f), bend("wing_membrane_hidden_right", 0.0f, 0.0f, -62.5f),
     };
-    /** In seconds. */
     public static final float NECROZMA_MOMENT = 12f;
 
     private static final Wiggle[] LATIOS_MOTION = {
@@ -116,13 +111,11 @@ public final class ModePoses {
             wiggle("bone185", Y, 4, 2, 0.4f), wiggle("torso", X, 1.5f, 2, 0.5f), wiggle("head", X, 2, 1, 0),
             wiggle("jaw", X, 4, 2, 1.2f), wiggle("bone14", Y, 3, 1, 0.9f),
     };
-    /** The first one whose marker bone the model has. Latios and Latias have one for Mega Showdown's models too. */
     private static final Map<String, Held[]> SPECIES = Map.of(
             "latios", new Held[] {new Held("arm_left_2", LATIOS, LATIOS_MOTION), new Held(null, LATIOS_COBBLEMON, LATIOS_MOTION)},
             "latias", new Held[] {new Held("arm_left_2", LATIAS, LATIAS_MOTION), new Held(null, LATIAS_COBBLEMON, LATIAS_MOTION)},
             "necrozma", new Held[] {new Held(null, ULTRA_NECROZMA, ULTRA_NECROZMA_MOTION)});
 
-    /** t is seconds into the loop. */
     public static void hold(PosableState state, String species, float t, Quaternionf view) {
         holding = state;
         held = SPECIES.get(species);
@@ -135,10 +128,6 @@ public final class ModePoses {
         held = null;
     }
 
-    /**
-     * {left, top, right, bottom, profile scale, head x, y, jaw x, y, facing x, y, up x, y} in
-     * drawProfilePokemon's units. NaN for a bone the model lacks, null until it has been drawn once.
-     */
     public static float @Nullable [] bounds(PosableState state) {
         return BOUNDS.get(state);
     }
@@ -186,7 +175,6 @@ public final class ModePoses {
         }
     }
 
-    /** Same transform as drawProfilePokemon with ProfileTransformType.SUMMARY. */
     private static void measure(PosableModel model, PosableState state) {
         if (!((Object) model.getRootPart() instanceof ModelPart root)) return;
         Float summaryScale = model.getProfileSummaryScale();
@@ -209,30 +197,27 @@ public final class ModePoses {
         if (box[0] < box[2] && box[1] < box[3]) BOUNDS.put(state, box);
     }
 
-    /** Invisible cubes count too, so the box is never smaller than what's drawn. */
     private static void walk(ModelPart part, PoseStack stack, float[] box, Vector3f corner, @Nullable ModelPart head,
                              @Nullable ModelPart jaw) {
         stack.pushPose();
         part.translateAndRotate(stack);
-        {
-            Matrix4f matrix = stack.last().pose();
-            if (part == head) {
-                box[5] = matrix.m30();
-                box[6] = matrix.m31();
-            }
-            if (part == jaw) {
-                box[7] = matrix.m30();
-                box[8] = matrix.m31();
-            }
-            for (ModelPart.Cube cube : part.cubes) {
-                for (int i = 0; i < 8; i++) {
-                    matrix.transformPosition((i & 1) == 0 ? cube.minX / 16 : cube.maxX / 16,
-                            (i & 2) == 0 ? cube.minY / 16 : cube.maxY / 16, (i & 4) == 0 ? cube.minZ / 16 : cube.maxZ / 16, corner);
-                    box[0] = Math.min(box[0], corner.x);
-                    box[1] = Math.min(box[1], corner.y);
-                    box[2] = Math.max(box[2], corner.x);
-                    box[3] = Math.max(box[3], corner.y);
-                }
+        Matrix4f matrix = stack.last().pose();
+        if (part == head) {
+            box[5] = matrix.m30();
+            box[6] = matrix.m31();
+        }
+        if (part == jaw) {
+            box[7] = matrix.m30();
+            box[8] = matrix.m31();
+        }
+        for (ModelPart.Cube cube : part.cubes) {
+            for (int i = 0; i < 8; i++) {
+                matrix.transformPosition((i & 1) == 0 ? cube.minX / 16 : cube.maxX / 16,
+                        (i & 2) == 0 ? cube.minY / 16 : cube.maxY / 16, (i & 4) == 0 ? cube.minZ / 16 : cube.maxZ / 16, corner);
+                box[0] = Math.min(box[0], corner.x);
+                box[1] = Math.min(box[1], corner.y);
+                box[2] = Math.max(box[2], corner.x);
+                box[3] = Math.max(box[3], corner.y);
             }
         }
         for (ModelPart child : part.children.values()) walk(child, stack, box, corner, head, jaw);

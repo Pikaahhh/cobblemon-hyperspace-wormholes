@@ -9,10 +9,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * The ride's camera: behind and above the legend at the angle Ultra Sun and Ultra Moon use, with a fixed field
- * of view. RideOpening and WarpEntryCamera take it over at the start and end.
- */
+/** The camera used while riding through an Ultra Wormhole. */
 public final class RideCamera {
     private static final float FOV = 95f;
     private static final float DISTANCE = 11f;
@@ -22,9 +19,7 @@ public final class RideCamera {
     private static final float GAME_UP = 430f;
     private static final float GAME_AIM_AHEAD = 1000f;
     private static final float GAME_AIM_UP = 100f;
-    /** In blocks, for a legend 1250 game units away. */
     private static final float OPENING_HEIGHT = 13.6f;
-    /** What the opening's numbers are measured from, in game units above the middle of the hitbox. */
     private static final float LUNALA_ANCHOR = -40f;
     private static final float SOLGALEO_ANCHOR = -110f;
 
@@ -32,8 +27,7 @@ public final class RideCamera {
 
     private RideCamera() {}
 
-    /** Blocks per game unit in the opening. */
-    public static float unit(Entity body) {
+    public static float blocksPerGameUnit(Entity body) {
         float size = fused(body) ? FUSED_DISTANCE / DISTANCE : 1f;
         return OPENING_HEIGHT / (2f * tan(RideOpening.FOV) * GAME_BACK) * size;
     }
@@ -56,7 +50,6 @@ public final class RideCamera {
         return distance(player == null ? null : player.getVehicle());
     }
 
-    /** further is how many times the usual distance to look from. */
     static float above(float further) {
         LocalPlayer player = Minecraft.getInstance().player;
         float height = player == null || player.getVehicle() == null ? 0f : player.getVehicle().getBbHeight();
@@ -67,7 +60,7 @@ public final class RideCamera {
     public static float fov(float partialTick) {
         float toRide = RideOpening.toRide(partialTick);
         if (toRide >= 1f) return FOV;
-        return (float) Math.toDegrees(2 * Math.atan(share(toRide, tan(RideOpening.FOV), tan(FOV))));
+        return (float) Math.toDegrees(2 * Math.atan(exponentialLerp(toRide, tan(RideOpening.FOV), tan(FOV))));
     }
 
     public static View view(Entity body, float partialTick) {
@@ -81,7 +74,7 @@ public final class RideCamera {
             return new View(at.add(0, pivot, 0).add(WarpEntryCamera.offset(partialTick)).add(0, lift, -distance), 0f, pitch);
         }
         boolean solgaleo = RideClient.mount() == RideLegend.SOLGALEO;
-        float unit = unit(body);
+        float unit = blocksPerGameUnit(body);
         float[] shot = RideOpening.camera(RideOpening.frame(partialTick), solgaleo);
         double dx = shot[3] - shot[0], dy = shot[4] - shot[1], dz = shot[5] - shot[2];
         float shotYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
@@ -90,15 +83,14 @@ public final class RideCamera {
         if (toRide <= 0f) {
             return new View(at.add(shot[0] * unit, anchor + shot[1] * unit, shot[2] * unit), shotYaw, shotPitch);
         }
-        float back = share(toRide, -shot[2] * unit, distance);
+        float back = exponentialLerp(toRide, -shot[2] * unit, distance);
         float x = Mth.lerp(toRide, shot[0] / -shot[2], 0f) * back;
         float y = Mth.lerp(toRide, shot[1] / -shot[2], lift / distance) * back;
         return new View(at.add(x, Mth.lerp(toRide, anchor, pivot) + y, -back), Mth.lerp(toRide, shotYaw, 0f),
                 Mth.lerp(toRide, shotPitch, pitch));
     }
 
-    /** Eases by ratio, so growing looks even all the way. */
-    private static float share(float t, float from, float to) {
+    private static float exponentialLerp(float t, float from, float to) {
         return from * (float) Math.pow(to / from, t);
     }
 }

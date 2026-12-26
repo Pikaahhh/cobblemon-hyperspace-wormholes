@@ -23,11 +23,11 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Asks a player which H&W mode they want. Escape doesn't close it. */
+/** Asks a player which H&W mode they want. */
 public final class ModeScreen extends Screen {
     private static final String KEY = "mode.hyperspace_wormholes.";
-    private static final int LINES = 2, MAX_COLUMN = 240, NAME_GAP = 3, LINE_GAP = 2, BOTTOM = 46, PAD = 5, STEPS = 3;
-    private static final int TITLE_BOTTOM = 16, ART_GAP = 6, BAND_PAD = 8, SIDE = 10;
+    private static final int LINES = 2, MAX_COLUMN = 240, NAME_GAP = 3, LINE_GAP = 2, BOTTOM = 46, PLATE_PAD = 5, PLATE_STEPS = 3;
+    private static final int TITLE_BOTTOM = 16, ART_GAP = 6, BAND_PAD = 8, SIDE_MARGIN = 10;
     private static final float[] TEXT_SCALES = {1f, 0.75f, 0.6f};
     private static final int BOLT_CLEAR = 10;
     private static final int TEXT = 0xE0E0E0, DIM_TEXT = 0x9A9A9A, NOTE = 0xA8A8A8, TITLE = 0xFFFFFF;
@@ -36,7 +36,7 @@ public final class ModeScreen extends Screen {
     private final ModeStage stage = new ModeStage();
     private final long openedAt = Util.getMillis();
     private HwMode selected = HwMode.STANDARD;
-    private @Nullable HwMode hovered, shownLogged;
+    private @Nullable HwMode hovered, lastLogged;
     private boolean movedSincePick;
     private int textTop, noHoverFrom;
     private final int[] centres = new int[2], columns = new int[2];
@@ -63,22 +63,22 @@ public final class ModeScreen extends Screen {
 
     @Override
     protected void init() {
-        int bandTop = ModeStage.bandTop(0, height), room = height - BOTTOM - bandTop - 2 * BAND_PAD;
-        columns(bandTop);
+        int bandTop = ModeStage.bandTop(0, height);
+        int room = height - BOTTOM - bandTop - 2 * BAND_PAD;
+        layOutColumns(bandTop);
         for (float scale : TEXT_SCALES) {
             textScale = scale;
             if (textHeight() <= room) break;
         }
         textTop = bandTop + BAND_PAD;
         stage.frame(TITLE_BOTTOM, bandTop - ART_GAP);
-        int end = textTop + textHeight() + BAND_PAD;
-        stage.bandEnds(end, end);
-        noHoverFrom = end;
+        int bandBottom = textTop + textHeight() + BAND_PAD;
+        stage.bandEnds(bandBottom, bandBottom);
+        noHoverFrom = bandBottom;
         addRenderableWidget(Button.builder(Component.translatable(KEY + "confirm"), b -> confirm())
                 .bounds(width / 2 - 60, height - 26, 120, 20).build());
     }
 
-    /** null is a gap between lines. */
     private List<FormattedCharSequence> lines(HwMode mode, boolean colour) {
         List<FormattedCharSequence> all = new ArrayList<>();
         for (int i = 1; i <= LINES; i++) {
@@ -93,14 +93,14 @@ public final class ModeScreen extends Screen {
         return all;
     }
 
-    private void columns(int bandTop) {
+    private void layOutColumns(int bandTop) {
         int nearest = width, furthest = 0;
         float reach = ModeStage.pushReach(width);
         for (int row = bandTop; row < height; row++) {
             nearest = Math.min(nearest, ModeStage.boltX(0, width, height, row, -reach));
             furthest = Math.max(furthest, ModeStage.boltX(0, width, height, row, reach));
         }
-        int[][] spans = {{SIDE, nearest - BOLT_CLEAR}, {furthest + BOLT_CLEAR, width - SIDE}};
+        int[][] spans = {{SIDE_MARGIN, nearest - BOLT_CLEAR}, {furthest + BOLT_CLEAR, width - SIDE_MARGIN}};
         int shared = Math.max(60, Math.min(MAX_COLUMN, Math.min(spans[0][1] - spans[0][0], spans[1][1] - spans[1][0])));
         for (int i = 0; i < 2; i++) {
             centres[i] = (spans[i][0] + spans[i][1]) / 2;
@@ -109,14 +109,14 @@ public final class ModeScreen extends Screen {
     }
 
     private int textHeight() {
-        return font.lineHeight + NAME_GAP + Math.max(rows(HwMode.STANDARD), rows(HwMode.PROGRESSION));
+        return font.lineHeight + NAME_GAP + Math.max(linesHeight(HwMode.STANDARD), linesHeight(HwMode.PROGRESSION));
     }
 
     private float lineStep() {
         return font.lineHeight * textScale;
     }
 
-    private int rows(HwMode mode) {
+    private int linesHeight(HwMode mode) {
         float height = 0;
         for (FormattedCharSequence line : lines(mode, true)) height += line == null ? LINE_GAP : lineStep();
         return Math.round(height);
@@ -126,15 +126,14 @@ public final class ModeScreen extends Screen {
         return centres[mode == HwMode.STANDARD ? 0 : 1];
     }
 
-    /** The hovered half, otherwise the picked one. A pick shows until the pointer moves again. */
     private HwMode shown(int mouseX, int mouseY) {
         hovered = null;
         if (movedSincePick && mouseX >= 0 && mouseX < width && mouseY >= 0 && mouseY < noHoverFrom) {
             hovered = stage.sideAt(mouseX, mouseY);
         }
         HwMode shown = hovered != null ? hovered : selected;
-        if (shown != shownLogged) {
-            shownLogged = shown;
+        if (shown != lastLogged) {
+            lastLogged = shown;
             Wormholes.LOGGER.debug("Mode screen: {} in colour, {} grey (picked {}, hovering {})", shown,
                     shown == HwMode.STANDARD ? HwMode.PROGRESSION : HwMode.STANDARD, selected, hovered);
         }
@@ -185,7 +184,6 @@ public final class ModeScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        // the picture covers the whole screen
     }
 
     @Override
@@ -194,7 +192,7 @@ public final class ModeScreen extends Screen {
         stage.draw(g, 0, 0, width, height, shown, (Util.getMillis() - openedAt) / 1000f, mouseX, mouseY);
 
         int titleWidth = font.width(title);
-        plate(g, width / 2 - titleWidth / 2 - PAD - 2, 1, width / 2 + titleWidth / 2 + PAD + 2, 4 + font.lineHeight + 3);
+        plate(g, width / 2 - titleWidth / 2 - PLATE_PAD - 2, 1, width / 2 + titleWidth / 2 + PLATE_PAD + 2, 4 + font.lineHeight + 3);
         g.drawCenteredString(font, title, width / 2, 5, TITLE);
 
         for (HwMode mode : HwMode.values()) {
@@ -202,7 +200,7 @@ public final class ModeScreen extends Screen {
             Component name = Component.translatable(mode.translationKey());
             if (mode == selected) name = name.copy().withStyle(ChatFormatting.YELLOW, ChatFormatting.UNDERLINE);
             else if (mode != shown) name = name.copy().withStyle(ChatFormatting.GRAY);
-            int nameTop = textTop + (textHeight() - (font.lineHeight + NAME_GAP + rows(mode))) / 2;
+            int nameTop = textTop + (textHeight() - (font.lineHeight + NAME_GAP + linesHeight(mode))) / 2;
             g.drawCenteredString(font, name, centre, nameTop, TITLE);
             float y = nameTop + font.lineHeight + NAME_GAP;
             for (FormattedCharSequence line : lines(mode, mode == shown)) {
@@ -221,19 +219,19 @@ public final class ModeScreen extends Screen {
 
         Component note = Component.translatable(KEY + "note");
         int noteWidth = font.width(note);
-        plate(g, width / 2 - noteWidth / 2 - PAD - 2, height - 41, width / 2 + noteWidth / 2 + PAD + 2, height - 28);
+        plate(g, width / 2 - noteWidth / 2 - PLATE_PAD - 2, height - 41, width / 2 + noteWidth / 2 + PLATE_PAD + 2, height - 28);
         g.drawCenteredString(font, note, width / 2, height - 38, NOTE);
         super.render(g, mouseX, mouseY, partialTick);
     }
 
     private static void plate(GuiGraphics g, int x0, int y0, int x1, int y1) {
-        for (int i = 0; i < STEPS; i++) {
-            int a = x0 + i * 2, b = y0 + i * 2, c = x1 - i * 2, d = y1 - i * 2;
-            if (c - a < 6 || d - b < 6) break;
+        for (int i = 0; i < PLATE_STEPS; i++) {
+            int left = x0 + i * 2, top = y0 + i * 2, right = x1 - i * 2, bottom = y1 - i * 2;
+            if (right - left < 6 || bottom - top < 6) break;
             int colour = (i == 0 ? 0x50 : 0x48) << 24 | 0x05040A;
-            g.fill(a + 2, b, c - 2, d, colour);
-            g.fill(a, b + 2, a + 2, d - 2, colour);
-            g.fill(c - 2, b + 2, c, d - 2, colour);
+            g.fill(left + 2, top, right - 2, bottom, colour);
+            g.fill(left, top + 2, left + 2, bottom - 2, colour);
+            g.fill(right - 2, top + 2, right, bottom - 2, colour);
         }
     }
 }

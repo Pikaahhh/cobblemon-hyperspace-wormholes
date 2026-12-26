@@ -20,10 +20,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.function.Supplier;
 
-/**
- * A block tint is one colour for the whole block, so this cuts each face into strips and colours their corners
- * by height for a smooth gradient.
- */
+/** Colours Luminescent Ice with a smooth gradient by height. */
 public final class LuminescentIceModel extends ForwardingBakedModel {
     private static final int BANDS = 4;
     private static final float EPSILON = 1.0e-4f;
@@ -75,19 +72,20 @@ public final class LuminescentIceModel extends ForwardingBakedModel {
             emitter.colorIndex(-1).emit();
             return;
         }
-        for (float from = low; from < high - EPSILON; ) {
+        float from = low;
+        while (from < high - EPSILON) {
             float to = Math.min(high, ((float) Math.floor(from * BANDS + EPSILON) + 1) / BANDS);
             emitter.fromVanilla(quad, material, face);
             for (int v = 0; v < 4; v++) {
                 float[] self = corners[v];
-                float[] other = corners[partner(corners, v)];
-                boolean top = self[1] > other[1];
-                float[] bottom = top ? other : self;
-                float[] upper = top ? self : other;
-                float y = top ? to : from;
+                float[] other = corners[verticalNeighbour(corners, v)];
+                boolean isTop = self[1] > other[1];
+                float[] bottom = isTop ? other : self;
+                float[] top = isTop ? self : other;
+                float y = isTop ? to : from;
                 float t = (y - low) / (high - low);
-                emitter.pos(v, Mth.lerp(t, bottom[0], upper[0]), y, Mth.lerp(t, bottom[2], upper[2]));
-                emitter.uv(v, Mth.lerp(t, bottom[3], upper[3]), Mth.lerp(t, bottom[4], upper[4]));
+                emitter.pos(v, Mth.lerp(t, bottom[0], top[0]), y, Mth.lerp(t, bottom[2], top[2]));
+                emitter.uv(v, Mth.lerp(t, bottom[3], top[3]), Mth.lerp(t, bottom[4], top[4]));
                 emitter.color(v, LuminescentIce.colour(blockY + y));
             }
             emitter.colorIndex(-1).emit();
@@ -95,11 +93,12 @@ public final class LuminescentIceModel extends ForwardingBakedModel {
         }
     }
 
-    private static int partner(float[][] corners, int v) {
-        for (int o = 0; o < 4; o++) {
-            if (o != v && Math.abs(corners[o][0] - corners[v][0]) < EPSILON && Math.abs(corners[o][2] - corners[v][2]) < EPSILON
-                    && Math.abs(corners[o][1] - corners[v][1]) >= EPSILON) {
-                return o;
+    private static int verticalNeighbour(float[][] corners, int v) {
+        for (int other = 0; other < 4; other++) {
+            if (other != v && Math.abs(corners[other][0] - corners[v][0]) < EPSILON
+                    && Math.abs(corners[other][2] - corners[v][2]) < EPSILON
+                    && Math.abs(corners[other][1] - corners[v][1]) >= EPSILON) {
+                return other;
             }
         }
         return v;

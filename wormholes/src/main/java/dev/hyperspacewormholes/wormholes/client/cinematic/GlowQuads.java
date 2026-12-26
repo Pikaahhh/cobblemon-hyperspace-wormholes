@@ -56,7 +56,6 @@ final class GlowQuads {
         size = o + VERTEX;
     }
 
-    /** Uses the middle of the glow texture. */
     void quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float r, float g, float bl, float alphaA, float alphaB, float alphaC, float alphaD) {
         vertex(a, 0.5f, 0.5f, r, g, bl, alphaA);
         vertex(b, 0.5f, 0.5f, r, g, bl, alphaB);
@@ -71,13 +70,11 @@ final class GlowQuads {
         vertex(d, 0, 0, r, g, bl, alpha);
     }
 
-    /** Drawn whatever its size and alpha. */
     void sprite(Vec3 at, double size, float r, float g, float b, float alpha) {
         Vec3 rx = right.scale(size), uy = up.scale(size);
         textured(at.subtract(rx).subtract(uy), at.add(rx).subtract(uy), at.add(rx).add(uy), at.subtract(rx).add(uy), r, g, b, alpha);
     }
 
-    /** Skipped when it would barely show. */
     void billboard(Vec3 at, double size, float r, float g, float b, float alpha) {
         if (alpha <= 0.002f || size <= 0) return;
         sprite(at, size, r, g, b, alpha);

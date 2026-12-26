@@ -18,10 +18,7 @@ import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * A spatial distortion or portal on a wall. It isn't saved; the distortion is, and puts its rift back when the
- * chunk loads.
- */
+/** The entity for a spatial distortion or portal on a wall. */
 public class Rift extends Entity {
     public static final EntityType<Rift> TYPE = register("rift", EntityType.Builder.<Rift>of(Rift::new, MobCategory.MISC)
             .sized(0.5f, 0.5f).fireImmune().noSave().noSummon().clientTrackingRange(10).updateInterval(20));
@@ -67,7 +64,6 @@ public class Rift extends Entity {
         return spawn(level, base, normal, true, level.getGameTime() - (unstable ? SPLICE_HEAD_START : 0), unstable, Component.empty());
     }
 
-    /** Already fully open, for the one you've just stepped out of. */
     public static Rift opened(ServerLevel level, Vec3 base, Vec3 normal, boolean unstable) {
         return spawn(level, base, normal, true, level.getGameTime() - OPENING, unstable, Component.empty());
     }
@@ -96,7 +92,6 @@ public class Rift extends Entity {
         builder.define(LABEL, Component.empty());
     }
 
-    /** Never goes backwards, as a server stall lets the client's clock run ahead and then pulls it back. */
     float steady(float time) {
         if (since() != shownSince) {
             shownSince = since();

@@ -9,11 +9,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * What a trainer's boss bar shows. entityId is the real entity, not a battle copy. name is a translation key or
- * plain text, hp is a fraction, stages leaves out zeroes, and status is Showdown's id ("par", "brn", "tox"...)
- * or empty.
- */
+/** Sends what a boss's health bar shows to the client. */
 public record BossHudPayload(int entityId, String name, int level, float hp, Map<String, Integer> stages, boolean shown,
                              String status)
         implements CustomPacketPayload {
@@ -28,8 +24,9 @@ public record BossHudPayload(int entityId, String name, int level, float hp, Map
         STAGES.encode(buf, p.stages());
         ByteBufCodecs.BOOL.encode(buf, p.shown());
         ByteBufCodecs.STRING_UTF8.encode(buf, p.status());
-    }, buf -> new BossHudPayload(ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
-            ByteBufCodecs.FLOAT.decode(buf), STAGES.decode(buf), ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf)));
+    }, buf -> new BossHudPayload(ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf),
+            ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.FLOAT.decode(buf), STAGES.decode(buf),
+            ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.STRING_UTF8.decode(buf)));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

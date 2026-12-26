@@ -8,10 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * The minimap's radar would give away the Pokemon waiting as a shadow. Both the typed render and its bridge are
- * hooked.
- */
+/** Hides Xaero's minimap in Ultra Space. */
 @Pseudo
 @Mixin(targets = "xaero.hud.minimap.module.MinimapRenderer", remap = false)
 public class UltraNoXaeroMinimapMixin {

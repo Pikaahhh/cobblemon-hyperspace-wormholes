@@ -23,16 +23,13 @@ import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
-/**
- * The settings page for GameplayConfig. A box that's left alone keeps the exact value from the file, since the
- * boxes only show two decimals.
- */
+/** The settings screen for the mod's gameplay config. */
 public final class GameplayConfigScreen extends Screen {
     private static final String KEY = "config.hyperspace_wormholes.";
     private static final int ROW = 24, BOX_WIDTH = 64, ROW_WIDTH = 340, BUTTON_WIDTH = 100, FOOTER = 58, HEADER = 34, TIP_WIDTH = 240;
 
     private final Screen parent;
-    private final List<Consumer<GameplayConfig>> reads = new ArrayList<>();
+    private final List<Runnable> readers = new ArrayList<>();
     private GameplayConfig shown;
     private Rows rows;
 
@@ -74,73 +71,75 @@ public final class GameplayConfigScreen extends Screen {
 
     @Override
     protected void init() {
-        reads.clear();
+        readers.clear();
         rows = addRenderableWidget(new Rows(minecraft, width, height - HEADER - FOOTER, HEADER));
-        GameplayConfig c = shown;
+        GameplayConfig config = shown;
         heading("modes", null);
-        toggle("showModeScreen", c.showModeScreen, value -> shown.showModeScreen = value);
+        toggle("showModeScreen", config.showModeScreen, value -> shown.showModeScreen = value);
         heading("bosses", null);
-        whole("hoopaPity", c.hoopaPity, value -> shown.hoopaPity = value);
-        whole("necrozmaPity", c.necrozmaPity, value -> shown.necrozmaPity = value);
+        wholeNumber("hoopaPity", config.hoopaPity, value -> shown.hoopaPity = value);
+        wholeNumber("necrozmaPity", config.necrozmaPity, value -> shown.necrozmaPity = value);
         heading("wormholes", null);
         for (int i = 0; i < GameplayConfig.RING_TIERS; i++) {
             int rings = i;
-            decimal("shiny" + rings, c.wormholeShinyOneIn.get(rings), value -> shown.wormholeShinyOneIn.set(rings, value));
+            decimal("shiny" + rings, config.wormholeShinyOneIn.get(rings), value -> shown.wormholeShinyOneIn.set(rings, value));
         }
-        decimal("legendaryShiny", c.wormholeLegendaryShinyOneIn, value -> shown.wormholeLegendaryShinyOneIn = value);
-        decimal("ultraBeastShiny", c.wormholeUltraBeastShinyOneIn, value -> shown.wormholeUltraBeastShinyOneIn = value);
+        decimal("legendaryShiny", config.wormholeLegendaryShinyOneIn, value -> shown.wormholeLegendaryShinyOneIn = value);
+        decimal("ultraBeastShiny", config.wormholeUltraBeastShinyOneIn, value -> shown.wormholeUltraBeastShinyOneIn = value);
         heading("rarity", tip("rarity"));
-        decimal("legendaryChance", c.wormholeLegendaryChanceMultiplier, value -> shown.wormholeLegendaryChanceMultiplier = value);
+        decimal("legendaryChance", config.wormholeLegendaryChanceMultiplier, value -> shown.wormholeLegendaryChanceMultiplier = value);
         for (String colour : GameplayConfig.COLOURS) {
-            decimal("colour." + colour, c.colourWeight(colour), value -> shown.wormholeColourWeights.put(colour, value));
+            decimal("colour." + colour, config.colourWeight(colour), value -> shown.wormholeColourWeights.put(colour, value));
         }
         for (int i = 0; i < GameplayConfig.RING_TIERS; i++) {
             int rings = i;
-            decimal("rings" + rings, c.wormholeRingWeights[rings], value -> shown.wormholeRingWeights[rings] = value);
+            decimal("rings" + rings, config.wormholeRingWeights[rings], value -> shown.wormholeRingWeights[rings] = value);
         }
         heading("ultraBeasts", tip("ultraBeasts"));
-        for (String beast : ultraBeasts(c)) {
+        for (String beast : ultraBeasts(config)) {
             Component name = Component.translatableWithFallback("cobblemon.species." + beast + ".name", beast);
-            decimal(name, Component.translatable(KEY + "ultraBeast.tip", name), c.ultraBeastWeight(beast),
+            decimal(name, Component.translatable(KEY + "ultraBeast.tip", name), config.ultraBeastWeight(beast),
                     value -> shown.ultraBeastWorldWeights.put(beast, value));
         }
-        decimal("progressionBeatenUltraBeast", c.progressionBeatenUltraBeastWeight, value -> shown.progressionBeatenUltraBeastWeight = value);
+        decimal("progressionBeatenUltraBeast", config.progressionBeatenUltraBeastWeight,
+                value -> shown.progressionBeatenUltraBeastWeight = value);
         heading("legendaries", tip("legendaries"));
-        toggle("bossCatches", c.bossCatches, value -> shown.bossCatches = value);
-        toggle("cosmogSummon", c.cosmogSummon, value -> shown.cosmogSummon = value);
-        monuments(c);
+        toggle("bossCatches", config.bossCatches, value -> shown.bossCatches = value);
+        toggle("cosmogSummon", config.cosmogSummon, value -> shown.cosmogSummon = value);
+        monuments(config);
         heading("hyperspace", null);
-        decimal("hyperspaceLegendaryShiny", c.hyperspaceLegendaryShinyOneIn, value -> shown.hyperspaceLegendaryShinyOneIn = value);
+        decimal("hyperspaceLegendaryShiny", config.hyperspaceLegendaryShinyOneIn, value -> shown.hyperspaceLegendaryShinyOneIn = value);
         heading("standardStars", tip("standardStars"));
         for (int i = 0; i < GameplayConfig.STARS; i++) {
             int star = i;
-            whole(Component.translatable(KEY + "star", star + 1), Component.translatable(KEY + "standardStar.tip", star + 1),
-                    c.standardDistortionStarWeights[star], value -> shown.standardDistortionStarWeights[star] = value);
+            wholeNumber(Component.translatable(KEY + "star", star + 1), Component.translatable(KEY + "standardStar.tip", star + 1),
+                    config.standardDistortionStarWeights[star], value -> shown.standardDistortionStarWeights[star] = value);
         }
         heading("stars", tip("stars"));
         for (int i = 0; i < GameplayConfig.STARS; i++) {
             int star = i;
-            whole(Component.translatable(KEY + "star", star + 1), Component.translatable(KEY + "star.tip", star + 1),
-                    c.distortionStarWeights[star], value -> shown.distortionStarWeights[star] = value);
+            wholeNumber(Component.translatable(KEY + "star", star + 1), Component.translatable(KEY + "star.tip", star + 1),
+                    config.distortionStarWeights[star], value -> shown.distortionStarWeights[star] = value);
         }
         heading("donuts", tip("donuts"));
-        decimal("sparkling", c.sparklingPowerMultiplier, value -> shown.sparklingPowerMultiplier = value);
-        decimal("alpha", c.alphaPowerMultiplier, value -> shown.alphaPowerMultiplier = value);
-        decimal("humungo", c.humungoPowerMultiplier, value -> shown.humungoPowerMultiplier = value);
-        decimal("teensy", c.teensyPowerMultiplier, value -> shown.teensyPowerMultiplier = value);
-        decimal("item", c.itemPowerMultiplier, value -> shown.itemPowerMultiplier = value);
-        decimal("bigHaul", c.bigHaulPowerMultiplier, value -> shown.bigHaulPowerMultiplier = value);
-        decimal("encounter", c.encounterPowerMultiplier, value -> shown.encounterPowerMultiplier = value);
-        decimal("catching", c.catchingPowerMultiplier, value -> shown.catchingPowerMultiplier = value);
+        decimal("sparkling", config.sparklingPowerMultiplier, value -> shown.sparklingPowerMultiplier = value);
+        decimal("alpha", config.alphaPowerMultiplier, value -> shown.alphaPowerMultiplier = value);
+        decimal("humungo", config.humungoPowerMultiplier, value -> shown.humungoPowerMultiplier = value);
+        decimal("teensy", config.teensyPowerMultiplier, value -> shown.teensyPowerMultiplier = value);
+        decimal("item", config.itemPowerMultiplier, value -> shown.itemPowerMultiplier = value);
+        decimal("bigHaul", config.bigHaulPowerMultiplier, value -> shown.bigHaulPowerMultiplier = value);
+        decimal("encounter", config.encounterPowerMultiplier, value -> shown.encounterPowerMultiplier = value);
+        decimal("catching", config.catchingPowerMultiplier, value -> shown.catchingPowerMultiplier = value);
 
         int y = height - FOOTER + 8, left = width / 2 - BUTTON_WIDTH * 3 / 2 - 4;
         addRenderableWidget(Button.builder(Component.translatable(KEY + "reset"), b -> {
             shown = GameplayConfig.defaults();
             rebuildWidgets();
         }).bounds(left, y, BUTTON_WIDTH, 20).build());
-        addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, b -> onClose()).bounds(left + BUTTON_WIDTH + 4, y, BUTTON_WIDTH, 20).build());
+        addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, b -> onClose())
+                .bounds(left + BUTTON_WIDTH + 4, y, BUTTON_WIDTH, 20).build());
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, b -> {
-            for (Consumer<GameplayConfig> read : reads) read.accept(shown);
+            readers.forEach(Runnable::run);
             GameplayConfig.save(shown, minecraft.getConnection() == null || minecraft.hasSingleplayerServer());
             onClose();
         }).bounds(left + (BUTTON_WIDTH + 4) * 2, y, BUTTON_WIDTH, 20).build());
@@ -150,10 +149,9 @@ public final class GameplayConfigScreen extends Screen {
         return Component.translatable(KEY + name + ".tip");
     }
 
-    /** The game's, then any others from the settings. In singleplayer the ones from datapacks are there too. */
-    private static List<String> ultraBeasts(GameplayConfig c) {
+    private static List<String> ultraBeasts(GameplayConfig config) {
         List<String> names = new ArrayList<>(GameplayConfig.ULTRA_BEASTS);
-        for (String name : c.ultraBeastWorldWeights.keySet()) {
+        for (String name : config.ultraBeastWorldWeights.keySet()) {
             if (!names.contains(name)) names.add(name);
         }
         for (UltraBeasts.Beast beast : UltraBeasts.table()) {
@@ -163,16 +161,18 @@ public final class GameplayConfigScreen extends Screen {
     }
 
     private void heading(String name, @Nullable Component tip) {
-        rows.add(new Row(Component.translatable(KEY + name).withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD, ChatFormatting.UNDERLINE), null, tip));
+        Component label = Component.translatable(KEY + name)
+                .withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD, ChatFormatting.UNDERLINE);
+        rows.add(new Row(label, null, tip));
     }
 
-    private void whole(String name, int value, IntConsumer set) {
-        whole(Component.translatable(KEY + name), tip(name), value, set);
+    private void wholeNumber(String name, int value, IntConsumer set) {
+        wholeNumber(Component.translatable(KEY + name), tip(name), value, set);
     }
 
-    private void whole(Component label, @Nullable Component tip, int value, IntConsumer set) {
+    private void wholeNumber(Component label, @Nullable Component tip, int value, IntConsumer set) {
         EditBox box = box(label, String.valueOf(value), "[0-9]*");
-        reads.add(c -> {
+        readers.add(() -> {
             try {
                 set.accept(Integer.parseInt(box.getValue()));
             } catch (NumberFormatException ignored) {
@@ -188,7 +188,7 @@ public final class GameplayConfigScreen extends Screen {
     private void decimal(Component label, @Nullable Component tip, double value, DoubleConsumer set) {
         String opened = value == Math.rint(value) ? String.valueOf((long) value) : String.format(Locale.ROOT, "%.2f", value);
         EditBox box = box(label, opened, "[0-9]*[.]?[0-9]*");
-        reads.add(c -> {
+        readers.add(() -> {
             if (box.getValue().equals(opened)) return;
             try {
                 set.accept(Double.parseDouble(box.getValue()));
@@ -212,17 +212,17 @@ public final class GameplayConfigScreen extends Screen {
             on[0] = !on[0];
             b.setMessage(CommonComponents.optionStatus(on[0]));
         }).size(BOX_WIDTH, 18).build();
-        reads.add(c -> set.accept(on[0]));
+        readers.add(() -> set.accept(on[0]));
         rows.add(new Row(Component.translatable(KEY + name), button, tip(name)));
     }
 
-    private void monuments(GameplayConfig c) {
-        boolean[] both = {!c.leaveToMonuments()};
+    private void monuments(GameplayConfig config) {
+        boolean[] both = {!config.leaveToMonuments()};
         Button button = Button.builder(monumentsLabel(both[0]), b -> {
             both[0] = !both[0];
             b.setMessage(monumentsLabel(both[0]));
         }).size(BOX_WIDTH, 18).build();
-        reads.add(config -> config.legendaryMonuments = both[0] ? GameplayConfig.BOTH : GameplayConfig.MONUMENTS);
+        readers.add(() -> shown.legendaryMonuments = both[0] ? GameplayConfig.BOTH : GameplayConfig.MONUMENTS);
         rows.add(new Row(Component.translatable(KEY + "monuments"), button, tip("monuments")));
     }
 
@@ -254,9 +254,12 @@ public final class GameplayConfigScreen extends Screen {
         }
 
         @Override
-        public void render(GuiGraphics graphics, int index, int top, int left, int width, int height, int mouseX, int mouseY, boolean hovered, float partialTick) {
+        public void render(GuiGraphics graphics, int index, int top, int left, int width, int height, int mouseX, int mouseY,
+                           boolean hovered, float partialTick) {
             graphics.drawString(font, label, left, top + 6, 0xFFFFFF);
-            if (tip != null && hovered && mouseX >= left && mouseX < left + font.width(label)) setTooltipForNextRenderPass(font.split(tip, TIP_WIDTH));
+            if (tip != null && hovered && mouseX >= left && mouseX < left + font.width(label)) {
+                setTooltipForNextRenderPass(font.split(tip, TIP_WIDTH));
+            }
             if (widget == null) return;
             widget.setPosition(left + width - BOX_WIDTH, top + 1);
             widget.render(graphics, mouseX, mouseY, partialTick);

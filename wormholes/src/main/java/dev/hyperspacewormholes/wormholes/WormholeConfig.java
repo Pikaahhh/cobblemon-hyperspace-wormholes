@@ -9,10 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
-/**
- * config/hyperspace_wormholes.json: which Pokemon can be ridden into a wormhole, and whether wormholes use the
- * game's colours or difficulty colours.
- */
+/** The config for wormhole mounts and wormhole colours. */
 public final class WormholeConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static WormholeConfig instance = new WormholeConfig();

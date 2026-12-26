@@ -17,13 +17,14 @@ import net.minecraft.world.item.TooltipFlag;
 
 import java.util.List;
 
-/** Fills up from wormhole trips and the Item Analyser. A full one calls a Cosmog with a golden apple. */
+/** The Cosmic Jar item, which fills with energy and can summon a Cosmog. */
 public final class CosmicJar extends Item {
     public static final int CAPACITY = 4;
 
     public static final DataComponentType<Integer> ENERGY = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE,
             Wormholes.id("cosmic_energy"),
-            DataComponentType.<Integer>builder().persistent(Codec.intRange(0, CAPACITY)).networkSynchronized(ByteBufCodecs.VAR_INT).build());
+            DataComponentType.<Integer>builder().persistent(Codec.intRange(0, CAPACITY))
+                    .networkSynchronized(ByteBufCodecs.VAR_INT).build());
     public static final CosmicJar ITEM = Registry.register(BuiltInRegistries.ITEM, Wormholes.id("cosmic_jar"),
             new CosmicJar(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
 

@@ -6,6 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
+/** Starts the white warp flash on the client. */
 public record WarpFlashPayload(int ticks) implements CustomPacketPayload {
     public static final Type<WarpFlashPayload> TYPE = new Type<>(Wormholes.id("warp_flash"));
     public static final StreamCodec<ByteBuf, WarpFlashPayload> CODEC = StreamCodec.composite(

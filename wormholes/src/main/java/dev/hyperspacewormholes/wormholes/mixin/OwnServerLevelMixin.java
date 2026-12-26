@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Opens the scope of a player's own Pokemon while it ticks, and makes its particles and drops theirs. */
+/** Keeps the particles and drops of a player's own Pokemon to that player. */
 @Mixin(ServerLevel.class)
 public abstract class OwnServerLevelMixin {
     @Inject(method = "tickNonPassenger", at = @At("HEAD"))

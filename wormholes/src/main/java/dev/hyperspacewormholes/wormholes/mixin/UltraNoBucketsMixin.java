@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** No buckets in Ultra Space, except in creative. */
+/** Stops players from using buckets in Ultra Space. */
 @Mixin(BucketItem.class)
 public class UltraNoBucketsMixin {
     @Inject(method = "use", at = @At("HEAD"), cancellable = true)

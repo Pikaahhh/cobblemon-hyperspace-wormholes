@@ -7,13 +7,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * The server only sends a sound to players within the event's range, 16 blocks by default, so anyone further
- * away from a battle would hear nothing.
- */
+/** Lets players hear battle sounds from further away. */
 @Mixin(SoundEvent.class)
 public abstract class BattleSoundRangeMixin {
-    private static final float HEARING = 48;
+    private static final float HEARING_RANGE = 48;
 
     @Inject(method = "getRange", at = @At("RETURN"), cancellable = true)
     private void hyperspace_wormholes$battleSoundRange(float volume, CallbackInfoReturnable<Float> cir) {
@@ -22,7 +19,7 @@ public abstract class BattleSoundRangeMixin {
         String path = id.getPath();
         if (path.startsWith("move.") || path.startsWith("impact.") || path.startsWith("status.")
                 || path.startsWith("pokemon.") && path.endsWith(".cry")) {
-            cir.setReturnValue(Math.max(cir.getReturnValueF(), HEARING));
+            cir.setReturnValue(Math.max(cir.getReturnValueF(), HEARING_RANGE));
         }
     }
 }

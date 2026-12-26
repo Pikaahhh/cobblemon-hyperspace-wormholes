@@ -27,10 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Ultra Necrozma's power-up and defeat scenes. The defeat waits at DEFEAT_FORM until the server has changed it
- * back to base Necrozma.
- */
+/** Plays Ultra Necrozma's power-up and defeat cutscenes. */
 public final class NecrozmaSceneCinematic {
     public static final float FRAMES_PER_TICK = 1.5f;
     public static final int POWER_UP_END = 409, DEFEAT_END = 410, DEFEAT_FORM = 297, DEFEAT_WAIT = 120, MEGA_FROM = 162;
@@ -236,9 +233,9 @@ public final class NecrozmaSceneCinematic {
     }
 
     private static void rebase(PokemonEntity necrozma) {
-        // zero deltas decode to the last position the server sent
         Vec3 synced = necrozma.getPositionCodec().decode(0, 0, 0);
-        if (Math.abs(synced.x - base.x) < REBASE && Math.abs(synced.z - base.z) < REBASE && Math.abs(synced.y - base.y) < 2 * REBASE) return;
+        if (Math.abs(synced.x - base.x) < REBASE && Math.abs(synced.z - base.z) < REBASE
+                && Math.abs(synced.y - base.y) < 2 * REBASE) return;
         Vec3 moved = onFloor(synced);
         if (moved.distanceTo(base) < REBASE) return;
         base = moved;
@@ -330,7 +327,7 @@ public final class NecrozmaSceneCinematic {
 
     private record View(Vec3 pos, float yaw, float pitch, float roll, float fov, Vec3 subject) {}
 
-    private static View raw(CinematicScene s, double frame) {
+    private static View gameView(CinematicScene s, double frame) {
         boolean powerUp = kind == NecrozmaScenePayload.POWER_UP;
         float[] at = powerUp ? s.smoothSample(frame) : s.sample(frame);
         double scale = s.scale(frame) * sizeFactor;
@@ -363,7 +360,7 @@ public final class NecrozmaSceneCinematic {
     }
 
     private static double keepAt(CinematicScene s, int frame) {
-        View v = raw(s, frame);
+        View v = gameView(s, frame);
         return Fx.keep(v.pos, v.subject, MIN_KEEP);
     }
 
@@ -372,7 +369,7 @@ public final class NecrozmaSceneCinematic {
         if (s == null || Minecraft.getInstance().level == null) return null;
         double frame = frame(partialTick);
         if (frame == cachedFrame && cached != null) return cached;
-        View v = raw(s, frame);
+        View v = gameView(s, frame);
         double keep = keepFor(s, frame);
         Vec3 pos = keep >= 1 ? v.pos : v.subject.add(v.pos.subtract(v.subject).scale(keep));
         double fov = keep >= 1 ? v.fov : Math.min(MAX_FOV, 2 * Math.toDegrees(Math.atan(Math.tan(Math.toRadians(v.fov) / 2) / keep)));

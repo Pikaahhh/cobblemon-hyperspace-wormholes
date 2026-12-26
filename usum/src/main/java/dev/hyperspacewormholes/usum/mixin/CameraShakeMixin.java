@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Only while a battle's screen is up. Optional, so a camera mod that changes this method just loses the shake. */
+/** Shakes the camera while a battle's screen is up. */
 @Mixin(Camera.class)
 public abstract class CameraShakeMixin {
     @Shadow

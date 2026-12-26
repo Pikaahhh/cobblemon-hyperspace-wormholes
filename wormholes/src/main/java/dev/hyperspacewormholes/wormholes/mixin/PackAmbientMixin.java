@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Iris's nightVision uniform is how shader packs find out about our dimensions' light (ShaderPacks.ambient). */
+/** Passes our dimensions' ambient light to Iris shader packs. */
 @Pseudo
 @Mixin(targets = "net.irisshaders.iris.uniforms.CommonUniforms", remap = false)
 public abstract class PackAmbientMixin {

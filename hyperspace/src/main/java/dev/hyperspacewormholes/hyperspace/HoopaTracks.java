@@ -12,10 +12,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/**
- * Moves Hoopa's rings on the client. The server sends every pose up front, since one packet every couple of
- * ticks stutters.
- */
+/** Moves Hoopa's rings smoothly on the client. */
 public final class HoopaTracks {
     private static final int WAIT = 40;
     private static final List<Playing> playing = new ArrayList<>();
@@ -35,7 +32,8 @@ public final class HoopaTracks {
     }
 
     public static void register() {
-        ClientPlayNetworking.registerGlobalReceiver(HoopaSummon.Track.TYPE, (payload, context) -> playing.add(new Playing(payload.entity(), payload.poses())));
+        ClientPlayNetworking.registerGlobalReceiver(HoopaSummon.Track.TYPE,
+                (payload, context) -> playing.add(new Playing(payload.entity(), payload.poses())));
         ClientTickEvents.START_CLIENT_TICK.register(mc -> {
             if (mc.level == null) {
                 playing.clear();
@@ -43,19 +41,20 @@ public final class HoopaTracks {
             }
             if (mc.isPaused()) return;
             for (Iterator<Playing> it = playing.iterator(); it.hasNext(); ) {
-                Playing p = it.next();
-                Entity entity = mc.level.getEntity(p.entity);
+                Playing track = it.next();
+                Entity entity = mc.level.getEntity(track.entity);
                 if (!(entity instanceof Display display)) {
-                    // the payload can get here before the ring does
-                    if (++p.waited > WAIT || p.at > 0) it.remove();
+                    if (++track.waited > WAIT || track.at > 0) it.remove();
                     continue;
                 }
-                float[] f = p.poses;
-                int i = p.at;
-                HoopaFeed.pose(display, new Transformation(new Vector3f(f[i], f[i + 1], f[i + 2]), new Quaternionf(f[i + 3], f[i + 4], f[i + 5], f[i + 6]),
-                        new Vector3f(f[i + 7], f[i + 7], f[i + 7]), new Quaternionf()), 1);
-                p.at += HoopaSummon.POSE;
-                if (p.at >= f.length) it.remove();
+                float[] poses = track.poses;
+                int i = track.at;
+                Vector3f position = new Vector3f(poses[i], poses[i + 1], poses[i + 2]);
+                Quaternionf turn = new Quaternionf(poses[i + 3], poses[i + 4], poses[i + 5], poses[i + 6]);
+                float size = poses[i + 7];
+                HoopaFeed.pose(display, new Transformation(position, turn, new Vector3f(size, size, size), new Quaternionf()), 1);
+                track.at += HoopaSummon.POSE;
+                if (track.at >= poses.length) it.remove();
             }
         });
     }

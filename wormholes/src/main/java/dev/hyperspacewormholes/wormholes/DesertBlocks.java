@@ -11,7 +11,7 @@ import net.minecraft.world.level.material.MapColor;
 
 import java.util.function.Function;
 
-/** The Ultra Desert's blocks. They have no items; they come from world generation and /setblock. */
+/** Registers the Ultra Desert's blocks. */
 public final class DesertBlocks {
     public static final Block WHITE_SAND = block("white_sand", p -> new ColoredFallingBlock(new ColorRGBA(0xE4DFD3), p),
             BlockBehaviour.Properties.ofFullCopy(Blocks.SAND).mapColor(MapColor.SNOW));

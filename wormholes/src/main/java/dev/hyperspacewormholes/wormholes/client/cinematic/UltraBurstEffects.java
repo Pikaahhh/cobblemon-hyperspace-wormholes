@@ -14,7 +14,7 @@ import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.smooth;
 import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.tint;
 import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.window;
 
-/** The light of the Ultra Burst cutscene, on the game's own frames. */
+/** The light and particles of the Ultra Burst cutscene. */
 public final class UltraBurstEffects {
     private static final int STREAKS = 18, TRAIL = 12, SHARDS = 70;
     private static final int[] SHARD_COLOURS = {0xFF6FD8, 0x6FF2FF, 0x9CFF7A, 0xFFF06A, 0xB58CFF, 0xFFFFFF};
@@ -27,14 +27,16 @@ public final class UltraBurstEffects {
         RandomSource random = RandomSource.create(dawn ? 791 : 792);
         streaks = new float[STREAKS][];
         for (int i = 0; i < STREAKS; i++) {
-            Vector3f axis = new Vector3f(random.nextFloat() - 0.5f, random.nextFloat() * 0.6f + 0.2f, random.nextFloat() - 0.5f).normalize();
+            Vector3f axis = new Vector3f(random.nextFloat() - 0.5f, random.nextFloat() * 0.6f + 0.2f,
+                    random.nextFloat() - 0.5f).normalize();
             streaks[i] = new float[]{axis.x, axis.y, axis.z, random.nextFloat() * Mth.TWO_PI,
                     (0.07f + random.nextFloat() * 0.08f) * (random.nextBoolean() ? 1 : -1), 0.55f + random.nextFloat() * 0.45f,
                     random.nextFloat() * 170, 35 + random.nextFloat() * 30};
         }
         shards = new float[SHARDS][];
         for (int i = 0; i < SHARDS; i++) {
-            Vector3f dir = new Vector3f((float) random.nextGaussian(), (float) random.nextGaussian() * 0.6f + 0.2f, (float) random.nextGaussian()).normalize();
+            Vector3f dir = new Vector3f((float) random.nextGaussian(), (float) random.nextGaussian() * 0.6f + 0.2f,
+                    (float) random.nextGaussian()).normalize();
             int colour = SHARD_COLOURS[random.nextInt(SHARD_COLOURS.length)];
             shards[i] = new float[]{dir.x, dir.y, dir.z, 0.22f + random.nextFloat() * 0.3f, 300 + random.nextFloat() * 40,
                     22 + random.nextFloat() * 16, 0.12f + random.nextFloat() * 0.2f,
@@ -168,7 +170,6 @@ public final class UltraBurstEffects {
         }
     }
 
-    /** Full width at its head, nothing at its tail. */
     private static void taper(GlowQuads q, Vec3[] trail, float width, float r, float g, float b, float alpha) {
         Vec3 cam = q.cam();
         for (int t = 0; t < trail.length - 1; t++) {

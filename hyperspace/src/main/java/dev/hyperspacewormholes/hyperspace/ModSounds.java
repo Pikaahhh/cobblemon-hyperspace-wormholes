@@ -7,6 +7,7 @@ import net.minecraft.sounds.SoundEvent;
 
 import java.util.List;
 
+/** Registers the Hyperspace music and sounds. */
 public class ModSounds {
     public static final List<SoundEvent> HYPERSPACE_SONGS = List.of(register("music.hyperspace"), register("music.dream_az"),
             register("music.hyperspace_lumiose_field"), register("music.hyperspace_lumiose_field_2"),

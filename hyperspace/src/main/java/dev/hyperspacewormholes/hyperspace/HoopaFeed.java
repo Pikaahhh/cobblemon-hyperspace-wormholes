@@ -29,8 +29,8 @@ import net.minecraft.util.Brightness;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -47,10 +47,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Hoopa eating a donut and throwing the ring that opens a portal, after the cutscene in Legends Z-A. Hoopa's yaw
- * is pinned every tick, as Minecraft only turns a standing mob's body once its head is 50 to 75 degrees off.
- */
+/** Runs the scene where Hoopa eats a donut and throws the ring that opens a portal. */
 public class HoopaFeed {
     public static final String GROUP = "hoopa_confined_hyperspace", MOTION = "feed";
     private static final String TAG = "hyperspace_wormholes_hoopa_donut";
@@ -148,8 +145,8 @@ public class HoopaFeed {
         double ahead = Mth.clamp(to.length() * 0.45, 0.5, AHEAD);
         to = to.lengthSqr() < 1.0E-4 ? Vec3.directionFromRotation(0, player.getYRot()) : to.normalize();
         Vec3 side = new Vec3(-to.z, 0, to.x);
-        for (double s : new double[] {SIDE, -SIDE, SIDE / 2, -SIDE / 2}) {
-            Vec3 ground = ground(player.level(), player.position().add(side.scale(s)).add(to.scale(ahead)));
+        for (double across : new double[]{SIDE, -SIDE, SIDE / 2, -SIDE / 2}) {
+            Vec3 ground = ground(player.level(), player.position().add(side.scale(across)).add(to.scale(ahead)));
             if (ground != null) return ground;
         }
         return player.position();
@@ -328,9 +325,9 @@ public class HoopaFeed {
                 : ringPose(at, run.yaw + RING_SPIN * next, RING_TURN, run.ringSize), next - age);
     }
 
-    private static Vec3 ringAt(Run run, double s) {
+    private static Vec3 ringAt(Run run, double progress) {
         double arc = Math.min(RING_ARC + RING_ARC_PER_BLOCK * run.ringFrom.distanceTo(run.ringTo), RING_ARC_MAX);
-        return run.ringFrom.lerp(run.ringTo, s).add(0, arc * 4 * s * (1 - s), 0);
+        return run.ringFrom.lerp(run.ringTo, progress).add(0, arc * 4 * progress * (1 - progress), 0);
     }
 
     static Transformation ringPose(Vec3 at, float yaw, Quaternionfc held, float scale) {
@@ -384,10 +381,7 @@ public class HoopaFeed {
     }
 
     private static void size(Display display, float scale, int ticks) {
-        ((DisplayAccessor) display).hyperspace_wormholes$setDuration(ticks);
-        ((DisplayAccessor) display).hyperspace_wormholes$setDelay(0);
-        ((DisplayAccessor) display).hyperspace_wormholes$setTransformation(
-                new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()));
+        pose(display, new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(scale, scale, scale), new Quaternionf()), ticks);
     }
 
     static void send(PokemonEntity hoopa, String motion, float yaw) {
@@ -426,11 +420,8 @@ public class HoopaFeed {
             ours.remove(run.ring.getUUID());
             run.ring.discard();
         }
-        if (run.hoopa != null) {
-            if (!run.hoopa.isRemoved()) {
-                if (run.age >= 0 && run.age < END) send(run.hoopa, "", run.yaw);
-                if (run.sent != null && run.sent.getEntity() == run.hoopa && run.age < GO_BACK) run.sent.tryRecallWithAnimation();
-            }
-        }
+        if (run.hoopa == null || run.hoopa.isRemoved()) return;
+        if (run.age >= 0 && run.age < END) send(run.hoopa, "", run.yaw);
+        if (run.sent != null && run.sent.getEntity() == run.hoopa && run.age < GO_BACK) run.sent.tryRecallWithAnimation();
     }
 }

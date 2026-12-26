@@ -17,6 +17,6 @@ public abstract class OwnPlayerSensorMixin {
     @ModifyExpressionValue(method = "doTick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/level/ServerLevel;players()Ljava/util/List;"))
     private List<ServerPlayer> hyperspace_wormholes$without(List<ServerPlayer> players, @Local(argsOnly = true) LivingEntity body) {
-        return OwnEncounters.without(body, players);
+        return OwnEncounters.filterHidden(body, players);
     }
 }

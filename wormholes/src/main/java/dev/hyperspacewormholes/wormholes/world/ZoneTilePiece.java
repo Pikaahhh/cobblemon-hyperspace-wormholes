@@ -23,11 +23,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
-/**
- * One template tile of a zone, read when a chunk is built. TemplateStructurePiece would read every tile whenever
- * the starting chunk loads. IN_CHUNK comes first because vanilla runs the processors over the whole tile before
- * clipping it.
- */
+/** One template tile of a zone, loaded when its chunk is built. */
 public class ZoneTilePiece extends StructurePiece {
     public static final StructurePieceType TYPE = (context, tag) -> new ZoneTilePiece(tag);
     private static final StructureProcessor IN_CHUNK = new StructureProcessor() {
@@ -67,16 +63,19 @@ public class ZoneTilePiece extends StructurePiece {
     public void postProcess(WorldGenLevel level, StructureManager structures, ChunkGenerator generator, RandomSource random,
                             BoundingBox box, ChunkPos chunk, BlockPos pivot) {
         long began = System.nanoTime();
-        place(level, level.getLevel().getStructureManager().getOrCreate(template),
-                level.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST).getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, processors)),
-                box, pivot, random);
+        StructureTemplate tile = level.getLevel().getStructureManager().getOrCreate(template);
+        StructureProcessorList list = level.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST)
+                .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, processors));
+        place(level, tile, list, box, pivot, random);
         ZoneCheck.placed(began);
     }
 
-    void place(WorldGenLevel level, StructureTemplate tile, StructureProcessorList list, BoundingBox box, BlockPos pivot, RandomSource random) {
+    void place(WorldGenLevel level, StructureTemplate tile, StructureProcessorList list, BoundingBox box, BlockPos pivot,
+               RandomSource random) {
         StructurePlaceSettings settings = new StructurePlaceSettings().setIgnoreEntities(true).setKnownShape(true)
                 .setLiquidSettings(LiquidSettings.IGNORE_WATERLOGGING).setBoundingBox(box).addProcessor(IN_CHUNK);
         list.list().forEach(settings::addProcessor);
-        tile.placeInWorld(level, new BlockPos(boundingBox.minX(), boundingBox.minY(), boundingBox.minZ()), pivot, settings, random, Block.UPDATE_CLIENTS);
+        BlockPos corner = new BlockPos(boundingBox.minX(), boundingBox.minY(), boundingBox.minZ());
+        tile.placeInWorld(level, corner, pivot, settings, random, Block.UPDATE_CLIENTS);
     }
 }

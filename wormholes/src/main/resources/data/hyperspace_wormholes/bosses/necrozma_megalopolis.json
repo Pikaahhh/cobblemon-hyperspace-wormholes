@@ -9,6 +9,7 @@
   "ai_skill": 5,
   "boosts": {"highest": 1},
   "music": "hyperspace_wormholes:music.necrozma_fused_battle",
+  "camera": {"position": [0, 10.45, 31.34], "look": [0, 3.02, 3.59], "fov": 42, "facing": "straight"},
   "variants": {
     "dusk": {
       "name": "Dusk Mane Necrozma",

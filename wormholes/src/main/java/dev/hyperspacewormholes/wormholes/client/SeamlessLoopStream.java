@@ -16,10 +16,7 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.Map;
 
-/**
- * Plays a track once, then repeats the part between its loop points. Vanilla would start the whole file again.
- * The seam is a short crossfade, as Vorbis codes the two ends slightly differently and a straight cut clicks.
- */
+/** Plays a track once, then repeats the part between its loop points. */
 public final class SeamlessLoopStream implements AudioStream {
     private static final Logger LOGGER = LoggerFactory.getLogger("hyperspace_wormholes");
     private static final int FADE = 256;
@@ -47,7 +44,7 @@ public final class SeamlessLoopStream implements AudioStream {
     public SeamlessLoopStream(InputStream in, Loop loop) throws IOException {
         this.input = new BufferedInputStream(in);
         this.input.mark(Integer.MAX_VALUE);
-        this.decoder = new JOrbisAudioStream(unclosed());
+        this.decoder = new JOrbisAudioStream(uncloseableInput());
         this.channels = decoder.getFormat().getChannels();
         int rate = Math.round(decoder.getFormat().getSampleRate());
         if (rate != loop.rate()) {
@@ -88,10 +85,10 @@ public final class SeamlessLoopStream implements AudioStream {
     }
 
     private void route(float sample) {
-        long p = position++;
-        long frame = p / channels;
+        long index = position++;
+        long frame = index / channels;
         if (frame >= loop.end()) {
-            if (frame < loop.end() + loop.fade()) tail[(int) (p - loop.end() * channels)] = sample;
+            if (frame < loop.end() + loop.fade()) tail[(int) (index - loop.end() * channels)] = sample;
             return;
         }
         if (!repeating) {
@@ -99,10 +96,10 @@ public final class SeamlessLoopStream implements AudioStream {
             return;
         }
         if (frame < loop.start()) return;
-        long into = frame - loop.start();
-        if (into < loop.fade()) {
-            float w = (into + 0.5f) / loop.fade();
-            out.accept(tail[(int) (p - loop.start() * channels)] * (1 - w) + sample * w);
+        long sinceStart = frame - loop.start();
+        if (sinceStart < loop.fade()) {
+            float weight = (sinceStart + 0.5f) / loop.fade();
+            out.accept(tail[(int) (index - loop.start() * channels)] * (1 - weight) + sample * weight);
         } else {
             out.accept(sample);
         }
@@ -111,12 +108,12 @@ public final class SeamlessLoopStream implements AudioStream {
     private void restart() throws IOException {
         decoder.close();
         input.reset();
-        decoder = new JOrbisAudioStream(unclosed());
+        decoder = new JOrbisAudioStream(uncloseableInput());
         position = 0;
         repeating = true;
     }
 
-    private InputStream unclosed() {
+    private InputStream uncloseableInput() {
         return new FilterInputStream(input) {
             @Override
             public void close() {

@@ -33,9 +33,10 @@ public class MoveTileMixin {
 
     @WrapOperation(method = "render", require = 0, at = @At(value = "INVOKE", ordinal = 0,
             target = "Lcom/cobblemon/mod/common/client/render/RenderHelperKt;drawScaledText$default(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/resources/ResourceLocation;Lnet/minecraft/network/chat/MutableComponent;Ljava/lang/Number;Ljava/lang/Number;FLjava/lang/Number;IIZZLjava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)V"))
-    private void hyperspace_wormholes$fitName(GuiGraphics graphics, ResourceLocation font, MutableComponent text, Number x, Number y, float scale,
-                                  Number opacity, int maxWidth, int colour, boolean centred, boolean shadow, Integer mouseX, Integer mouseY,
-                                  int defaults, Object marker, Operation<Void> original) {
+    private void hyperspace_wormholes$fitName(GuiGraphics graphics, ResourceLocation font, MutableComponent text, Number x,
+                                              Number y, float scale, Number opacity, int maxWidth, int colour, boolean centred,
+                                              boolean shadow, Integer mouseX, Integer mouseY, int defaults, Object marker,
+                                              Operation<Void> original) {
         Font renderer = Minecraft.getInstance().font;
         MutableComponent name = text.withStyle(style -> style.withFont(font));
         MutableComponent pp = Component.literal(move.getPp() + "/" + move.getMaxpp())

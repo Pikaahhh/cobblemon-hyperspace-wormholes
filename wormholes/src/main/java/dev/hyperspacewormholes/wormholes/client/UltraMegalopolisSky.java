@@ -18,10 +18,7 @@ import org.joml.Vector3f;
 
 import java.util.Random;
 
-/**
- * The Ultra Megalopolis's starry sky, with a small planet for each of five Ultra Beast worlds. Time never moves
- * there, so the meshes are only built once.
- */
+/** Draws the Ultra Megalopolis's starry sky and the planets in it. */
 public final class UltraMegalopolisSky {
     private static final float RADIUS = 100;
     private static final int STARS = 1500, BAND_STARS = 1400, SEGMENTS = 16;
@@ -52,7 +49,6 @@ public final class UltraMegalopolisSky {
                 .scale(ShaderPacks.skyScale())));
     }
 
-    /** Many packs repaint every sky pixel, so it's drawn again after their last pass. */
     public static void renderFinished(WorldRenderContext context) {
         if (space == null) build();
         draw(new Matrix4f(context.positionMatrix()));
@@ -81,11 +77,11 @@ public final class UltraMegalopolisSky {
     private static void build() {
         Matrix4f pose = new Matrix4f();
         BufferBuilder sky = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        fill(sky, pose);
+        addSpace(sky, pose);
         space = upload(sky);
         for (int i = 0; i < PLANETS.length; i++) {
             BufferBuilder quad = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-            planet(quad, pose, PLANETS[i]);
+            addPlanet(quad, pose, PLANETS[i]);
             PLANET_MESHES[i] = upload(quad);
         }
     }
@@ -98,15 +94,15 @@ public final class UltraMegalopolisSky {
         return buffer;
     }
 
-    private static void fill(VertexConsumer space, Matrix4f pose) {
+    private static void addSpace(VertexConsumer space, Matrix4f pose) {
         for (int ring = 0; ring < SEGMENTS; ring++) {
             float a0 = -Mth.HALF_PI + ring * Mth.PI / SEGMENTS, a1 = -Mth.HALF_PI + (ring + 1) * Mth.PI / SEGMENTS;
             for (int s = 0; s < SEGMENTS * 2; s++) {
                 float b0 = s * Mth.TWO_PI / (SEGMENTS * 2), b1 = (s + 1) * Mth.TWO_PI / (SEGMENTS * 2);
-                sphere(space, pose, a0, b0);
-                sphere(space, pose, a0, b1);
-                sphere(space, pose, a1, b1);
-                sphere(space, pose, a1, b0);
+                sphereVertex(space, pose, a0, b0);
+                sphereVertex(space, pose, a0, b1);
+                sphereVertex(space, pose, a1, b1);
+                sphereVertex(space, pose, a1, b0);
             }
         }
         for (float[] q : STAR_QUADS) {
@@ -116,7 +112,7 @@ public final class UltraMegalopolisSky {
         }
     }
 
-    private static void planet(VertexConsumer quad, Matrix4f pose, Planet planet) {
+    private static void addPlanet(VertexConsumer quad, Matrix4f pose, Planet planet) {
         Vector3f d = planet.dir();
         Vector3f right = new Vector3f(0, 1, 0).cross(d).normalize().mul(PLANET_SIZE);
         Vector3f up = new Vector3f(d).cross(right).normalize().mul(PLANET_SIZE);
@@ -127,7 +123,7 @@ public final class UltraMegalopolisSky {
         quad.addVertex(pose, c.x - right.x + up.x, c.y - right.y + up.y, c.z - right.z + up.z).setUv(0, 0).setColor(1f, 1f, 1f, 1f);
     }
 
-    private static void sphere(VertexConsumer builder, Matrix4f pose, float elevation, float bearing) {
+    private static void sphereVertex(VertexConsumer builder, Matrix4f pose, float elevation, float bearing) {
         float flat = Mth.cos(elevation) * RADIUS * 1.2f;
         builder.addVertex(pose, flat * Mth.cos(bearing), Mth.sin(elevation) * RADIUS * 1.2f, flat * Mth.sin(bearing))
                 .setColor(SPACE[0], SPACE[1], SPACE[2], 1f);
@@ -144,30 +140,16 @@ public final class UltraMegalopolisSky {
         Vector3f bandNormal = direction(20, 90 - BAND_TILT);
         for (int i = 0; i < quads.length; i++) {
             boolean band = i >= STARS;
-            Vector3f d;
-            if (!band) {
-                d = new Vector3f(random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1);
-                if (d.lengthSquared() > 1 || d.lengthSquared() < 0.01f) {
-                    i--;
-                    continue;
-                }
-                d.normalize();
-            } else {
-                Vector3f a = new Vector3f(0, 1, 0).cross(bandNormal).normalize();
-                Vector3f b = new Vector3f(bandNormal).cross(a).normalize();
-                float t = random.nextFloat() * Mth.TWO_PI;
-                float off = (float) random.nextGaussian() * BAND_SPREAD;
-                d = new Vector3f(a).mul(Mth.cos(t)).add(new Vector3f(b).mul(Mth.sin(t))).add(new Vector3f(bandNormal).mul(off)).normalize();
-            }
+            Vector3f d = band ? bandDirection(random, bandNormal) : randomDirection(random);
             float size = band ? 0.10f + random.nextFloat() * 0.08f : 0.15f + random.nextFloat() * 0.1f;
             float bright = band ? 0.30f + random.nextFloat() * 0.35f : 0.55f + random.nextFloat() * 0.45f;
-            float r = bright, g = bright, bl = bright;
+            float r = bright, g = bright, b = bright;
             float tint = random.nextFloat();
             if (tint < 0.10f) {
                 r *= 0.78f;
                 g *= 0.88f;
             } else if (tint < 0.16f) {
-                bl *= 0.72f;
+                b *= 0.72f;
                 g *= 0.92f;
             }
             Vector3f c = new Vector3f(d).mul(RADIUS);
@@ -186,9 +168,26 @@ public final class UltraMegalopolisSky {
             }
             q[12] = r;
             q[13] = g;
-            q[14] = bl;
+            q[14] = b;
             quads[i] = q;
         }
         return quads;
+    }
+
+    private static Vector3f randomDirection(Random random) {
+        Vector3f dir;
+        do {
+            dir = new Vector3f(random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1, random.nextFloat() * 2 - 1);
+        } while (dir.lengthSquared() > 1 || dir.lengthSquared() < 0.01f);
+        return dir.normalize();
+    }
+
+    private static Vector3f bandDirection(Random random, Vector3f normal) {
+        Vector3f a = new Vector3f(0, 1, 0).cross(normal).normalize();
+        Vector3f b = new Vector3f(normal).cross(a).normalize();
+        float angle = random.nextFloat() * Mth.TWO_PI;
+        float off = (float) random.nextGaussian() * BAND_SPREAD;
+        return new Vector3f(a).mul(Mth.cos(angle)).add(new Vector3f(b).mul(Mth.sin(angle)))
+                .add(new Vector3f(normal).mul(off)).normalize();
     }
 }

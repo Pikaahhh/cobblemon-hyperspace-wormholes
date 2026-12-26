@@ -3,7 +3,7 @@ package dev.hyperspacewormholes.wormholes.client;
 import com.terraformersmc.modmenu.api.ConfigScreenFactory;
 import com.terraformersmc.modmenu.api.ModMenuApi;
 
-/** Only loaded with Mod Menu installed. */
+/** Opens the mod's settings screen from Mod Menu. */
 public final class GameplayConfigMenu implements ModMenuApi {
     @Override
     public ConfigScreenFactory<?> getModConfigScreenFactory() {

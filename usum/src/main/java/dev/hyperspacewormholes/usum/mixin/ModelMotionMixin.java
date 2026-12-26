@@ -10,10 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Moves the pose while Cobblemon draws a Pokemon with a model motion. render isn't remapped and is the first
- * method of that name, so the bare name works in dev and in the intermediary jar.
- */
+/** Moves a Pokemon's model while Cobblemon draws it. */
 @Mixin(value = PokemonRenderer.class, remap = false)
 public abstract class ModelMotionMixin {
     @Inject(method = "render", at = @At("HEAD"), require = 0)

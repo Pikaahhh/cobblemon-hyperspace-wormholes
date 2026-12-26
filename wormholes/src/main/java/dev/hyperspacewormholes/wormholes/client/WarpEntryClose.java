@@ -5,10 +5,7 @@ import dev.hyperspacewormholes.wormholes.ride.RideLegend;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
-/**
- * The wormhole closing behind the legend at the end of a ride, in the game's 30 frames a second. The clock slows
- * down before the burst until the server has answered the touch, and the ride goes on if it never does.
- */
+/** The wormhole closing behind the legend at the end of a ride. */
 public final class WarpEntryClose {
     private static final float FRAMES_PER_TICK = 30f / 20f;
     private static final float HOLD_FROM = 8f, HOLD_FRAME = 11.5f;
@@ -58,13 +55,12 @@ public final class WarpEntryClose {
         velRoll = rollVel;
     }
 
-    /** ticksToWhite is negative until the server calls the white. */
     static void tick(float time, float ticksToWhite) {
         if (hole < 0 || answered || time < touchedAt) return;
         if (released) {
             if (time - releasedAt > FADE_TICKS) reset();
         } else if (ticksToWhite >= 0) {
-            answeredFrame = waiting(time);
+            answeredFrame = waitingFrame(time);
             answeredRate = waitingRate(time);
             float left = Math.max(1, ticksToWhite) * FRAMES_PER_TICK;
             rate = FRAMES_PER_TICK * Math.max(1, Math.min(FASTEST, (WHITE_FRAME - answeredFrame) / left));
@@ -76,9 +72,10 @@ public final class WarpEntryClose {
         }
     }
 
-    private static float waiting(float time) {
-        float f = Math.max(0, time - touchedAt) * FRAMES_PER_TICK, over = f - HOLD_FROM, room = HOLD_FRAME - HOLD_FROM;
-        return over <= 0 ? f : HOLD_FROM + room * (1 - exp(-over / room));
+    private static float waitingFrame(float time) {
+        float frame = Math.max(0, time - touchedAt) * FRAMES_PER_TICK;
+        float over = frame - HOLD_FROM, room = HOLD_FRAME - HOLD_FROM;
+        return over <= 0 ? frame : HOLD_FROM + room * (1 - exp(-over / room));
     }
 
     private static float waitingRate(float time) {
@@ -98,11 +95,11 @@ public final class WarpEntryClose {
         return playing() && time >= touchedAt;
     }
 
-    public static boolean of(int index) {
+    public static boolean isFor(int index) {
         return hole >= 0 && hole == index;
     }
 
-    public static boolean before(double distance) {
+    public static boolean isBeforeHole(double distance) {
         return hole >= 0 && distance < fromProgress;
     }
 
@@ -117,38 +114,35 @@ public final class WarpEntryClose {
     }
 
     static float offX(float time) {
-        return drawn(holeX, fromX - holeX, velX, PULL, since(time));
+        return easeTo(holeX, fromX - holeX, velX, PULL, since(time));
     }
 
     static float offY(float time) {
-        return drawn(holeY, fromY - holeY, velY, PULL, since(time));
+        return easeTo(holeY, fromY - holeY, velY, PULL, since(time));
     }
 
     static float roll(float time) {
-        return drawn(0, fromRoll, velRoll, ROLL_EASE, since(time));
+        return easeTo(0, fromRoll, velRoll, ROLL_EASE, since(time));
     }
 
     private static float since(float time) {
         return Math.max(0, time - touchedAt);
     }
 
-    /** Critically damped. */
-    private static float drawn(float to, float off, float vel, float pull, float t) {
+    private static float easeTo(float to, float off, float vel, float pull, float t) {
         return to + (off + (vel + pull * off) * t) * exp(-pull * t);
     }
 
-    /** Game frames since the touch, or -1. */
     public static float frame(float partialTick) {
         return hole < 0 ? -1 : frameAt(RideClient.time(partialTick));
     }
 
     private static float frameAt(float time) {
-        if (!answered || time <= answeredAt) return waiting(time);
+        if (!answered || time <= answeredAt) return waitingFrame(time);
         float t = time - answeredAt;
         return answeredFrame + rate * t + (answeredRate - rate) * RATE_EASE_TICKS * (1 - exp(-t / RATE_EASE_TICKS));
     }
 
-    /** Fades to 0 if the server never answers the touch. */
     public static float strength(float partialTick) {
         if (hole < 0) return 0;
         if (!released) return 1;
@@ -156,14 +150,12 @@ public final class WarpEntryClose {
         return 1 - t * t * (3 - 2 * t);
     }
 
-    /** Solgaleo's light is gold and red, Lunala's blue and violet. */
-    public static boolean sun() {
+    public static boolean isSolgaleo() {
         LocalPlayer player = Minecraft.getInstance().player;
         return RideClient.mount() == RideLegend.SOLGALEO || player != null && player.getVehicle() instanceof PokemonEntity legend
                 && legend.getPokemon().getAspects().contains("dusk-fusion");
     }
 
-    /** 0 once they're gone. */
     public static float legendScale(float partialTick) {
         return hole < 0 ? 1 : 1 - strength(partialTick) * (1 - LEGEND.at(frame(partialTick)));
     }
@@ -180,17 +172,14 @@ public final class WarpEntryClose {
         return strength(partialTick) * HOLE_LIGHT.at(frame(partialTick));
     }
 
-    /** The server has answered, so the white will come. */
     public static boolean whitening() {
         return hole >= 0 && answered;
     }
 
-    /** From 0 to 1. */
     static float quiet(float partialTick) {
         return answered ? QUIET.at(frame(partialTick)) : 0;
     }
 
-    /** From 0 to 1, for once WarpWhite's disc covers the screen. */
     static float white(float partialTick) {
         return answered ? WHITE.at(frame(partialTick)) : 0;
     }
