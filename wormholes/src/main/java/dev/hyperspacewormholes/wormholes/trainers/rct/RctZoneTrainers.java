@@ -36,7 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Runs the Ultra world trainers' battles through Radical Cobblemon Trainers API. Only loaded when that's installed. */
+/** Runs the Ultra world trainers' battles through Radical Cobblemon Trainers API. */
 public final class RctZoneTrainers {
     private static final RCTApi API = RCTApi.initInstance(Wormholes.MOD_ID);
     private static List<ZoneTrainerFile> files = List.of();
@@ -51,7 +51,7 @@ public final class RctZoneTrainers {
         });
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> TrainerPosts.clear(true));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
-            if (event.getEntity() instanceof ServerPlayer player) player(player);
+            if (event.getEntity() instanceof ServerPlayer player) registerPlayer(player);
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             if (!(event.getEntity() instanceof ServerPlayer player)) return;
@@ -76,7 +76,7 @@ public final class RctZoneTrainers {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.SUCCESS);
         });
-        API.getEventContext().register(Events.BATTLE_ENDED, event -> ended(event.getValue()));
+        API.getEventContext().register(Events.BATTLE_ENDED, event -> onBattleEnded(event.getValue()));
     }
 
     private static void load(MinecraftServer server) {
@@ -105,11 +105,11 @@ public final class RctZoneTrainers {
             }
         }
         files = List.copyOf(loaded);
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) player(player);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) registerPlayer(player);
         TrainerPosts.clear(false);
     }
 
-    private static void player(ServerPlayer player) {
+    private static void registerPlayer(ServerPlayer player) {
         TrainerRegistry registry = API.getTrainerRegistry();
         registry.unregisterById(trainerId(player));
         registry.registerPlayer(trainerId(player), player);
@@ -123,14 +123,13 @@ public final class RctZoneTrainers {
         return player.getUUID().toString();
     }
 
-    /** entity is what stands in for the trainer. Returns the battle's id, or null. */
     static @Nullable UUID start(ServerPlayer player, ZoneTrainerFile file, ZoneTrainerFile.Person person, LivingEntity entity) {
         TrainerRegistry registry = API.getTrainerRegistry();
         TrainerNPC npc = registry.getById(trainerId(file, person), TrainerNPC.class);
         if (npc == null) return null;
         TrainerPlayer trainer = registry.getById(trainerId(player), TrainerPlayer.class);
         if (trainer == null || trainer.getPlayer() != player) {
-            player(player);
+            registerPlayer(player);
             trainer = registry.getById(trainerId(player), TrainerPlayer.class);
         }
         npc.setEntity(entity);
@@ -142,7 +141,7 @@ public final class RctZoneTrainers {
         }
     }
 
-    private static void ended(BattleState state) {
+    private static void onBattleEnded(BattleState state) {
         TrainerPosts.onBattleEnded(state.getBattle().getBattleId(),
                 state.getWinners().stream().anyMatch(trainer -> trainer instanceof TrainerPlayer));
     }

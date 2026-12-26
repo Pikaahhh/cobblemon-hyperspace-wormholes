@@ -19,27 +19,20 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The card shown when you hover a spatial distortion on a map. It has its own scale, a multiple of 4 where it
- * fits, so the type orbs stay sharp.
- */
+/** The card shown when you hover a spatial distortion on a map. */
 final class HyperspaceCard {
     private static final int WIDTH = 244, HEIGHT = 74, RADIUS = 6;
-    /** Goes down to the left at 45 degrees. */
     private static final int SLASH_TOP = 130;
     private static final int TEXT_X = 7, TITLE_Y = 6, TYPES_Y = 19, STARS_Y = HEIGHT - 13;
-    /** The slash leaves room for one more in the bottom row. */
     private static final int CELLS_RIGHT = WIDTH - 3, CELL = 27, TOP = 4, BOTTOM = 5, POKEMON_W = 25, POKEMON_H = 29;
     private static final int TOP_FEET = 35, BOTTOM_FEET = HEIGHT - 5, ONE_ROW_FEET = 52;
     private static final int MOUSE_DX = 12, MOUSE_DY = -12, EDGE = 4;
-    /** Vanilla's tooltip depth. */
     private static final int TOOLTIP_Z = 400;
     private static final int ORB = 36, ORB_GAP = 2, BIG_ORBS = 4, ORBS_PER_ROW = 8;
     private static final int QUESTION_SCALE = 3;
 
     private static final int CREAM = 0xFFF6E7C5, RIM = 0xFFB4A487, SILHOUETTE = 0xFF263448, STARS = 0xFFFFC83C;
     private static final ResourceLocation BACKGROUND = Hyperspace.id("textures/map/card.png");
-    /** 36 px each, 18 in a row. */
     private static final ResourceLocation ORBS = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/gui/types.png");
     private static final int ORBS_W = ORB * 18;
     private static final int[] INSETS = insets();
@@ -68,11 +61,11 @@ final class HyperspaceCard {
         graphics.pose().scale(scale, scale, 1f);
         try {
             drawBackground(graphics);
-            graphics.drawString(font, Component.translatable("distortion.hyperspace_wormholes.card").withStyle(ChatFormatting.BOLD), TEXT_X, TITLE_Y, CREAM, true);
+            Component title = Component.translatable("distortion.hyperspace_wormholes.card").withStyle(ChatFormatting.BOLD);
+            graphics.drawString(font, title, TEXT_X, TITLE_Y, CREAM, true);
             drawTypes(graphics, mark.types(), scale);
             graphics.drawString(font, DonutBoosts.starText(mark.stars()), TEXT_X, STARS_Y, STARS, true);
             graphics.flush();
-            // the scissor ignores the pose, so it's in window pixels
             RenderSystem.enableScissor(x, windowHeight - y - h, w, h);
             drawPokemon(graphics, font, mark.pokemon());
             graphics.flush();
@@ -82,7 +75,6 @@ final class HyperspaceCard {
         }
     }
 
-    /** Window pixels per card pixel. */
     private static int scale(int guiScale, int room) {
         int scale = 4 * Math.max(1, Math.round(guiScale / 4f));
         while (scale > 2 && WIDTH * scale > room) scale -= 2;
@@ -125,7 +117,6 @@ final class HyperspaceCard {
         List<String> shown = pokemon.isEmpty() ? List.of("") : pokemon.subList(0, Math.min(pokemon.size(), TOP + BOTTOM));
         int top = Math.min(shown.size(), TOP), bottom = shown.size() - top;
         if (bottom == 0) {
-            // a short row on its own is centred
             drawRow(graphics, font, shown, CELLS_RIGHT - (TOP - top) * CELL / 2f, ONE_ROW_FEET);
         } else {
             drawRow(graphics, font, shown.subList(0, top), CELLS_RIGHT, TOP_FEET);
@@ -163,10 +154,10 @@ final class HyperspaceCard {
 
     private static boolean seen(String pokemon) {
         ResourceLocation id = ResourceLocation.tryParse(pokemon.split(" ")[0]);
-        return id != null && CobblemonClient.INSTANCE.getClientPokedexData().getHighestKnowledgeForSpecies(id) != PokedexEntryProgress.UNREGISTERED;
+        if (id == null) return false;
+        return CobblemonClient.INSTANCE.getClientPokedexData().getHighestKnowledgeForSpecies(id) != PokedexEntryProgress.UNREGISTERED;
     }
 
-    /** How far each row is cut in for the rounded corners. */
     private static int[] insets() {
         int[] insets = new int[HEIGHT];
         for (int y = 0; y < HEIGHT; y++) {

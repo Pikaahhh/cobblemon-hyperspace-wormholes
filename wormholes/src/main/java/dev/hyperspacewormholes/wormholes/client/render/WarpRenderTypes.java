@@ -90,8 +90,6 @@ public final class WarpRenderTypes {
             RenderStateShard.LEQUAL_DEPTH_TEST, RenderStateShard.COLOR_WRITE);
     public static final BurnsSky BURNS_SKY_SOLID = new BurnsSky("solid", PREMULTIPLIED,
             RenderStateShard.LEQUAL_DEPTH_TEST, RenderStateShard.COLOR_DEPTH_WRITE);
-    public static final BurnsSky BURNS_SKY_TAKE_AWAY = new BurnsSky("take_away", TAKE_AWAY,
-            RenderStateShard.LEQUAL_DEPTH_TEST, RenderStateShard.COLOR_WRITE);
     public static final BurnsSky BURNS_SKY_SCREEN_LIGHT = new BurnsSky("screen_light", PREMULTIPLIED,
             RenderStateShard.NO_DEPTH_TEST, RenderStateShard.COLOR_WRITE);
     public static final BurnsSky BURNS_SKY_SCREEN_TAKE_AWAY = new BurnsSky("screen_take_away", TAKE_AWAY,
@@ -114,7 +112,6 @@ public final class WarpRenderTypes {
         return ADDITIVE.apply(texture);
     }
 
-    /** The burns_sky shader never discards, and multiplies each texel by its alpha first. */
     public static final class BurnsSky {
         private final String name;
         private final RenderStateShard.TransparencyStateShard transparency;
@@ -145,7 +142,6 @@ public final class WarpRenderTypes {
         }
     }
 
-    // the wrap mode belongs to the texture, so it has to be set before each draw
     private static RenderStateShard.EmptyTextureStateShard wrapped(ResourceLocation id, boolean repeat) {
         return new RenderStateShard.EmptyTextureStateShard(() -> {
             AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(id);

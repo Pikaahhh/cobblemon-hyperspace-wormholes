@@ -17,23 +17,21 @@ import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.util.PlayerExtensionsKt;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.boss.Boss;
+import dev.hyperspacewormholes.wormholes.boss.BossCamera;
 import dev.hyperspacewormholes.wormholes.boss.BossConfig;
 import dev.hyperspacewormholes.wormholes.boss.BossDef;
 import dev.hyperspacewormholes.wormholes.boss.BossDefs;
 import dev.hyperspacewormholes.wormholes.boss.Bosses;
 import dev.hyperspacewormholes.wormholes.boss.ShowdownPool;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
-import dev.hyperspacewormholes.wormholes.network.MinibossCameraPayload;
 import dev.hyperspacewormholes.wormholes.ride.OwnEncounters;
 import dev.hyperspacewormholes.wormholes.ride.UltraBeasts;
 import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
 import kotlin.Unit;
 import net.minecraft.ChatFormatting;
-import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -65,40 +63,29 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/**
- * Progression mode's rules and each player's progress. Ultra Beasts from wormholes are minibosses, and nothing
- * from a wormhole can be caught until Necrozma is beaten.
- */
+/** Progression mode's rules and each player's progress through it. */
 public final class Progression {
     public static final String FROM_WORMHOLE = "hyperspace_wormholes.from_wormhole";
-    /** A stray one is put back to normal when it loads again. */
+    public static final String MINIBOSS_ASPECT = "hyperspace_miniboss";
     static final String MINIBOSS_TAG = "hyperspace_wormholes.miniboss";
     static final String DEF = "ultra_beast";
     private static final String KEY = "progression.hyperspace_wormholes.";
-    /** How long a beaten miniboss waits for its battles to end before it goes anyway. */
-    private static final int GONE_LIMIT = 200;
-    /** The battle camera leaves anything with this out of its wide shot. */
-    public static final String MINIBOSS_ASPECT = "hyperspace_miniboss";
-    /** Necrozma's transition, with a slightly shorter black. */
+    private static final String HYPERSPACE_BOSS = "hyperspace_boss";
+    private static final int GONE_LIMIT = 200, APART_EVERY = 5;
     private static final BossTransitionPayload OPENING = new BossTransitionPayload(false, 8, 12, 16, 12, 0);
-    /** How far apart a spread stage puts everyone, and how far past their hitbox models reach. */
-    private static final double STAGE_GAP = 4, BEHIND = 2, LOOKS = 1.25;
-    private static final int SPREAD_STEPS = 6, APART_EVERY = 5;
+    private static final double STAGE_GAP = 4, BEHIND = 2, SIZE_MARGIN = 1.25;
     private static final double BACK_STEP = 1, BACK_MOST = 8;
     private static final double OPENING_REACH = 48, SEAT_GAP = 3, SEAT_UP = 3, SEAT_DOWN = 4, SEAT_HALF = 0.6, SEAT_HEIGHT = 1.8;
     private static final int SEAT_SEARCH = 3, FACE_EVERY = 5, FACE_TICKS = 60;
     private static final double[] SEAT_SIDES = {0, 1.5, -1.5, 3, -3};
-    private static final Map<UUID, Opening> OPENINGS = new HashMap<>();
-    private static @Nullable MinecraftServer server;
     private static final Set<String> SPECIAL = Set.of("legendary", "mythical", "paradox");
     private static final Set<String> ALWAYS_CATCHABLE = Set.of("necrozma", "hoopa");
-    /** The same tag as Spawns.BOSS in the other half of the mod. */
-    private static final String HYPERSPACE_BOSS = "hyperspace_boss";
 
     public record Progress(List<String> ultraBeasts, boolean necrozma, boolean hoopa) {
         public static final Progress NONE = new Progress(List.of(), false, false);
@@ -136,14 +123,14 @@ public final class Progression {
 
     public static final Supplier<AttachmentType<Progress>> PROGRESS = Wormholes.attachment("progression", Progress.CODEC);
 
-    /** Whether each player's latest ride counts for them. One with no entry counts. */
+    private static final Map<UUID, Opening> OPENINGS = new HashMap<>();
     private static final Map<UUID, Boolean> TRIPS = new HashMap<>();
     private static final Map<PokemonEntity, Miniboss> MINIBOSSES = new IdentityHashMap<>();
+    private static @Nullable MinecraftServer server;
 
     private Progression() {}
 
     static void register() {
-        Packets.toClient(MinibossCameraPayload.TYPE, MinibossCameraPayload.CODEC);
         MinibossStages.register();
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> server = event.getServer());
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> tick());
@@ -154,7 +141,6 @@ public final class Progression {
                 minibossAspect(pokemon.getPokemon(), false);
             }
         });
-        // the caught copy isn't a miniboss
         CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
             minibossAspect(event.getPokemon(), false);
             return Unit.INSTANCE;
@@ -188,10 +174,6 @@ public final class Progression {
         return player != null && progress(player).hoopa();
     }
 
-    /**
-     * The ones marked required that a white wormhole can lead to. By default, the seven met before Necrozma in
-     * USUM.
-     */
     public static List<String> required() {
         return WormholePokemon.ultraBeastWorldSpecies().stream().filter(beast -> counts(beast) == UltraBeasts.Counts.REQUIRED)
                 .filter(Progression::reachable).toList();
@@ -202,7 +184,6 @@ public final class Progression {
                 .filter(Progression::reachable).toList();
     }
 
-    /** Its world might not be on this server. */
     static boolean reachable(String beast) {
         UltraBeasts.Beast found = UltraBeasts.named(beast);
         if (found == null) return false;
@@ -210,13 +191,11 @@ public final class Progression {
         return found.home() == null || now == null || now.getLevel(found.home()) != null;
     }
 
-    /** Goes by its progress_as if it has one. Null without a file. */
     static @Nullable UltraBeasts.Counts counts(String beast) {
         UltraBeasts.Beast found = UltraBeasts.named(beastId(beast));
         return found == null ? null : found.counts();
     }
 
-    /** The species under its progress name (beastId), or null. */
     private static @Nullable String beastIn(String properties) {
         for (String part : properties.trim().split("\\s+")) {
             if (part.startsWith("species=")) return beastId(part.substring("species=".length()));
@@ -247,7 +226,6 @@ public final class Progression {
         return unbeaten(player).isEmpty();
     }
 
-    /** The species without its namespace, or its progress_as: Naganadel counts as Poipole. */
     public static String beastId(String species) {
         String name = UltraBeasts.nameOf(species);
         UltraBeasts.Beast found = UltraBeasts.named(name);
@@ -268,7 +246,6 @@ public final class Progression {
         }
     }
 
-    /** Every ride counts while forceProgressionMode is on. */
     static boolean tripCounts(ServerPlayer player) {
         return HwModes.progressionForced(player.server) || TRIPS.getOrDefault(player.getUUID(), true);
     }
@@ -327,7 +304,6 @@ public final class Progression {
         return own != null ? own : BossDefs.get(Wormholes.id(DEF));
     }
 
-    /** Null to battle it as usual. */
     public static @Nullable Boss miniboss(ServerPlayer player, PokemonEntity entity) {
         if (entity.level().isClientSide() || !HwModes.playsProgression(player)) return null;
         Pokemon pokemon = entity.getPokemon();
@@ -340,7 +316,6 @@ public final class Progression {
         BossDef def = def(beast);
         if (def == null) return null;
         if (!entity.getTags().contains(MINIBOSS_TAG)) {
-            // its level can only go up
             int level = pokemon.getLevel();
             if (!def.properties.isBlank()) PokemonProperties.Companion.parse(def.properties).apply(entity);
             if (pokemon.getLevel() < level) pokemon.setLevel(level);
@@ -390,10 +365,6 @@ public final class Progression {
         }
     }
 
-    /**
-     * Starts a Progression player's battle with a wormhole's Ultra Beast, or returns null for any other battle.
-     * It's fought on the world's stage, or on a clear spot nearby if the stage can't be used.
-     */
     public static @Nullable BattleStartResult minibossBattle(ServerPlayer player, PokemonEntity entity, @Nullable UUID lead) {
         if (entity.level().isClientSide() || !HwModes.playsProgression(player) || !entity.getTags().contains(FROM_WORMHOLE)
                 || !entity.getPokemon().isWild() || !WormholePokemon.isUltraBeast(entity.getPokemon().getSpecies())
@@ -439,47 +410,49 @@ public final class Progression {
         }
     }
 
-    private static void openings() {
+    private static void tickOpenings() {
         for (Iterator<Opening> it = OPENINGS.values().iterator(); it.hasNext(); ) {
-            Opening o = it.next();
-            o.ticks++;
-            if (o.player.isRemoved() || o.entity.isRemoved() || Bosses.of(o.entity) != o.boss) {
-                stopMusic(o);
+            Opening opening = it.next();
+            opening.ticks++;
+            if (opening.player.isRemoved() || opening.entity.isRemoved() || Bosses.of(opening.entity) != opening.boss) {
+                stopMusic(opening);
                 it.remove();
                 continue;
             }
-            if (!o.joined) {
-                if (o.ticks < OPENING.black()) continue;
-                o.joined = true;
-                if (o.player.level() != o.entity.level() || !o.player.isAlive() || o.player.distanceTo(o.entity) > OPENING_REACH
-                        || BattleRegistry.getBattleByParticipatingPlayer(o.player) != null || o.boss.phase() != Boss.Phase.FIGHT) {
-                    stopMusic(o);
+            if (!opening.joined) {
+                if (opening.ticks < OPENING.black()) continue;
+                opening.joined = true;
+                if (!canStart(opening)) {
+                    stopMusic(opening);
                     it.remove();
                     continue;
                 }
-                recall(o.player);
-                MinibossStages.Stage stage = stage(o.boss, o.player, o.entity, o.lead);
-                o.seat = stage != null ? stage.pokemon() : seatFor(o.boss, o.player, o.entity);
-                if (!(o.boss.join(o.player, o.lead) instanceof SuccessfulBattleStart)) {
-                    stopMusic(o);
+                recall(opening.player);
+                MinibossStages.Stage stage = stage(opening.boss, opening.player, opening.entity, opening.lead);
+                opening.seat = stage != null ? stage.pokemon() : seatFor(opening.boss, opening.player, opening.entity);
+                boolean useCamera = stage != null && cameraClear((ServerLevel) opening.entity.level(), stage, opening.entity);
+                opening.boss.placeCamera(useCamera ? stage.camera() : null);
+                if (!(opening.boss.join(opening.player, opening.lead) instanceof SuccessfulBattleStart)) {
+                    stopMusic(opening);
                     it.remove();
-                } else if (stage != null && cameraClear((ServerLevel) o.entity.level(), stage, o.entity)
-                        && o.player.connection.hasChannel(MinibossCameraPayload.TYPE)) {
-                    PacketDistributor.sendToPlayer(o.player, new MinibossCameraPayload(stage.camera().x, stage.camera().y, stage.camera().z,
-                            stage.look().x, stage.look().y, stage.look().z, stage.fov()));
                 }
                 continue;
             }
-            // the Pokemon have just come out of their balls, so keep turning them while they land
-            if (o.seat != null && o.ticks % FACE_EVERY == 0) face(o.player, o.entity);
-            if (o.ticks >= OPENING.black() + FACE_TICKS) it.remove();
+            if (opening.seat != null && opening.ticks % FACE_EVERY == 0) face(opening.player, opening.entity);
+            if (opening.ticks >= OPENING.black() + FACE_TICKS) it.remove();
         }
     }
 
-    /** Null if the world has no stage or its spots can't be stood on. Runs while the screen is black. */
+    private static boolean canStart(Opening opening) {
+        ServerPlayer player = opening.player;
+        if (player.level() != opening.entity.level() || !player.isAlive()) return false;
+        if (player.distanceTo(opening.entity) > OPENING_REACH) return false;
+        return BattleRegistry.getBattleByParticipatingPlayer(player) == null && opening.boss.phase() == Boss.Phase.FIGHT;
+    }
+
     private static @Nullable MinibossStages.Stage stage(Boss boss, ServerPlayer player, PokemonEntity entity, @Nullable UUID lead) {
         ServerLevel level = (ServerLevel) entity.level();
-        MinibossStages.Stage stage = MinibossStages.at(level, entity.getX(), entity.getZ());
+        MinibossStages.Stage stage = MinibossStages.at(level, entity.position());
         if (stage == null) return null;
         stage = spread(level, stage, entity, leadOf(player, lead));
         if (!standable(level, stage.pokemon()) || !standable(level, stage.player())) {
@@ -497,63 +470,65 @@ public final class Progression {
         player.teleportTo(level, at.x, at.y, at.z, Set.of(), facing(at, entity.position()), 0f);
         boss.reserve(player.getUUID(), stage.pokemon(), at);
         Wormholes.LOGGER.debug("[progression] {}'s miniboss stage in {}: Pokemon {}, player {}, camera {}", player.getGameProfile().getName(),
-                level.dimension().location(), stage.pokemon(), at, stage.camera());
+                level.dimension().location(), stage.pokemon(), at, stage.camera().position());
         return stage;
     }
 
-    /** Moves two big Pokemon further apart so their models don't overlap, and pulls the camera back to match. */
     private static MinibossStages.Stage spread(ServerLevel level, MinibossStages.Stage stage, PokemonEntity entity, @Nullable Pokemon lead) {
         Vec3 beast = stage.ultraBeast() != null ? stage.ultraBeast() : entity.position();
         Vec3 toPokemon = new Vec3(stage.pokemon().x - beast.x, 0, stage.pokemon().z - beast.z);
         Vec3 toPlayer = new Vec3(stage.player().x - beast.x, 0, stage.player().z - beast.z);
-        double pokemonAt = toPokemon.length(), playerAt = toPlayer.length();
-        if (pokemonAt < 0.5 || playerAt < 0.5) return stage;
+        double stagePokemonDistance = toPokemon.length(), stagePlayerDistance = toPlayer.length();
+        if (stagePokemonDistance < 0.5 || stagePlayerDistance < 0.5) return stage;
         double beastSize = size(entity.getBbWidth(), entity.getBbHeight());
-        double leadSize = lead == null ? 1 : size(lead.getForm().getHitbox().width() * lead.getForm().getBaseScale() * lead.getScaleModifier(),
-                lead.getForm().getHitbox().height() * lead.getForm().getBaseScale() * lead.getScaleModifier());
-        double apartWant = Math.max(pokemonAt, beastSize + leadSize + STAGE_GAP);
-        double behind = Math.max(playerAt - pokemonAt, leadSize + BEHIND);
-        Vec3 dir = toPokemon.scale(1 / pokemonAt), playerDir = toPlayer.scale(1 / playerAt);
-        Vec3 middle0 = beast.add(dir.scale(pokemonAt / 2));
-        double backMost = stage.ultraBeast() == null ? 0 : BACK_MOST;
-        for (double back = 0; back <= backMost + 1e-6; back += BACK_STEP) {
-            Vec3 b = beast;
+        double leadSize = 1;
+        if (lead != null) {
+            leadSize = size(lead.getForm().getHitbox().width() * lead.getForm().getBaseScale() * lead.getScaleModifier(),
+                    lead.getForm().getHitbox().height() * lead.getForm().getBaseScale() * lead.getScaleModifier());
+        }
+        double wantedGap = Math.max(stagePokemonDistance, beastSize + leadSize + STAGE_GAP);
+        double behind = Math.max(stagePlayerDistance - stagePokemonDistance, leadSize + BEHIND);
+        Vec3 pokemonDir = toPokemon.scale(1 / stagePokemonDistance), playerDir = toPlayer.scale(1 / stagePlayerDistance);
+        Vec3 stageMiddle = beast.add(pokemonDir.scale(stagePokemonDistance / 2));
+        double maxBack = stage.ultraBeast() == null ? 0 : BACK_MOST;
+        for (double back = 0; back <= maxBack + 1e-6; back += BACK_STEP) {
+            Vec3 beastSpot = beast;
             if (back > 0) {
-                b = ground(level, beast.subtract(dir.scale(back)), beast.y + SEAT_UP, beast.y - SEAT_DOWN);
-                if (b == null || !standable(level, b)) continue;
+                beastSpot = ground(level, beast.subtract(pokemonDir.scale(back)), beast.y + SEAT_UP, beast.y - SEAT_DOWN);
+                if (beastSpot == null || !standable(level, beastSpot)) continue;
             }
-            double pd = Math.max(pokemonAt, apartWant - back);
-            Vec3 pokemon = ground(level, beast.add(dir.scale(pd)).with(Direction.Axis.Y, stage.pokemon().y),
+            double pokemonDistance = Math.max(stagePokemonDistance, wantedGap - back);
+            Vec3 pokemon = ground(level, beast.add(pokemonDir.scale(pokemonDistance)).with(Direction.Axis.Y, stage.pokemon().y),
                     stage.pokemon().y + SEAT_UP, stage.pokemon().y - SEAT_DOWN);
-            Vec3 player = ground(level, beast.add(playerDir.scale(pd + behind)).with(Direction.Axis.Y, stage.player().y),
+            Vec3 player = ground(level, beast.add(playerDir.scale(pokemonDistance + behind)).with(Direction.Axis.Y, stage.player().y),
                     stage.player().y + SEAT_UP, stage.player().y - SEAT_DOWN);
             if (pokemon == null || player == null || !standable(level, pokemon) || !standable(level, player)) continue;
-            double k = (pd + back) / pokemonAt;
-            Vec3 middle = beast.add(dir.scale((pd - back) / 2));
-            Vec3 camera = middle.add(stage.camera().subtract(middle0).scale(k));
-            Vec3 look = middle.add(stage.look().subtract(middle0).scale(k));
-            Vec3 beastMiddle = b.add(0, entity.getBbHeight() / 2, 0);
+            double stretch = (pokemonDistance + back) / stagePokemonDistance;
+            Vec3 middle = beast.add(pokemonDir.scale((pokemonDistance - back) / 2));
+            Vec3 camera = middle.add(beast.add(stage.camera().position()).subtract(stageMiddle).scale(stretch));
+            Vec3 look = middle.add(beast.add(stage.camera().look()).subtract(stageMiddle).scale(stretch));
+            Vec3 beastMiddle = beastSpot.add(0, entity.getBbHeight() / 2, 0);
             if (!level.noCollision(new AABB(camera, camera).inflate(0.3)) || !sees(level, camera, beastMiddle, entity)
                     || !sees(level, camera, pokemon.add(0, 0.6, 0), entity)) continue;
             Wormholes.LOGGER.debug("[progression] miniboss layout: {} (size {}) and {} (size {}) {} apart: the Ultra Beast {} back, their Pokemon {} out, player {} behind it, camera x{}",
-                    lead == null ? "?" : lead.getSpecies().getName(), f1(leadSize), entity.getPokemon().getSpecies().getName(), f1(beastSize),
-                    f1(pd + back), f1(back), f1(pd), f1(behind), f1(k));
-            return new MinibossStages.Stage(stage.ultraBeast() == null ? null : b, pokemon, player, camera, look, stage.fov());
+                    lead == null ? "?" : lead.getSpecies().getName(), oneDecimal(leadSize),
+                    entity.getPokemon().getSpecies().getName(), oneDecimal(beastSize),
+                    oneDecimal(pokemonDistance + back), oneDecimal(back), oneDecimal(pokemonDistance), oneDecimal(behind), oneDecimal(stretch));
+            return new MinibossStages.Stage(stage.ultraBeast() == null ? null : beastSpot, pokemon, player,
+                    new BossCamera(camera.subtract(beastSpot), look.subtract(beastSpot), stage.camera().fov(), BossCamera.Facing.WORLD));
         }
         Wormholes.LOGGER.debug("[progression] miniboss layout: no room to spread it here, the stage's own spots");
         return stage;
     }
 
-    /** Roughly how far a model reaches from its middle. */
     private static double size(double width, double height) {
-        return Math.max(width, height) / 2 * LOOKS;
+        return Math.max(width, height) / 2 * SIZE_MARGIN;
     }
 
-    private static String f1(double value) {
-        return String.format(java.util.Locale.ROOT, "%.1f", value);
+    private static String oneDecimal(double value) {
+        return String.format(Locale.ROOT, "%.1f", value);
     }
 
-    /** The same one Boss.join will pick. */
     private static @Nullable Pokemon leadOf(ServerPlayer player, @Nullable UUID lead) {
         Pokemon first = null;
         for (Pokemon pokemon : PlayerExtensionsKt.party(player)) {
@@ -571,23 +546,29 @@ public final class Progression {
     private static boolean standable(ServerLevel level, Vec3 feet) {
         BlockPos below = BlockPos.containing(feet.x, feet.y - 0.5, feet.z);
         if (level.getBlockState(below).getCollisionShape(level, below).isEmpty()) return false;
-        return level.noCollision(new AABB(feet.x - SEAT_HALF, feet.y + 0.01, feet.z - SEAT_HALF, feet.x + SEAT_HALF, feet.y + SEAT_HEIGHT,
-                feet.z + SEAT_HALF));
+        return level.noCollision(standingRoom(feet));
     }
 
-    /** Open air, with a clear line to both Pokemon. */
+    private static AABB standingRoom(Vec3 feet) {
+        return new AABB(feet.x - SEAT_HALF, feet.y + 0.01, feet.z - SEAT_HALF, feet.x + SEAT_HALF, feet.y + SEAT_HEIGHT,
+                feet.z + SEAT_HALF);
+    }
+
     private static boolean cameraClear(ServerLevel level, MinibossStages.Stage stage, PokemonEntity entity) {
-        Vec3 camera = stage.camera();
+        Vec3 camera = entity.position().add(stage.camera().position());
         Vec3 middle = entity.position().add(0, entity.getBbHeight() / 2, 0);
         boolean clear = level.noCollision(new AABB(camera, camera).inflate(0.3))
                 && sees(level, camera, middle, entity) && sees(level, camera, stage.pokemon().add(0, 0.6, 0), entity);
-        if (!clear) Wormholes.LOGGER.warn("[progression] {}'s miniboss camera {} is blocked here: normal battle view",
-                level.dimension().location(), camera);
+        if (!clear) {
+            Wormholes.LOGGER.warn("[progression] {}'s miniboss camera {} is blocked here: normal battle view",
+                    level.dimension().location(), camera);
+        }
         return clear;
     }
 
     private static boolean sees(ServerLevel level, Vec3 from, Vec3 to, PokemonEntity entity) {
-        return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity)).getType() == HitResult.Type.MISS;
+        BlockHitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));
+        return hit.getType() == HitResult.Type.MISS;
     }
 
     private static void minibossAspect(Pokemon pokemon, boolean on) {
@@ -598,8 +579,8 @@ public final class Progression {
         pokemon.setForcedAspects(forced);
     }
 
-    private static void stopMusic(Opening o) {
-        if (o.music && !o.player.isRemoved()) new BattleMusicPacket(null, 1f, 1f, true).sendToPlayer(o.player);
+    private static void stopMusic(Opening opening) {
+        if (opening.music && !opening.player.isRemoved()) new BattleMusicPacket(null, 1f, 1f, true).sendToPlayer(opening.player);
     }
 
     private static void recall(ServerPlayer player) {
@@ -612,14 +593,11 @@ public final class Progression {
     private static @Nullable Vec3 seatFor(Boss boss, ServerPlayer player, PokemonEntity entity) {
         Vec3 seat = seat((ServerLevel) entity.level(), entity, player);
         if (seat != null) boss.reserve(player.getUUID(), seat, player.position());
-        Wormholes.LOGGER.debug("[progression] {}'s Pokemon go out at {}", player.getGameProfile().getName(), seat != null ? seat : "Cobblemon's spot");
+        Wormholes.LOGGER.debug("[progression] {}'s Pokemon go out at {}", player.getGameProfile().getName(),
+                seat != null ? seat : "Cobblemon's spot");
         return seat;
     }
 
-    /**
-     * Where the player's Pokemon stands, on solid ground or water in sight of the Ultra Beast. Null if there's
-     * no such spot.
-     */
     static @Nullable Vec3 seat(ServerLevel level, PokemonEntity boss, ServerPlayer player) {
         Vec3 from = boss.position();
         Vec3 toward = new Vec3(player.getX() - from.x, 0, player.getZ() - from.z);
@@ -628,22 +606,20 @@ public final class Progression {
         Vec3 side = new Vec3(-dir.z, 0, dir.x);
         double edge = boss.getBbWidth() / 2;
         double best = edge + SEAT_GAP;
-        double most = Math.max(edge + 1, Math.min(best + 3, apart - 1));
+        double farthest = Math.max(edge + 1, Math.min(best + 3, apart - 1));
         Vec3 middle = from.add(0, boss.getBbHeight() / 2, 0);
         List<Double> distances = new ArrayList<>();
-        distances.add(Math.min(best, most));
-        for (double d = 1; d <= SEAT_SEARCH; d++) {
-            if (best - d >= edge + 1) distances.add(best - d);
-            if (best + d <= most) distances.add(best + d);
+        distances.add(Math.min(best, farthest));
+        for (double distance = 1; distance <= SEAT_SEARCH; distance++) {
+            if (best - distance >= edge + 1) distances.add(best - distance);
+            if (best + distance <= farthest) distances.add(best + distance);
         }
-        for (double d : distances) {
-            for (double s : SEAT_SIDES) {
-                Vec3 at = from.add(dir.scale(d)).add(side.scale(s));
+        for (double distance : distances) {
+            for (double sideways : SEAT_SIDES) {
+                Vec3 at = from.add(dir.scale(distance)).add(side.scale(sideways));
                 Vec3 ground = ground(level, at, Math.max(from.y, player.getY()) + SEAT_UP, Math.min(from.y, player.getY()) - SEAT_DOWN);
                 if (ground == null) continue;
-                BlockHitResult hit = level.clip(new ClipContext(ground.add(0, 1, 0), middle, ClipContext.Block.COLLIDER,
-                        ClipContext.Fluid.NONE, boss));
-                if (hit.getType() == HitResult.Type.MISS) return ground;
+                if (sees(level, ground.add(0, 1, 0), middle, boss)) return ground;
             }
         }
         return null;
@@ -656,8 +632,7 @@ public final class Progression {
             VoxelShape below = level.getBlockState(pos).getCollisionShape(level, pos);
             if (below.isEmpty()) continue;
             Vec3 feet = new Vec3(at.x, y - 1 + below.max(Direction.Axis.Y), at.z);
-            AABB room = new AABB(feet.x - SEAT_HALF, feet.y + 0.01, feet.z - SEAT_HALF, feet.x + SEAT_HALF, feet.y + SEAT_HEIGHT, feet.z + SEAT_HALF);
-            if (level.noCollision(room)) return feet;
+            if (level.noCollision(standingRoom(feet))) return feet;
         }
         return null;
     }
@@ -667,10 +642,10 @@ public final class Progression {
         if (battle == null) return;
         for (ActiveBattlePokemon active : battle.getActivePokemon()) {
             BattlePokemon pokemon = active.getBattlePokemon();
-            if (pokemon == null || !(pokemon.getActor() instanceof PlayerBattleActor actor) || !actor.getUuid().equals(player.getUUID())) continue;
+            if (pokemon == null || !belongsTo(pokemon, player)) continue;
             PokemonEntity out = pokemon.getEntity();
             if (out == null || out.isRemoved()) continue;
-            float yaw = (float) (Mth.atan2(out.getX() - boss.getX(), boss.getZ() - out.getZ()) * Mth.RAD_TO_DEG);
+            float yaw = facing(out.position(), boss.position());
             out.getNavigation().stop();
             out.setYRot(yaw);
             out.setYBodyRot(yaw);
@@ -679,7 +654,7 @@ public final class Progression {
     }
 
     private static void tick() {
-        if (!OPENINGS.isEmpty()) openings();
+        if (!OPENINGS.isEmpty()) tickOpenings();
         if (MINIBOSSES.isEmpty()) return;
         for (Iterator<Map.Entry<PokemonEntity, Miniboss>> it = MINIBOSSES.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<PokemonEntity, Miniboss> entry = it.next();
@@ -696,7 +671,6 @@ public final class Progression {
             }
             fight.ticks++;
             boolean fighting = !boss.battles().isEmpty();
-            // a boss with Rules can be caught until nobody is fighting it, or for BossConfig.catchSeconds
             int limit = fight.catchable ? BossConfig.get().catchSeconds * 20 : GONE_LIMIT;
             if (fighting && fight.ticks <= limit) continue;
             for (PokemonBattle battle : boss.battles()) battle.stop();
@@ -713,76 +687,79 @@ public final class Progression {
             if (battle == null) continue;
             for (ActiveBattlePokemon active : battle.getActivePokemon()) {
                 BattlePokemon pokemon = active.getBattlePokemon();
-                if (pokemon == null || !(pokemon.getActor() instanceof PlayerBattleActor actor) || !actor.getUuid().equals(player.getUUID())) continue;
+                if (pokemon == null || !belongsTo(pokemon, player)) continue;
                 PokemonEntity out = pokemon.getEntity();
                 if (out == null || out.isRemoved() || out.level() != level) continue;
-                Vec3 away = new Vec3(out.getX() - beast.getX(), 0, out.getZ() - beast.getZ());
-                double apart = away.length();
-                double want = size(beast.getBbWidth(), beast.getBbHeight()) + size(out.getBbWidth(), out.getBbHeight()) + STAGE_GAP - 0.5;
-                if (apart >= want - 0.25) continue;
-                if (apart < 0.05) away = new Vec3(player.getX() - beast.getX(), 0, player.getZ() - beast.getZ());
-                if (away.lengthSqr() < 1e-4) away = Vec3.directionFromRotation(0, beast.getYRot()).multiply(1, 0, 1);
-                Vec3 dir = away.normalize();
-                Vec3 at = beast.position().add(dir.scale(want));
-                Vec3 ground = ground(level, at.with(Direction.Axis.Y, out.getY()), out.getY() + SEAT_UP, out.getY() - SEAT_DOWN);
-                if (ground == null) {
-                    // no ground behind their Pokemon, so the Ultra Beast steps back
-                    Vec3 back = beast.position().subtract(dir.scale(want - apart));
-                    Vec3 beastGround = ground(level, back, beast.getY() + SEAT_UP, beast.getY() - SEAT_DOWN);
-                    if (beastGround != null) {
-                        boss.moveHome(beastGround, (float) (Mth.atan2(beastGround.x - out.getX(), out.getZ() - beastGround.z) * Mth.RAD_TO_DEG));
-                        Wormholes.LOGGER.debug("[progression] {} stepped back from {}'s {} ({} blocks apart, wants {})", beast.getPokemon().getSpecies().getName(),
-                                player.getGameProfile().getName(), out.getPokemon().getSpecies().getName(),
-                                String.format(java.util.Locale.ROOT, "%.1f", apart), String.format(java.util.Locale.ROOT, "%.1f", want));
-                        continue;
-                    }
-                }
-                double y = ground != null ? ground.y : out.getY();
-                float yaw = (float) (Mth.atan2(at.x - beast.getX(), beast.getZ() - at.z) * Mth.RAD_TO_DEG);
-                out.getNavigation().stop();
-                out.setDeltaMovement(Vec3.ZERO);
-                out.moveTo(at.x, y, at.z, yaw, out.getXRot());
-                out.setYBodyRot(yaw);
-                out.setYHeadRot(yaw);
-                Wormholes.LOGGER.debug("[progression] {}'s {} was {} blocks from {}: moved back to {}", player.getGameProfile().getName(),
-                        out.getPokemon().getSpecies().getName(), String.format(java.util.Locale.ROOT, "%.1f", apart),
-                        beast.getPokemon().getSpecies().getName(), String.format(java.util.Locale.ROOT, "%.1f", want));
+                keepApart(level, beast, boss, player, out);
             }
         }
+    }
+
+    private static void keepApart(ServerLevel level, PokemonEntity beast, Boss boss, ServerPlayer player, PokemonEntity out) {
+        Vec3 away = new Vec3(out.getX() - beast.getX(), 0, out.getZ() - beast.getZ());
+        double apart = away.length();
+        double want = size(beast.getBbWidth(), beast.getBbHeight()) + size(out.getBbWidth(), out.getBbHeight()) + STAGE_GAP - 0.5;
+        if (apart >= want - 0.25) return;
+        if (apart < 0.05) away = new Vec3(player.getX() - beast.getX(), 0, player.getZ() - beast.getZ());
+        if (away.lengthSqr() < 1e-4) away = Vec3.directionFromRotation(0, beast.getYRot()).multiply(1, 0, 1);
+        Vec3 dir = away.normalize();
+        Vec3 at = beast.position().add(dir.scale(want));
+        Vec3 ground = ground(level, at.with(Direction.Axis.Y, out.getY()), out.getY() + SEAT_UP, out.getY() - SEAT_DOWN);
+        if (ground == null) {
+            Vec3 back = beast.position().subtract(dir.scale(want - apart));
+            Vec3 beastGround = ground(level, back, beast.getY() + SEAT_UP, beast.getY() - SEAT_DOWN);
+            if (beastGround != null) {
+                boss.moveHome(beastGround, facing(beastGround, out.position()));
+                Wormholes.LOGGER.debug("[progression] {} stepped back from {}'s {} ({} blocks apart, wants {})",
+                        beast.getPokemon().getSpecies().getName(), player.getGameProfile().getName(), out.getPokemon().getSpecies().getName(),
+                        oneDecimal(apart), oneDecimal(want));
+                return;
+            }
+        }
+        double y = ground != null ? ground.y : out.getY();
+        float yaw = facing(at, beast.position());
+        out.getNavigation().stop();
+        out.setDeltaMovement(Vec3.ZERO);
+        out.moveTo(at.x, y, at.z, yaw, out.getXRot());
+        out.setYBodyRot(yaw);
+        out.setYHeadRot(yaw);
+        Wormholes.LOGGER.debug("[progression] {}'s {} was {} blocks from {}: moved back to {}", player.getGameProfile().getName(),
+                out.getPokemon().getSpecies().getName(), oneDecimal(apart),
+                beast.getPokemon().getSpecies().getName(), oneDecimal(want));
+    }
+
+    private static boolean belongsTo(BattlePokemon pokemon, ServerPlayer player) {
+        return pokemon.getActor() instanceof PlayerBattleActor actor && actor.getUuid().equals(player.getUUID());
     }
 
     private static void vanish(PokemonEntity entity, Miniboss fight) {
-        if (entity.level() instanceof ServerLevel level) {
-            level.sendParticles(ParticleTypes.PORTAL, entity.getX(), entity.getY() + entity.getBbHeight() / 2, entity.getZ(), 60,
-                    entity.getBbWidth() / 2, entity.getBbHeight() / 2, entity.getBbWidth() / 2, 0.4);
-            for (UUID id : fight.beatenBy) {
-                ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
-                if (player != null && HwModes.playsProgression(player)) {
-                    player.sendSystemMessage(Component.translatable(KEY + "ultra_beast_escaped", entity.getPokemon().getSpecies().getTranslatedName())
-                            .withStyle(ChatFormatting.GRAY));
-                }
+        if (!(entity.level() instanceof ServerLevel level)) return;
+        level.sendParticles(ParticleTypes.PORTAL, entity.getX(), entity.getY() + entity.getBbHeight() / 2, entity.getZ(), 60,
+                entity.getBbWidth() / 2, entity.getBbHeight() / 2, entity.getBbWidth() / 2, 0.4);
+        for (UUID id : fight.beatenBy) {
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            if (player != null && HwModes.playsProgression(player)) {
+                player.sendSystemMessage(Component.translatable(KEY + "ultra_beast_escaped", entity.getPokemon().getSpecies().getTranslatedName())
+                        .withStyle(ChatFormatting.GRAY));
             }
         }
     }
 
-    /** Doesn't count if their ride doesn't. */
     static void beat(ServerPlayer player, String beast) {
         if (!HwModes.playsProgression(player) || !tripCounts(player)) return;
         Progress progress = progress(player);
         if (progress.beat(beast)) return;
-        progress = progress.with(beast);
-        save(player, progress);
+        Progress updated = progress.with(beast);
+        save(player, updated);
         List<String> required = required();
-        Progress now = progress;
-        long done = required.stream().filter(now::beat).count();
+        long done = required.stream().filter(updated::beat).count();
         Wormholes.LOGGER.debug("[progression] {} beat {} ({} of {})", player.getGameProfile().getName(), beast, done, required.size());
         long left = required.size() - done;
         player.sendSystemMessage(Component.translatable(KEY + (left > 0 ? "ultra_beast_beaten" : "ultra_beast_beaten.last"),
                 done, required.size(), left).withStyle(ChatFormatting.GOLD));
-        if (done >= required.size() && !progress.necrozma()) tell(player, "all_ultra_beasts", ChatFormatting.GOLD);
+        if (done >= required.size() && !updated.necrozma()) tell(player, "all_ultra_beasts", ChatFormatting.GOLD);
     }
 
-    /** Only counts once every required Ultra Beast is beaten. */
     public static void necrozmaDefeated(ServerPlayer player) {
         if (!HwModes.playsProgression(player) || progress(player).necrozma()) return;
         if (!tripCounts(player)) {
@@ -798,7 +775,6 @@ public final class Progression {
         tell(player, "necrozma_beaten", ChatFormatting.GOLD);
     }
 
-    /** For everyone who fought it. */
     public static void hoopaDefeated(ServerPlayer player) {
         if (!HwModes.playsProgression(player) || progress(player).hoopa()) return;
         save(player, progress(player).withHoopa(true));

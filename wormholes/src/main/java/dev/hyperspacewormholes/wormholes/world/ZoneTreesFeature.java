@@ -12,10 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-/**
- * The Ultra Jungle's giant trees out in the rest of its world, at most one per cell. Two of the same kind are
- * never close together: the one with the lower rank grows, so every chunk agrees.
- */
+/** Grows the Ultra Jungle's giant trees outside its zone. */
 public class ZoneTreesFeature extends CellFeature {
     private static final int CELL = 256, EDGE = 32, CLEAR = 400, CANOPY = 30, REACH = 110;
     private static final double CHANCE = 0.5;

@@ -10,10 +10,7 @@ import snownee.jade.api.WailaPlugin;
 
 import java.lang.reflect.Method;
 
-/**
- * Hides Jade's tooltip on our blocks that have no item, as players aren't meant to have them. hideTarget is
- * called by reflection, so Jade isn't needed to build or run.
- */
+/** Hides Jade's tooltip on our blocks that have no item. */
 @WailaPlugin
 public final class JadePlugin implements IWailaPlugin {
     @Override
@@ -22,7 +19,8 @@ public final class JadePlugin implements IWailaPlugin {
             Method hide = registration.getClass().getMethod("hideTarget", Block.class);
             int hidden = 0;
             for (Block block : BuiltInRegistries.BLOCK) {
-                if (!BuiltInRegistries.BLOCK.getKey(block).getNamespace().equals(Wormholes.MOD_ID) || block.asItem() != Items.AIR) continue;
+                boolean ours = BuiltInRegistries.BLOCK.getKey(block).getNamespace().equals(Wormholes.MOD_ID);
+                if (!ours || block.asItem() != Items.AIR) continue;
                 hide.invoke(registration, block);
                 hidden++;
             }

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** Cobblemon gives a ball that hits a boss to the last battle it joined. This uses the thrower's own battle. */
+/** Makes a ball thrown at a boss use the thrower's own battle. */
 @Mixin(EmptyPokeBallEntity.class)
 public abstract class BossBallMixin {
     @Redirect(method = "onHitEntity", at = @At(value = "INVOKE",

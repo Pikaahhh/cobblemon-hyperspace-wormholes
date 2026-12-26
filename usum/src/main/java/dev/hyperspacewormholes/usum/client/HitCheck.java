@@ -1,9 +1,9 @@
 package dev.hyperspacewormholes.usum.client;
 
+import com.bedrockk.molang.runtime.value.DoubleValue;
 import com.cobblemon.mod.common.client.particle.ParticleStorm;
 import com.cobblemon.mod.common.client.render.MatrixWrapper;
 import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
-import com.bedrockk.molang.runtime.value.DoubleValue;
 import com.cobblemon.mod.common.entity.PosableEntity;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -22,10 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-/**
- * Gives models without a "middle" or "target" locator one at body height. Effects aimed at them would land on
- * the feet otherwise.
- */
+/** Adds missing body locators so effects don't land at a Pokemon's feet. */
 public final class HitCheck {
     private static final Logger LOG = LoggerFactory.getLogger("horizons_movefx");
     private static final boolean ENABLED = Boolean.getBoolean("horizons_movefx.hitcheck");
@@ -91,7 +88,8 @@ public final class HitCheck {
             line.append(" aim=").append(vec(aim));
             LivingEntity best = null;
             double bestDistance = Double.MAX_VALUE;
-            for (LivingEntity other : source.level().getEntitiesOfClass(LivingEntity.class, new AABB(aim, aim).inflate(16), e -> e != source)) {
+            AABB area = new AABB(aim, aim).inflate(16);
+            for (LivingEntity other : source.level().getEntitiesOfClass(LivingEntity.class, area, e -> e != source)) {
                 double d = Math.sqrt(other.getBoundingBox().distanceToSqr(aim));
                 if (d < bestDistance) {
                     bestDistance = d;

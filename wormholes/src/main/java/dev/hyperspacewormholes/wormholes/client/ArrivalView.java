@@ -6,35 +6,33 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
 
-/**
- * Holds the white until the world a ride comes out in has been drawn, or MOST_TICKS after the loading screen at
- * the latest.
- */
+/** Keeps the screen white after a ride until the new world has been drawn. */
 final class ArrivalView {
     private static final int CHUNKS = 4, DRAWN_CHUNKS = 3;
     private static final int LEAST_TICKS = 2, BUILD_TICKS = 12, MOST_TICKS = 100;
-    private static final float DRAWN = 0.75f;
-    private static final int LEVEL = 24;
+    private static final float DRAWN_SHARE = 0.75f;
+    private static final int HEIGHT_RANGE = 24;
 
-    private static int waited, loaded;
+    private static int waitedTicks, loadedTicks;
 
     private ArrivalView() {}
 
     static void reset() {
-        waited = loaded = 0;
+        waitedTicks = loadedTicks = 0;
     }
 
-    /** Call once a tick after the loading screen. */
     static boolean ready(Minecraft mc) {
-        if (++waited >= MOST_TICKS) return true;
-        if (mc.level == null || mc.player == null || !chunksCame(mc)) {
-            loaded = 0;
+        if (++waitedTicks >= MOST_TICKS) return true;
+        if (mc.level == null || mc.player == null || !chunksLoaded(mc)) {
+            loadedTicks = 0;
             return false;
         }
-        return ++loaded >= BUILD_TICKS || loaded >= LEAST_TICKS && (mc.levelRenderer.hasRenderedAllSections() || drawn(mc));
+        loadedTicks++;
+        if (loadedTicks >= BUILD_TICKS) return true;
+        return loadedTicks >= LEAST_TICKS && (mc.levelRenderer.hasRenderedAllSections() || mostlyDrawn(mc));
     }
 
-    private static boolean chunksCame(Minecraft mc) {
+    private static boolean chunksLoaded(Minecraft mc) {
         ChunkPos at = mc.player.chunkPosition();
         int reach = Math.min(CHUNKS, mc.options.getEffectiveRenderDistance());
         for (int dx = -reach; dx <= reach; dx++) {
@@ -45,21 +43,23 @@ final class ArrivalView {
         return true;
     }
 
-    private static boolean drawn(Minecraft mc) {
+    private static boolean mostlyDrawn(Minecraft mc) {
         BlockPos at = mc.player.blockPosition();
-        float yaw = mc.player.getYRot() * Mth.DEG_TO_RAD, ahead = Mth.cos(yaw), across = -Mth.sin(yaw);
+        float yaw = mc.player.getYRot() * Mth.DEG_TO_RAD;
+        float lookX = -Mth.sin(yaw), lookZ = Mth.cos(yaw);
         int seen = 0, built = 0;
         for (int dx = -DRAWN_CHUNKS; dx <= DRAWN_CHUNKS; dx++) {
             for (int dz = -DRAWN_CHUNKS; dz <= DRAWN_CHUNKS; dz++) {
-                if (dx * dx + dz * dz > DRAWN_CHUNKS * DRAWN_CHUNKS || dx * across + dz * ahead < 0) continue;
+                if (dx * dx + dz * dz > DRAWN_CHUNKS * DRAWN_CHUNKS || dx * lookX + dz * lookZ < 0) continue;
                 int x = at.getX() + dx * 16, z = at.getZ() + dz * 16;
-                int y = Mth.clamp(mc.level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1, at.getY() - LEVEL, at.getY() + LEVEL);
+                int surface = mc.level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
+                int y = Mth.clamp(surface, at.getY() - HEIGHT_RANGE, at.getY() + HEIGHT_RANGE);
                 BlockPos pos = new BlockPos(x, y, z);
                 if (mc.level.isOutsideBuildHeight(pos)) continue;
                 seen++;
                 if (mc.levelRenderer.isSectionCompiled(pos)) built++;
             }
         }
-        return built >= seen * DRAWN;
+        return built >= seen * DRAWN_SHARE;
     }
 }

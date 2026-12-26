@@ -21,23 +21,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-/**
- * Checks for an Iris shader pack and draws our effects after it. During the world Iris masks out core shaders it
- * doesn't know, and packs can drop skies and clouds. After the pack's last pass they look the same as without
- * one, and the depth buffer still holds the world.
- */
+/** Checks for an Iris shader pack and draws our effects after it. */
 public final class ShaderPacks {
-    /** With some ambient light, and with none. */
     private static final float AMBIENT = 0.35f, NO_AMBIENT = 0.1f;
 
     private static Object api;
-    private static Method inUse, shadowPass, manager, pipelineOf, getPhase, setPhase;
-    private static Object none;
-    private static boolean looked;
+    private static Method inUse, shadowPass, getManager, getPipeline, getPhase, setPhase;
+    private static Object nonePhase;
+    private static boolean lookedForIris;
 
     private static final List<Consumer<RenderLevelStageEvent>> FINISHED = new ArrayList<>();
     private static MultiBufferSource.BufferSource finishedBuffers;
-    private static boolean finishing, behind;
+    private static boolean finishing, drawingBehindWorld;
     private static Fog worldFog = new Fog(0, 0, new float[]{0, 0, 0, 1}, FogShape.SPHERE);
 
     private record Fog(float start, float end, float[] colour, FogShape shape) {
@@ -56,7 +51,6 @@ public final class ShaderPacks {
 
     private ShaderPacks() {}
 
-    /** Iris calls entity renderers a second time for shadows. */
     public static boolean inShadowPass() {
         if (!inUse()) return false;
         try {
@@ -66,28 +60,15 @@ public final class ShaderPacks {
         }
     }
 
-    /**
-     * Iris draws textured skies with the pack's own sky program, which makes the ride's nebula and the
-     * Megalopolis planets dark under BSL. This goes through Iris's internals by reflection, and draws as normal
-     * if they change. Shrink the sky by skyScale() too, or the pack fogs it over.
-     */
     public static void outsideSky(Runnable draw) {
         Object pipeline = null, phase = null;
         if (inUse()) {
             try {
-                if (setPhase == null) {
-                    Class<?> phases = Class.forName("net.irisshaders.iris.pipeline.WorldRenderingPhase");
-                    Class<?> type = Class.forName("net.irisshaders.iris.pipeline.WorldRenderingPipeline");
-                    manager = Class.forName("net.irisshaders.iris.Iris").getMethod("getPipelineManager");
-                    pipelineOf = Class.forName("net.irisshaders.iris.pipeline.PipelineManager").getMethod("getPipelineNullable");
-                    getPhase = type.getMethod("getPhase");
-                    none = phases.getField("NONE").get(null);
-                    setPhase = type.getMethod("setPhase", phases);
-                }
-                pipeline = pipelineOf.invoke(manager.invoke(null));
+                if (setPhase == null) findPhaseMethods();
+                pipeline = getPipeline.invoke(getManager.invoke(null));
                 if (pipeline != null) {
                     phase = getPhase.invoke(pipeline);
-                    setPhase.invoke(pipeline, none);
+                    setPhase.invoke(pipeline, nonePhase);
                 }
             } catch (ReflectiveOperationException | LinkageError e) {
                 pipeline = null;
@@ -105,15 +86,20 @@ public final class ShaderPacks {
         }
     }
 
-    /** It looks the same from the camera, but the pack's fog thinks it's close by. */
+    private static void findPhaseMethods() throws ReflectiveOperationException {
+        Class<?> phases = Class.forName("net.irisshaders.iris.pipeline.WorldRenderingPhase");
+        Class<?> type = Class.forName("net.irisshaders.iris.pipeline.WorldRenderingPipeline");
+        getManager = Class.forName("net.irisshaders.iris.Iris").getMethod("getPipelineManager");
+        getPipeline = Class.forName("net.irisshaders.iris.pipeline.PipelineManager").getMethod("getPipelineNullable");
+        getPhase = type.getMethod("getPhase");
+        nonePhase = phases.getField("NONE").get(null);
+        setPhase = type.getMethod("setPhase", phases);
+    }
+
     public static float skyScale() {
         return inUse() ? 0.1f : 1f;
     }
 
-    /**
-     * The night vision level packs are told the player has. They ignore a dimension's ambient light, which
-     * leaves the Ultra Forest nearly black under most of them.
-     */
     public static float ambient() {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || !level.dimension().location().getNamespace().equals(Wormholes.MOD_ID)) return 0;
@@ -123,8 +109,8 @@ public final class ShaderPacks {
     }
 
     public static boolean inUse() {
-        if (!looked) {
-            looked = true;
+        if (!lookedForIris) {
+            lookedForIris = true;
             try {
                 Class<?> type = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
                 api = type.getMethod("getInstance").invoke(null);
@@ -142,10 +128,6 @@ public final class ShaderPacks {
         }
     }
 
-    /**
-     * Draws something after the pack's last pass, in the order added. Never called without a pack. Use
-     * buffers(), as Iris holds back the world's own.
-     */
     public static void onFinished(Consumer<RenderLevelStageEvent> draw) {
         if (FINISHED.isEmpty()) {
             RenderStages.afterEntities(event -> keepFog());
@@ -191,25 +173,23 @@ public final class ShaderPacks {
         }
     }
 
-    /** The world's, or our own in onFinished. */
     public static MultiBufferSource.BufferSource buffers() {
         if (!finishing) return Minecraft.getInstance().renderBuffers().bufferSource();
         if (finishedBuffers == null) finishedBuffers = MultiBufferSource.immediate(new ByteBufferBuilder(1 << 18));
         return finishedBuffers;
     }
 
-    /** At depth range 1 without a model view, so it only shows where nothing is in front. */
     public static void behindWorld(Runnable draw) {
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
         modelView.pushMatrix();
         modelView.identity();
         RenderSystem.applyModelViewMatrix();
         GL11.glDepthRange(1, 1);
-        behind = true;
+        drawingBehindWorld = true;
         try {
             draw.run();
         } finally {
-            behind = false;
+            drawingBehindWorld = false;
             GL11.glDepthRange(0, 1);
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
             modelView.popMatrix();
@@ -217,9 +197,8 @@ public final class ShaderPacks {
         }
     }
 
-    /** A sky is drawn first and doesn't need one, except in behindWorld. */
     public static void skyDepthTest() {
-        if (behind) {
+        if (drawingBehindWorld) {
             RenderSystem.enableDepthTest();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
         } else {

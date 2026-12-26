@@ -9,6 +9,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 
+/** Starts up the client side of both halves on NeoForge. */
 final class HyperspaceWormholesClient {
     private HyperspaceWormholesClient() {
     }

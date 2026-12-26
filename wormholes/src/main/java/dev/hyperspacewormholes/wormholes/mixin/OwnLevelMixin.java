@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 import java.util.function.Predicate;
 
-/** Leaves another player's own Pokemon out of entity searches, so nothing collides with it or hits it. */
+/** Leaves another player's own Pokemon out of entity searches. */
 @Mixin(Level.class)
 public abstract class OwnLevelMixin {
     @Inject(method = "getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;",
@@ -20,7 +20,7 @@ public abstract class OwnLevelMixin {
     private void hyperspace_wormholes$without(Entity viewer, AABB box, Predicate<? super Entity> selector,
                                               CallbackInfoReturnable<List<Entity>> cir) {
         List<Entity> found = cir.getReturnValue();
-        List<Entity> kept = OwnEncounters.without(viewer, found);
+        List<Entity> kept = OwnEncounters.filterHidden(viewer, found);
         if (kept != found) cir.setReturnValue(kept);
     }
 }

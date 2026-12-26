@@ -17,14 +17,14 @@ public final class UltraSpaceTab {
 
     public static void register(IEventBus modBus) {
         CosmicJar.register(modBus);
-        List<Supplier<? extends Item>> after = List.of(LuminescentIce.ITEM, ItemAnalyser.ERROR_SCREEN);
+        List<Supplier<? extends Item>> otherItems = List.of(LuminescentIce.ITEM, ItemAnalyser.ERROR_SCREEN);
         TABS.register("ultra_space", () -> CreativeModeTab.builder()
                 .title(Component.translatable("itemGroup.hyperspace_wormholes.ultra_space"))
                 .icon(CosmicJar::full)
                 .displayItems((params, output) -> {
                     output.accept(CosmicJar.ITEM.get());
                     output.accept(CosmicJar.full());
-                    after.forEach(item -> output.accept(item.get()));
+                    otherItems.forEach(item -> output.accept(item.get()));
                 })
                 .build());
         TABS.register(modBus);

@@ -9,10 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Cobblemon sends the party on join before its server settings, so a new client still has its own level cap of
- * 100 and boosted Pokemon fail to decode. NeoForge's join event comes too late for this.
- */
+/** Keeps Pokemon over Cobblemon's level cap in your party when you join. */
 @Mixin(ClientPacketListener.class)
 public abstract class ClientPacketListenerMixin {
     @Inject(method = "<init>", at = @At("TAIL"))

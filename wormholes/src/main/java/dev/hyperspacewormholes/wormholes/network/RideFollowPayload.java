@@ -6,7 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** Sent to passengers every tick: where the rider in front is. */
+/** Tells passengers where the rider in front of them is. */
 public record RideFollowPayload(double progress, float offX, float offY) implements CustomPacketPayload {
     public static final Type<RideFollowPayload> TYPE = new Type<>(Wormholes.id("ride_follow"));
     public static final StreamCodec<ByteBuf, RideFollowPayload> CODEC = StreamCodec.composite(

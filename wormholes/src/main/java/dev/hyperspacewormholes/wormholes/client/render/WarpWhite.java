@@ -5,12 +5,8 @@ import dev.hyperspacewormholes.wormholes.client.WarpEntryClose;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 
-/**
- * The pixel-art white circle that covers the screen at the end of a ride. Its size changes smoothly, but the
- * edge moves a whole cell at a time.
- */
+/** Draws the white circle that covers the screen at the end of a ride. */
 public final class WarpWhite {
-    /** y goes up. part is 0 for the white, 1 or 2 for a band round it. */
     public interface Cells {
         void fill(int x0, int y0, int x1, int y1, int part);
     }
@@ -25,7 +21,6 @@ public final class WarpWhite {
 
     private WarpWhite() {}
 
-    /** All in half screen heights, measured from the middle. */
     static void at(float x, float y, float pixel, float pointRadius, float[] ball, float[] ring) {
         Window window = Minecraft.getInstance().getWindow();
         int wide = window.getWidth(), high = window.getHeight();
@@ -49,7 +44,6 @@ public final class WarpWhite {
         return cell * 2f / Minecraft.getInstance().getWindow().getHeight();
     }
 
-    /** Snapped to a whole pixel. */
     static float snappedX() {
         Window window = Minecraft.getInstance().getWindow();
         return (middleX * 2f - window.getWidth()) / window.getHeight();
@@ -60,7 +54,6 @@ public final class WarpWhite {
         return (high - middleY * 2f) / high;
     }
 
-    /** The furthest corner, plus one. */
     static float toCorner() {
         float x = Math.max(left, right), y = Math.max(up, down);
         return Mth.sqrt(x * x + y * y) + 1;
@@ -78,18 +71,23 @@ public final class WarpWhite {
         circle(out, radius, Mth.clamp(rim, 0, RIM), Mth.clamp(rim - RIM, 0, RIM));
     }
 
-    /** Cut off at the edges of the screen. */
     static void circle(Cells out, float radius, int first, int second) {
         float middle = radius + first, edge = middle + second;
         int top = Math.min(up, Mth.ceil(edge)), row = -Math.min(down, Mth.ceil(edge));
         while (row < top) {
-            int a = reach(radius, row), b = Math.max(a, reach(middle, row)), c = Math.max(b, reach(edge, row)), to = row + 1;
-            while (to < top && reach(radius, to) == a && Math.max(a, reach(middle, to)) == b && Math.max(b, reach(edge, to)) == c) to++;
-            span(out, -a, a, row, to, 0);
-            span(out, -b, -a, row, to, 1);
-            span(out, a, b, row, to, 1);
-            span(out, -c, -b, row, to, 2);
-            span(out, b, c, row, to, 2);
+            int white = reach(radius, row);
+            int firstRim = Math.max(white, reach(middle, row));
+            int secondRim = Math.max(firstRim, reach(edge, row));
+            int to = row + 1;
+            while (to < top && reach(radius, to) == white && Math.max(white, reach(middle, to)) == firstRim
+                    && Math.max(firstRim, reach(edge, to)) == secondRim) {
+                to++;
+            }
+            span(out, -white, white, row, to, 0);
+            span(out, -firstRim, -white, row, to, 1);
+            span(out, white, firstRim, row, to, 1);
+            span(out, -secondRim, -firstRim, row, to, 2);
+            span(out, firstRim, secondRim, row, to, 2);
             row = to;
         }
     }
@@ -99,7 +97,6 @@ public final class WarpWhite {
         if (x0 < x1) out.fill(x0, y0, x1, y1, part);
     }
 
-    /** A cell counts when its own middle is inside. */
     private static int reach(float radius, int row) {
         boolean big = radius > 3;
         float high = Math.max(Math.abs(row + 0.5f), big ? 1.5f : 0), wide = radius * radius - high * high;
@@ -107,7 +104,6 @@ public final class WarpWhite {
         return big && cells < 2 ? 0 : cells;
     }
 
-    /** In screen pixels. */
     public static int cellPixels() {
         return cell;
     }

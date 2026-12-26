@@ -8,10 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/**
- * Client resources, world loading and /reload all come through here, and the list lets the pack read the files
- * below it.
- */
+/** Adds MsdDerivedPack to the resource packs the game loads. */
 @Mixin(MultiPackResourceManager.class)
 public abstract class MsdDerivedPackMixin {
     @ModifyVariable(method = "<init>", at = @At("HEAD"), argsOnly = true)

@@ -5,14 +5,9 @@ import dev.hyperspacewormholes.wormholes.client.RideOpening;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
-import java.util.Arrays;
 import java.util.Random;
 
-/**
- * The corridor of light in the ride's opening shot. Places on its wall go from 0 at the mouth to 1 at the near
- * end, so stretching the near end back turns its pixels into rays. The mouth is a real hole onto the tunnel
- * behind it.
- */
+/** Draws the corridor of light in a ride's opening shot. */
 public final class RideOpeningRenderer {
     public static final int SOLID = 0;
     public static final int WALL = 1;
@@ -29,7 +24,6 @@ public final class RideOpeningRenderer {
     }
 
     private static final int SIDES = 144;
-    /** Pixels round the wall, and rows along it. */
     public static final int COLUMNS = 192;
     public static final int ROWS = 192;
     private static final int HALVES = COLUMNS * 2;
@@ -37,9 +31,7 @@ public final class RideOpeningRenderer {
     private static final float[] SIDE_SIN = new float[SIDES + 1];
     private static final float[] HALF_COS = new float[HALVES + 1];
     private static final float[] HALF_SIN = new float[HALVES + 1];
-    /** How much the wall may narrow within one piece, so its pixels stay square. */
     private static final float TAPER = 1.16f;
-    /** As a multiple of its radius there. Wide screens would see past the end otherwise. */
     private static final float BEHIND = 6f;
     private static final int LINES = 24;
     private static final int BAND_ROWS = 20;
@@ -65,7 +57,6 @@ public final class RideOpeningRenderer {
     private static final float[] STREAK_AT = new float[STREAKS];
     private static final float[] STREAK_LENGTH = new float[STREAKS];
     private static final float[][] STREAK_COLOUR = new float[STREAKS][];
-    /** How far back, then the colour. */
     private static final float[][] WALL_COLOURS = {
             {0f, 0.60f, 0.42f, 0.94f}, {0.045f, 0.60f, 0.42f, 0.94f}, {0.065f, 0.55f, 0.46f, 0.94f},
             {0.09f, 0.44f, 0.56f, 0.92f}, {0.16f, 0.44f, 0.60f, 0.91f}, {0.22f, 0.45f, 0.60f, 0.91f},
@@ -83,7 +74,6 @@ public final class RideOpeningRenderer {
     private static final float[] PINK = {1f, 0.90f, 1f};
     private static final float[] INDIGO = {0.10f, 0.08f, 0.26f};
     private static final float[] BLACK = {0.01f, 0.01f, 0.03f};
-    /** Where each step starts, its radius and how solid its cloud is. */
     private static final float[][] TAIL = {
             {0f, 781.5f, 0.95f}, {380f, 765f, 0.95f}, {760f, 743f, 0.9f}, {1150f, 692f, 0.7f}, {1534f, 640f, 0.45f},
             {2010f, 535f, 0.25f}, {2491f, 430f, 0f},
@@ -111,8 +101,7 @@ public final class RideOpeningRenderer {
             RAY_LENGTH[i] = RAY_AT[i] * (0.4f + random.nextFloat() * 1.6f);
             RAY_LIGHT[i] = 0.12f + random.nextInt(4) * 0.11f;
             if (i % 9 == 0) RAY_LIGHT[i] = 0.15f;
-            RAY_COLOUR[i] = random.nextFloat() < 0.5f ? (random.nextBoolean() ? PALE : PINK)
-                    : random.nextFloat() < 0.6f ? pale(LIGHTS[2], 0.15f) : pale(LIGHTS[random.nextInt(LIGHTS.length)], 0.2f);
+            RAY_COLOUR[i] = rayColour(random);
         }
         for (int i = 0; i < STREAKS; i++) {
             STREAK_ANGLE[i] = random.nextFloat() * Mth.TWO_PI;
@@ -125,7 +114,12 @@ public final class RideOpeningRenderer {
 
     private RideOpeningRenderer() {}
 
-    /** view has its origin at the camera. camX, camY and camZ are in blocks from the middle of the ride. */
+    private static float[] rayColour(Random random) {
+        if (random.nextFloat() < 0.5f) return random.nextBoolean() ? PALE : PINK;
+        if (random.nextFloat() < 0.6f) return pale(LIGHTS[2], 0.15f);
+        return pale(LIGHTS[random.nextInt(LIGHTS.length)], 0.2f);
+    }
+
     public static void render(Batch batch, Matrix4f view, float camX, float camY, float camZ, float unit, float depthFar,
                               float frame, float[][] tunnel) {
         float mouth = RideOpening.mouth(frame), size = RideOpening.scale(frame);
@@ -151,9 +145,14 @@ public final class RideOpeningRenderer {
 
         float stretched = RideOpening.smooth(84f, 100f, frame);
         VertexConsumer vc;
-        for (int pass = stretched < 1 ? 0 : 1; pass < (stretched > 0 ? 2 : 1); pass++) {
-            vc = batch.begin(pass == 0 ? WALL : RUSH_WALL, false);
-            cone.pixels(vc, behind, mouth, 1f, 0, 0f, 1f, WALL_LIGHT, pass == 0 ? 1f : stretched);
+        if (stretched < 1) {
+            vc = batch.begin(WALL, false);
+            cone.pixels(vc, behind, mouth, 1f, 0, 0f, 1f, WALL_LIGHT, 1f);
+            batch.end(vc);
+        }
+        if (stretched > 0) {
+            vc = batch.begin(RUSH_WALL, false);
+            cone.pixels(vc, behind, mouth, 1f, 0, 0f, 1f, WALL_LIGHT, stretched);
             batch.end(vc);
         }
 
@@ -200,7 +199,7 @@ public final class RideOpeningRenderer {
         batch.end(vc);
 
         vc = batch.begin(SOLID, true);
-        float back = Math.max(behind, mouth + end * 1.4f), backS = (back - mouth) / end;
+        float back = Math.max(behind, mouth + end * 1.4f), backShare = (back - mouth) / end;
         for (int i = 0; i < LINES; i++) {
             int half = i * COLUMNS / LINES * 2;
             float light = Mth.lerp(rays, 0.36f, 0.6f * LINE_LIGHT[i]);
@@ -218,8 +217,8 @@ public final class RideOpeningRenderer {
         if (rays > 0) {
             for (int i = 0; i < RAYS; i++) {
                 float s0 = RAY_AT[i], s1 = s0 + RAY_LENGTH[i];
-                if (s0 > backS) continue;
-                s1 = Math.min(s1, backS);
+                if (s0 > backShare) continue;
+                s1 = Math.min(s1, backShare);
                 float z0 = mouth + end * s0, z1 = mouth + end * s1, dim = Mth.lerp(0.4f, z0, z1);
                 float a = rays * RAY_LIGHT[i] * Mth.clamp((z1 - eye) / (eyeRadius * 2f) + 1f, 0.3f, 1f);
                 for (int half = RAY_COLUMN[i]; half < RAY_COLUMN[i] + RAY_WIDTH[i]; half++) {
@@ -247,7 +246,6 @@ public final class RideOpeningRenderer {
         batch.end(vc);
     }
 
-    /** Dark inside while it's far away. */
     private static void tail(Batch batch, Matrix4f pose, float frame, float mouth, float size, float[][] tunnel) {
         float open = RideOpening.smooth(RideOpening.HOLE_OPENS, 185f, frame), near = RideOpening.smooth(160f, 187f, frame);
         float lit = RideOpening.smooth(166f, 188f, frame);
@@ -336,7 +334,6 @@ public final class RideOpeningRenderer {
             return mouthRadius + slope * (z - mouth) / end;
         }
 
-        /** turn is in pixels. The texture goes once round and vWraps times along. */
         void pixels(VertexConsumer vc, float z0, float z1, float share, int turn, float vShift, float vWraps, float[] rgb,
                     float a) {
             if (a <= 0.004f || z0 == z1) return;
@@ -384,7 +381,6 @@ public final class RideOpeningRenderer {
             vertex(vc, pose, HALF_COS[half] * r1, HALF_SIN[half] * r1, z1, 0.5f, 0.5f, rgb, a);
         }
 
-        /** Stands on its edge in the middle of the flat strip, so the two make a bar. */
         void fin(VertexConsumer vc, int half, float z0, float z1, float share, float[] rgb, float a) {
             float x = (HALF_COS[half] + HALF_COS[half + 1]) / 2, y = (HALF_SIN[half] + HALF_SIN[half + 1]) / 2;
             float in = share - 2f / COLUMNS, r0 = radius(z0), r1 = radius(z1);

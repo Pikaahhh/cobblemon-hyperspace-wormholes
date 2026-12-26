@@ -10,89 +10,60 @@ import com.cobblemon.mod.common.client.battle.ClientBattlePokemon;
 import com.cobblemon.mod.common.client.battle.ClientBattleSide;
 import com.cobblemon.mod.common.client.battle.animations.MoveTileOffscreenAnimation;
 import com.cobblemon.mod.common.client.gui.battle.subscreen.BattleTargetSelection;
-import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.boss.BossBanPayload;
+import dev.hyperspacewormholes.wormholes.boss.BossCamera;
 import dev.hyperspacewormholes.wormholes.boss.BossLinkPayload;
 import dev.hyperspacewormholes.wormholes.boss.BossSlotsPayload;
 import dev.hyperspacewormholes.wormholes.boss.BossWaitPayload;
+import dev.hyperspacewormholes.wormholes.network.BossCameraCopyPayload;
+import dev.hyperspacewormholes.wormholes.network.BossCameraPayload;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** The client's side of boss fights. */
 public final class BossClient {
     private static final Map<UUID, Integer> LINKS = new ConcurrentHashMap<>();
+    private static final Map<Integer, BossCamera> CAMERAS = new ConcurrentHashMap<>();
     private static volatile int waiting;
-    private static final Map<Integer, String> SEEN = new HashMap<>();
-    private static final int WATCH_EVERY = 20, WATCH_REACH = 48;
-    private static final double BODY_REACH = 0.95;
-    private static int ticks;
 
     private BossClient() {}
 
     public static void register() {
         Packets.onClient(BossLinkPayload.TYPE, payload -> {
-            if (payload.entityId() < 0) LINKS.remove(payload.pokemon());
-            else LINKS.put(payload.pokemon(), payload.entityId());
+            if (payload.entityId() < 0) {
+                Integer bossId = LINKS.remove(payload.pokemon());
+                if (bossId != null && !LINKS.containsValue(bossId)) CAMERAS.remove(bossId);
+            } else {
+                LINKS.put(payload.pokemon(), payload.entityId());
+            }
             Wormholes.LOGGER.debug("[boss] client link {} -> {}", payload.pokemon(), payload.entityId());
         });
+        Packets.onClient(BossCameraPayload.TYPE, payload -> CAMERAS.put(payload.entityId(), payload.camera()));
+        Packets.onClient(BossCameraCopyPayload.TYPE, payload -> Minecraft.getInstance().keyboardHandler.setClipboard(payload.text()));
         Packets.onClient(BossWaitPayload.TYPE, payload -> {
             waiting = payload.state();
             Wormholes.LOGGER.debug("[boss] client waiting state {}", payload.state());
         });
-        Packets.onClient(BossSlotsPayload.TYPE, payload -> wildSlots(payload.count()));
-        // nothing here reads the bans, but the server checks that this channel is open
+        Packets.onClient(BossSlotsPayload.TYPE, payload -> setWildSlots(payload.count()));
         Packets.onClient(BossBanPayload.TYPE, payload -> {});
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> watch(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
-            SEEN.clear();
             LINKS.clear();
+            CAMERAS.clear();
             waiting = BossWaitPayload.NONE;
-        });
-    }
-
-    private static void watch(Minecraft mc) {
-        if (mc.level == null || mc.player == null || LINKS.isEmpty() || CobblemonClient.INSTANCE.getBattle() == null) {
-            SEEN.clear();
-            return;
-        }
-        if (++ticks % WATCH_EVERY != 0) return;
-        Vec3 eye = mc.player.getEyePosition();
-        Set<Integer> now = new HashSet<>();
-        for (Entity e : mc.level.entitiesForRendering()) {
-            if (!(e instanceof PokemonEntity pokemon) || pokemon.getOwnerUUID() == null || !pokemon.isBattling()
-                    || e.distanceToSqr(mc.player) > WATCH_REACH * WATCH_REACH) continue;
-            now.add(e.getId());
-            AABB box = e.getBoundingBox();
-            double dx = eye.x - e.getX(), dz = eye.z - e.getZ();
-            String line = String.format("%s at (%.1f, %.1f, %.1f), hitbox %.1f by %.1f, invisible %s, beam %d, my eyes in its hitbox %s, "
-                            + "within its body's reach %s", e.getName().getString(), Math.round(e.getX() * 2) / 2.0,
-                    Math.round(e.getY() * 2) / 2.0, Math.round(e.getZ() * 2) / 2.0, e.getBbWidth(), e.getBbHeight(), e.isInvisible(),
-                    pokemon.getBeamMode(), box.contains(eye), Math.sqrt(dx * dx + dz * dz) < e.getBbWidth() * BODY_REACH);
-            if (!line.equals(SEEN.put(e.getId(), line))) Wormholes.LOGGER.debug("[boss] client sees #{} {}", e.getId(), line);
-        }
-        SEEN.keySet().removeIf(id -> {
-            if (now.contains(id)) return false;
-            Wormholes.LOGGER.debug("[boss] client no longer sees #{}", id);
-            return true;
         });
     }
 
@@ -100,6 +71,10 @@ public final class BossClient {
         Integer id = LINKS.get(battlePokemonUuid);
         ClientLevel level = Minecraft.getInstance().level;
         return id == null || level == null ? null : level.getEntity(id);
+    }
+
+    public static @Nullable BossCamera camera(Entity boss) {
+        return CAMERAS.get(boss.getId());
     }
 
     public static @Nullable MutableComponent waitHint() {
@@ -117,7 +92,6 @@ public final class BossClient {
         return own.getFormat().getBattleType().getPokemonPerSide() > 1 && (slots == 1 || slots != foes);
     }
 
-    /** A fainted Pokemon's tile slides off but stays there until the next switch. */
     public static boolean standing(ActiveClientBattlePokemon slot) {
         ClientBattlePokemon pokemon = slot.getBattlePokemon();
         return pokemon != null && pokemon.getHpValue() > 0
@@ -142,7 +116,7 @@ public final class BossClient {
         return targets == null ? null : standing(targets).getFirst().getPNX();
     }
 
-    private static void wildSlots(int count) {
+    private static void setWildSlots(int count) {
         ClientBattle battle = CobblemonClient.INSTANCE.getBattle();
         if (battle == null) return;
         for (ClientBattleSide side : battle.getSides()) {

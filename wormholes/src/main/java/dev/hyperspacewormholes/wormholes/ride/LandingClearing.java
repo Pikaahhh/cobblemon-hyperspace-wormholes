@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Clears wild plants and whole trees from a landing spot. Anything built stays. */
+/** Clears wild plants and whole trees from a landing spot, but nothing that was built. */
 final class LandingClearing {
     private static final int RADIUS = 14;
     private static final int BELOW = 2;

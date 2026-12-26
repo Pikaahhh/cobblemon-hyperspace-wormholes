@@ -18,6 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
+/** Small helpers shared by Necrozma's cutscenes. */
 final class Fx {
     static final String MOTIONS = "necrozma_ultraburst";
     private static final double[] BLOCK_CHECKS = {-0.2, 0, 0.2};
@@ -65,7 +66,6 @@ final class Fx {
                 .getType() == HitResult.Type.MISS;
     }
 
-    /** From 0 to 1 towards pos, but no less than min. */
     static double keep(Vec3 pos, Vec3 subject, double min) {
         double keep = 1;
         while (keep > min) {
@@ -76,7 +76,6 @@ final class Fx {
         return Math.max(keep, min);
     }
 
-    /** A motion held on the scene's clock as a primary animation. */
     static final class Motion {
         private @Nullable PrimaryAnimation primary;
         private @Nullable BedrockActiveAnimation active;

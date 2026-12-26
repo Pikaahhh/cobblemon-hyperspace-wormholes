@@ -43,18 +43,20 @@ public class Cries {
         String prefix = base.getPath() + "." + form;
         ResourceLocation partial = null;
         ResourceLocation shorter = null;
-        boolean known = false;
+        boolean hasBase = false;
         for (ResourceLocation sound : Minecraft.getInstance().getSoundManager().getAvailableSounds()) {
             if (!sound.getNamespace().equals(Hyperspace.MOD_ID)) continue;
             String path = sound.getPath();
             if (path.equals(prefix)) return sound;
             if (partial == null && path.startsWith(prefix + "-")) partial = sound;
             if (path.startsWith(base.getPath() + ".") && prefix.startsWith(path + "-")
-                    && (shorter == null || path.length() > shorter.getPath().length())) shorter = sound;
-            if (sound.equals(base)) known = true;
+                    && (shorter == null || path.length() > shorter.getPath().length())) {
+                shorter = sound;
+            }
+            if (sound.equals(base)) hasBase = true;
         }
         if (partial != null) return partial;
         if (shorter != null) return shorter;
-        return known ? base : null;
+        return hasBase ? base : null;
     }
 }

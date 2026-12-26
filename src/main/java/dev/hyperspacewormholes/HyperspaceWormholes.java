@@ -10,19 +10,18 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 
+/** Starts up both halves of the mod on NeoForge. */
 @Mod(HyperspaceWormholes.MOD_ID)
 public final class HyperspaceWormholes {
     public static final String MOD_ID = "hyperspace_wormholes";
 
     public HyperspaceWormholes(IEventBus modBus, ModContainer container, Dist dist) {
-        // without a mod that has the Ultra Beasts, loading stops on NeoForge's error screen
         if (!UltraBeastProviders.check(container)) return;
         modBus.addListener(Packets::register);
         Hyperspace.init(modBus);
         Wormholes.init(modBus, container);
         MoveFx.init(modBus);
         BattleSpacing.init(modBus);
-        // the client halves need every common half set up first
         if (dist.isClient()) {
             HyperspaceWormholesClient.init(modBus, container);
         }

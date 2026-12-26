@@ -9,10 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Skips the faint for Ultra Megalopolis's Necrozma, so nothing that rewards one fires, like Mega Stones.
- * NecrozmaFight moves on to its next phase instead.
- */
+/** Stops the Ultra Megalopolis Necrozma from fainting between phases. */
 @Mixin(FaintInstruction.class)
 public abstract class BossFaintMixin {
     @Inject(method = "invoke", at = @At("HEAD"), cancellable = true, remap = false)

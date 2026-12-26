@@ -27,11 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Water World's waterfall hides nearly all of the black shape waiting behind it, so this draws it again,
- * faintly, over the water. It's tested against the depth from before the water, so rock in front still covers
- * it.
- */
+/** Draws the shape behind Water World's waterfall faintly through the water. */
 public final class ShadowThroughWater {
     private static final float ALPHA = 0.3f;
     private static final double INSET = 0.35;
@@ -104,11 +100,13 @@ public final class ShadowThroughWater {
 
     private static boolean behindWater(Minecraft mc, Vec3 cam, Entity entity) {
         AABB box = entity.getBoundingBox();
-        Vec3 c = box.getCenter();
+        Vec3 centre = box.getCenter();
         double dx = box.getXsize() * INSET, dy = box.getYsize() * INSET, dz = box.getZsize() * INSET;
         boolean water = false;
-        for (Vec3 p : List.of(c, c.add(0, dy, 0), c.add(dx, 0, 0), c.add(-dx, 0, 0), c.add(0, 0, dz), c.add(0, 0, -dz))) {
-            water |= mc.level.clip(new ClipContext(cam, p, ClipContext.Block.VISUAL, ClipContext.Fluid.WATER,
+        List<Vec3> points = List.of(centre, centre.add(0, dy, 0), centre.add(dx, 0, 0), centre.add(-dx, 0, 0),
+                centre.add(0, 0, dz), centre.add(0, 0, -dz));
+        for (Vec3 point : points) {
+            water |= mc.level.clip(new ClipContext(cam, point, ClipContext.Block.VISUAL, ClipContext.Fluid.WATER,
                     CollisionContext.empty())).getType() != HitResult.Type.MISS;
         }
         return water;

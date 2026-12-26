@@ -1,20 +1,17 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.api.pokeball.catching.CaptureContext;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import kotlin.Unit;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 
 import java.util.List;
 
-/**
- * Legends Z-A's Flavor Powers, except that the berries decide them instead of a roll, so a recipe always gives
- * the same donut.
- */
+/** The Flavor Powers a donut gives, worked out from its berries. */
 public record DonutPowers(int humungo, int teensy, int sour, int dry) {
     public static final DonutPowers NONE = new DonutPowers(0, 0, 0, 0);
 
@@ -29,10 +26,13 @@ public record DonutPowers(int humungo, int teensy, int sour, int dry) {
 
     public static void register() {
         CobblemonEvents.POKE_BALL_CAPTURE_CALCULATED.subscribe(Priority.HIGH, event -> {
-            if (event.getCaptureResult().isSuccessfulCapture() || !(event.getThrower() instanceof ServerPlayer player)) return Unit.INSTANCE;
+            if (event.getCaptureResult().isSuccessfulCapture()) return Unit.INSTANCE;
+            if (!(event.getThrower() instanceof ServerPlayer player)) return Unit.INSTANCE;
             if (!player.level().dimension().equals(Hyperspace.HYPERSPACE)) return Unit.INSTANCE;
             WorldData.Trip trip = WorldData.get(player.level().getServer()).trips.get(player.getUUID());
-            if (trip != null && player.getRandom().nextFloat() < CATCHING[trip.powers.dry] * (float) GameplayConfig.get().catchingPowerMultiplier) event.setCaptureResult(CaptureContext.Companion.successful(false));
+            if (trip == null) return Unit.INSTANCE;
+            float chance = CATCHING[trip.powers.dry] * (float) GameplayConfig.get().catchingPowerMultiplier;
+            if (player.getRandom().nextFloat() < chance) event.setCaptureResult(CaptureContext.Companion.successful(false));
             return Unit.INSTANCE;
         });
     }
@@ -67,10 +67,16 @@ public record DonutPowers(int humungo, int teensy, int sour, int dry) {
     }
 
     public void size(Pokemon pokemon, RandomSource random) {
-        if (humungo > 0) pokemon.setScaleModifier(strength(scale(HUMUNGO_FROM[humungo - 1], 255, random), GameplayConfig.get().humungoPowerMultiplier));
-        else if (teensy > 0) pokemon.setScaleModifier(strength(scale(0, TEENSY_TO[teensy - 1], random), GameplayConfig.get().teensyPowerMultiplier));
+        if (humungo > 0) {
+            float scale = scale(HUMUNGO_FROM[humungo - 1], 255, random);
+            pokemon.setScaleModifier(strengthen(scale, GameplayConfig.get().humungoPowerMultiplier));
+        } else if (teensy > 0) {
+            float scale = scale(0, TEENSY_TO[teensy - 1], random);
+            pokemon.setScaleModifier(strengthen(scale, GameplayConfig.get().teensyPowerMultiplier));
+        }
     }
-    private static float strength(float scale, double multiplier) {
+
+    private static float strengthen(float scale, double multiplier) {
         return Math.max(0.1f, 1 + (scale - 1) * (float) multiplier);
     }
 

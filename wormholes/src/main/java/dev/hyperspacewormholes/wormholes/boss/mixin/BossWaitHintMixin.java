@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Draws our hint under Cobblemon's "Press ` to move around." */
+/** Draws the boss fight hint on Cobblemon's battle screen. */
 @Mixin(BattleGUI.class)
 public abstract class BossWaitHintMixin {
     @Inject(method = "render", at = @At("TAIL"))

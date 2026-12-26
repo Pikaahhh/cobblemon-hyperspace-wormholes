@@ -30,11 +30,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPInputStream;
 
-/**
- * One of Ultra Sun and Ultra Moon's small Ultra Space areas, built in blocks from the game's models. The blocks
- * are structure templates, and NAME.dat has the rest: the arrival, exit hole, ceiling, walk mask and so on.
- * Every zone but the four Wilds repeats every REPEAT blocks.
- */
+/** One of the Ultra Space areas, with its blocks, arrival point and walls. */
 public final class Zone {
     private static final Map<String, Zone> LOADED = new ConcurrentHashMap<>();
     private static final String FOLDER = "zones";
@@ -53,7 +49,14 @@ public final class Zone {
     private final byte[] walk;
     private final int[] start;
     private final short[] runs;
-    private final Map<Integer, float[]> around = new ConcurrentHashMap<>();
+    private final Map<Integer, float[]> edgeDistances = new ConcurrentHashMap<>();
+    private @Nullable Play play;
+
+    private record Play(List<Wall> walls, boolean closed, double arrivalUp, double spotUp, int dx, int dz) {
+        Play moved(int x, int z) {
+            return new Play(walls, closed, arrivalUp, spotUp, dx + x, dz + z);
+        }
+    }
 
     public record Exit(Vec3 centre, float yaw, float pitch, float radius) {}
 
@@ -78,6 +81,27 @@ public final class Zone {
         this.runs = runs;
     }
 
+    public static Zone open(Vec3 arrival, float yaw, @Nullable Vec3 spot, Exit exit, List<Wall> walls) {
+        BlockPos arrivalPos = BlockPos.containing(arrival);
+        BlockPos spotPos = spot == null ? null : BlockPos.containing(spot);
+        Zone zone = new Zone(arrivalPos.getX(), arrivalPos.getY(), arrivalPos.getZ(), 0, 0, Integer.MAX_VALUE, 0, arrivalPos, yaw,
+                spotPos, exit, new BlockState[0], new byte[0], new int[1], new short[0], null);
+        zone.play = new Play(List.copyOf(walls), Wall.closed(walls), arrival.y - arrivalPos.getY(),
+                spot == null ? 0 : spot.y - spotPos.getY(), 0, 0);
+        return zone;
+    }
+
+    public Zone with(Vec3 arrival, float yaw, @Nullable Vec3 spot, Vec3 wormhole, float wormholeYaw, List<Wall> walls) {
+        BlockPos arrivalPos = BlockPos.containing(arrival);
+        BlockPos spotPos = spot == null ? null : BlockPos.containing(spot);
+        Exit moved = exit == null ? null : new Exit(wormhole.add(0, exit.radius(), 0), wormholeYaw, exit.pitch(), exit.radius());
+        Zone zone = new Zone(x0, y0, z0, sx, sz, ceiling, repeat, arrivalPos, yaw, spotPos, moved, palette, walk,
+                start, runs, ground);
+        zone.play = new Play(List.copyOf(walls), Wall.closed(walls), arrival.y - arrivalPos.getY(),
+                spot == null ? 0 : spot.y - spotPos.getY(), 0, 0);
+        return zone;
+    }
+
     public static Zone get(String name) {
         Zone zone = LOADED.get(name);
         return zone != null ? zone : LOADED.computeIfAbsent(name, Zone::load);
@@ -88,16 +112,17 @@ public final class Zone {
         try {
             CompoundTag data = TemplateTiles.data(FOLDER, name);
             TemplateTiles.Columns columns = TemplateTiles.columns(FOLDER, name, data);
-            int[] corner = data.getIntArray("corner"), size = data.getIntArray("size"), at = data.getIntArray("arrival");
-            BlockPos arrival = new BlockPos(at[0], at[1], at[2]);
-            int[] held = data.getIntArray("spot");
-            BlockPos spot = held.length == 0 ? null : new BlockPos(held[0], held[1], held[2]);
+            int[] corner = data.getIntArray("corner"), size = data.getIntArray("size");
+            int[] arrivalAt = data.getIntArray("arrival"), spotAt = data.getIntArray("spot");
+            BlockPos arrival = new BlockPos(arrivalAt[0], arrivalAt[1], arrivalAt[2]);
+            BlockPos spot = spotAt.length == 0 ? null : new BlockPos(spotAt[0], spotAt[1], spotAt[2]);
             float[] hole = floats(data.getIntArray("exit"));
             Exit exit = hole.length == 0 ? null : new Exit(new Vec3(hole[0], hole[1], hole[2]), hole[3], hole[4], hole[5]);
             int ceiling = data.getInt("ceiling");
             BlockState[] palette = new BlockState[columns.palette().length];
             for (int i = 0; i < palette.length; i++) palette[i] = parse(columns.palette()[i]);
-            Zone zone = new Zone(corner[0], corner[1], corner[2], size[0], size[2], ceiling, name.startsWith(UNREPEATED) ? 0 : REPEAT,
+            int repeat = name.startsWith(UNREPEATED) ? 0 : REPEAT;
+            Zone zone = new Zone(corner[0], corner[1], corner[2], size[0], size[2], ceiling, repeat,
                     arrival, data.getFloat("yaw"), spot, exit, palette, data.getByteArray("walk"), columns.start(), columns.runs(),
                     readGround(name));
             ZoneCheck.log("zone", name, began, zone::write);
@@ -107,7 +132,6 @@ public final class Zone {
         }
     }
 
-    // a float tag can't hold the exit's -0 pitch, so the floats are stored as raw bits
     private static float[] floats(int[] bits) {
         float[] values = new float[bits.length];
         for (int i = 0; i < bits.length; i++) values[i] = Float.intBitsToFloat(bits[i]);
@@ -142,7 +166,9 @@ public final class Zone {
     }
 
     private void write(DataOutputStream out) throws IOException {
-        for (int v : new int[]{x0, y0, z0, sx, sz, ceiling, repeat, arrival.getX(), arrival.getY(), arrival.getZ()}) out.writeInt(v);
+        for (int value : new int[]{x0, y0, z0, sx, sz, ceiling, repeat, arrival.getX(), arrival.getY(), arrival.getZ()}) {
+            out.writeInt(value);
+        }
         out.writeFloat(yaw);
         out.writeBoolean(spot != null);
         if (spot != null) {
@@ -162,8 +188,8 @@ public final class Zone {
         out.writeInt(palette.length);
         for (BlockState state : palette) out.writeUTF(BlockStateParser.serialize(state));
         out.write(walk);
-        for (int v : start) out.writeInt(v);
-        for (short v : runs) out.writeShort(v);
+        for (int value : start) out.writeInt(value);
+        for (short value : runs) out.writeShort(value);
     }
 
     public static BlockState block(String id) {
@@ -181,17 +207,21 @@ public final class Zone {
     }
 
     public Zone near(double x, double z) {
-        int dx = copy(x, x0, sx), dz = copy(z, z0, sz);
+        int dx = copyOffset(x, x0, sx), dz = copyOffset(z, z0, sz);
         if (dx == 0 && dz == 0) return this;
         Exit moved = exit == null ? null : new Exit(exit.centre().add(dx, 0, dz), exit.yaw(), exit.pitch(), exit.radius());
-        return new Zone(x0 + dx, y0, z0 + dz, sx, sz, ceiling, repeat, arrival.offset(dx, 0, dz), yaw,
+        Zone copy = new Zone(x0 + dx, y0, z0 + dz, sx, sz, ceiling, repeat, arrival.offset(dx, 0, dz), yaw,
                 spot == null ? null : spot.offset(dx, 0, dz), moved, palette, walk, start, runs, ground);
+        copy.play = play == null ? null : play.moved(dx, dz);
+        return copy;
     }
+
     public double fromCentre(int x, int z) {
-        return Math.hypot(x - x0 - copy(x, x0, sx) - sx / 2, z - z0 - copy(z, z0, sz) - sz / 2);
+        return Math.hypot(x - x0 - copyOffset(x, x0, sx) - sx / 2, z - z0 - copyOffset(z, z0, sz) - sz / 2);
     }
+
     public boolean nearHoldsAtOrBelow(int x, int y, int z) {
-        return holdsAtOrBelow(x - copy(x, x0, sx), y, z - copy(z, z0, sz));
+        return holdsAtOrBelow(x - copyOffset(x, x0, sx), y, z - copyOffset(z, z0, sz));
     }
 
     public double ground(int x, int z, double world) {
@@ -207,7 +237,7 @@ public final class Zone {
 
     private int groundIndex(int x, int z) {
         if (ground == null) return -1;
-        int gx = x - copy(x, x0, sx) - ground.x0(), gz = z - copy(z, z0, sz) - ground.z0();
+        int gx = x - copyOffset(x, x0, sx) - ground.x0(), gz = z - copyOffset(z, z0, sz) - ground.z0();
         if (gx < 0 || gz < 0 || gx >= ground.sx() || gz >= ground.sz()) return -1;
         return gx * ground.sz() + gz;
     }
@@ -230,31 +260,32 @@ public final class Zone {
     public float distanceTo(int ax, int az, Rotation rotation, int x, int z, int pad) {
         BlockPos from = new BlockPos(x - ax, 0, z - az).rotate(inverse(rotation));
         int gx = arrival.getX() + from.getX() - x0 + pad, gz = arrival.getZ() + from.getZ() - z0 + pad;
-        int wx = sx + 2 * pad, wz = sz + 2 * pad;
-        if (gx < 0 || gz < 0 || gx >= wx || gz >= wz) return Float.MAX_VALUE;
-        return around.computeIfAbsent(pad, this::around)[gx * wz + gz];
+        int width = sx + 2 * pad, depth = sz + 2 * pad;
+        if (gx < 0 || gz < 0 || gx >= width || gz >= depth) return Float.MAX_VALUE;
+        return edgeDistances.computeIfAbsent(pad, this::measureEdges)[gx * depth + gz];
     }
 
-    private float[] around(int pad) {
+    private float[] measureEdges(int pad) {
         List<int[]> edge = new ArrayList<>();
         for (int gx = 0; gx < sx; gx++) {
             for (int gz = 0; gz < sz; gz++) {
-                if (filled(gx, gz) && (!filled(gx + 1, gz) || !filled(gx - 1, gz) || !filled(gx, gz + 1) || !filled(gx, gz - 1))) {
+                if (!filled(gx, gz)) continue;
+                if (!filled(gx + 1, gz) || !filled(gx - 1, gz) || !filled(gx, gz + 1) || !filled(gx, gz - 1)) {
                     edge.add(new int[]{gx, gz});
                 }
             }
         }
-        int wx = sx + 2 * pad, wz = sz + 2 * pad;
-        float[] distance = new float[wx * wz];
-        for (int px = 0; px < wx; px++) {
-            for (int pz = 0; pz < wz; pz++) {
+        int width = sx + 2 * pad, depth = sz + 2 * pad;
+        float[] distance = new float[width * depth];
+        for (int px = 0; px < width; px++) {
+            for (int pz = 0; pz < depth; pz++) {
                 int gx = px - pad, gz = pz - pad;
                 float best = filled(gx, gz) ? 0 : Float.MAX_VALUE;
                 for (int i = 0; best > 0 && i < edge.size(); i++) {
                     int dx = edge.get(i)[0] - gx, dz = edge.get(i)[1] - gz;
                     best = Math.min(best, (float) Math.sqrt(dx * dx + dz * dz));
                 }
-                distance[px * wz + pz] = best;
+                distance[px * depth + pz] = best;
             }
         }
         return distance;
@@ -267,8 +298,9 @@ public final class Zone {
     }
 
     private static Rotation inverse(Rotation rotation) {
-        return rotation == Rotation.CLOCKWISE_90 ? Rotation.COUNTERCLOCKWISE_90
-                : rotation == Rotation.COUNTERCLOCKWISE_90 ? Rotation.CLOCKWISE_90 : rotation;
+        if (rotation == Rotation.CLOCKWISE_90) return Rotation.COUNTERCLOCKWISE_90;
+        if (rotation == Rotation.COUNTERCLOCKWISE_90) return Rotation.CLOCKWISE_90;
+        return rotation;
     }
 
     public int reach() {
@@ -281,8 +313,8 @@ public final class Zone {
         return new BlockPos(x0 + sx / 2, y0, z0 + sz / 2);
     }
 
-    private int copy(double v, int origin, int size) {
-        return repeat == 0 ? 0 : (int) Math.round((v - origin - size / 2.0) / repeat) * repeat;
+    private int copyOffset(double value, int origin, int size) {
+        return repeat == 0 ? 0 : (int) Math.round((value - origin - size / 2.0) / repeat) * repeat;
     }
 
     public void placeTurned(WorldGenLevel level, ChunkPos chunk, int ax, int ay, int az, Rotation rotation) {
@@ -302,8 +334,11 @@ public final class Zone {
                     BlockState state = palette[runs[r + 2]].rotate(rotation);
                     int bottom = ay + y0 + runs[r] - arrival.getY();
                     for (int y = bottom; y < bottom + runs[r + 1]; y++) {
-                        BlockState placed = shade ? Blends.pick(state, x, y, z,
-                                (y - ay + arrival.getY() - y0) / (double) (ceiling + 10 - y0)) : state;
+                        BlockState placed = state;
+                        if (shade) {
+                            double height = (y - ay + arrival.getY() - y0) / (double) (ceiling + 10 - y0);
+                            placed = Blends.pick(state, x, y, z, height);
+                        }
                         level.setBlock(pos.set(x, y, z), placed, Block.UPDATE_CLIENTS);
                     }
                 }
@@ -311,7 +346,6 @@ public final class Zone {
         }
     }
 
-    /** One above the highest block, or Integer.MIN_VALUE if the column is empty. */
     int columnTop(int x, int z) {
         int gx = x - x0, gz = z - z0;
         if (!filled(gx, gz)) return Integer.MIN_VALUE;
@@ -327,11 +361,56 @@ public final class Zone {
     }
 
     public boolean allows(double x, double y, double z) {
-        int gx = (int) Math.floor(x) - x0 - copy(x, x0, sx), gz = (int) Math.floor(z) - z0 - copy(z, z0, sz);
+        if (custom()) return true;
+        int gx = (int) Math.floor(x) - x0 - copyOffset(x, x0, sx), gz = (int) Math.floor(z) - z0 - copyOffset(z, z0, sz);
         return y <= ceiling && gx >= 0 && gz >= 0 && gx < sx && gz < sz && walk[gx * sz + gz] != 0;
     }
 
+    public boolean custom() {
+        return walk.length == 0;
+    }
+
+    public @Nullable List<Wall> walls() {
+        return play == null ? null : play.walls();
+    }
+
+    public boolean closed() {
+        return play != null && play.closed();
+    }
+
+    public Vec3 fromWalls(Vec3 pos) {
+        int dx = play == null ? 0 : play.dx(), dz = play == null ? 0 : play.dz();
+        return new Vec3(dx + copyOffset(pos.x, x0, sx), 0, dz + copyOffset(pos.z, z0, sz));
+    }
+
+    public Vec3 stop(Vec3 pos, Vec3 move, double half, double height) {
+        return Wall.stop(play.walls(), pos.subtract(fromWalls(pos)), move, half, height);
+    }
+
+    public boolean crossed(Vec3 a, Vec3 b, double height) {
+        if (play == null) return false;
+        Vec3 off = fromWalls(a), from = a.subtract(off), to = b.subtract(off);
+        return play.walls().stream().anyMatch(wall -> wall.crossed(from, to, height));
+    }
+
+    public boolean outside(Vec3 pos, double least) {
+        if (play == null || !play.closed()) return false;
+        Vec3 here = pos.subtract(fromWalls(pos)), landed = Vec3.atBottomCenterOf(arrival);
+        return Wall.inside(play.walls(), here) != Wall.inside(play.walls(), landed.subtract(fromWalls(landed)))
+                && Wall.distance(play.walls(), here) >= least;
+    }
+
+    public boolean holdsUp(Vec3 feet, double half) {
+        if (play == null) return false;
+        Vec3 here = feet.subtract(fromWalls(feet));
+        return play.walls().stream().anyMatch(wall -> wall.holdsUp(here, half));
+    }
+
     public Vec3 standOn(BlockPos pos) {
+        double up = 0;
+        if (play != null && pos.equals(arrival)) up = play.arrivalUp();
+        else if (play != null && pos.equals(spot)) up = play.spotUp();
+        if (up > 0 || custom()) return Vec3.atBottomCenterOf(pos).add(0, up, 0);
         VoxelShape shape = stateAt(pos).getCollisionShape(EmptyBlockGetter.INSTANCE, pos);
         return Vec3.atBottomCenterOf(pos).add(0, shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y), 0);
     }

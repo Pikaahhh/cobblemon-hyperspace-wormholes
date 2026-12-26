@@ -22,7 +22,7 @@ import org.joml.Matrix4f;
 
 import java.util.List;
 
-/** A named lodestone's name, shown while you look at it. */
+/** Shows a named lodestone's name while you look at it. */
 public class LodestoneLabelRenderer implements BlockEntityRenderer<LodestoneBlockEntity> {
     private static final double RANGE = 7;
     private static final float ABOVE = 1.3f;
@@ -48,10 +48,12 @@ public class LodestoneLabelRenderer implements BlockEntityRenderer<LodestoneBloc
     }
 
     @Override
-    public void render(LodestoneBlockEntity lodestone, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+    public void render(LodestoneBlockEntity lodestone, float partialTick, PoseStack pose, MultiBufferSource buffers, int light,
+                       int overlay) {
         if (lodestone.getLevel() == null || !lodestone.hasCustomName()) return;
         double tick = lodestone.getLevel().getGameTime() + (double) partialTick;
-        lodestone.labelFade = Mth.clamp(lodestone.labelFade + (lookedAt(lodestone, partialTick) ? 1 : -1) * (float) (tick - lodestone.labelAt) / FADE, 0, 1);
+        int direction = lookedAt(lodestone, partialTick) ? 1 : -1;
+        lodestone.labelFade = Mth.clamp(lodestone.labelFade + direction * (float) (tick - lodestone.labelAt) / FADE, 0, 1);
         lodestone.labelAt = tick;
         if (lodestone.labelFade <= 0) return;
         List<FormattedCharSequence> lines = font.split(lodestone.getCustomName(), WIDTH);
@@ -71,7 +73,6 @@ public class LodestoneLabelRenderer implements BlockEntityRenderer<LodestoneBloc
         vc.addVertex(m, -1, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
         vc.addVertex(m, width, height, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
         vc.addVertex(m, width, -1, 0).setColor(background).setLight(LightTexture.FULL_BRIGHT);
-        // Font makes a colour with almost no alpha opaque, which would flash at the ends of the fade
         int colour = Math.max(4, Math.round(lodestone.labelFade * 255)) << 24 | 0xFFFFFF;
         float y = 0;
         for (FormattedCharSequence line : lines) {

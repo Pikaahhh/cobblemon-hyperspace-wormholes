@@ -1,8 +1,8 @@
 package dev.hyperspacewormholes.wormholes.client;
 
+import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.network.RiderEmergeDonePayload;
 import dev.hyperspacewormholes.wormholes.network.RiderEmergePayload;
 import dev.hyperspacewormholes.wormholes.ride.RiderArrival;
@@ -28,7 +28,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-/** Riders come out of a wormhole tiny and grow as they glide out. */
+/** Plays the glide out of a wormhole when riders arrive. */
 public final class RiderArrivalClient {
     private static final double AIM_HEIGHT = 1.5;
     private static final float LEVEL_OUT_FROM = 0.8f;
@@ -51,22 +51,22 @@ public final class RiderArrivalClient {
         int cameraSide;
         final List<Entity> held = new ArrayList<>();
 
-        Emergence(RiderEmergePayload p, boolean local) {
-            this.riderId = p.riderId();
-            this.passengerIds = List.copyOf(p.passengerIds());
-            Vec3 forward = flat(p.landing().subtract(p.mouth()));
-            float pitch = p.airborne() ? 0f : RiderArrival.EXIT_PITCH * Mth.DEG_TO_RAD;
+        Emergence(RiderEmergePayload payload, boolean local) {
+            this.riderId = payload.riderId();
+            this.passengerIds = List.copyOf(payload.passengerIds());
+            Vec3 forward = horizontal(payload.landing().subtract(payload.mouth()));
+            float pitch = payload.airborne() ? 0f : RiderArrival.EXIT_PITCH * Mth.DEG_TO_RAD;
             Vec3 axis = forward.scale(Mth.cos(pitch)).add(0, -Mth.sin(pitch), 0);
-            this.from = p.mouth().subtract(axis.scale(1.5));
-            this.to = p.landing();
+            this.from = payload.mouth().subtract(axis.scale(1.5));
+            this.to = payload.landing();
             Vec3 end = to.add(0, AIM_HEIGHT, 0);
-            double across = Math.sqrt(Mth.square(end.x - p.mouth().x) + Mth.square(end.z - p.mouth().z));
+            double across = Math.sqrt(Mth.square(end.x - payload.mouth().x) + Mth.square(end.z - payload.mouth().z));
             double drop = Math.max(0, from.y - end.y);
-            this.airborne = p.airborne();
-            this.straight = airborne ? from.lerp(end, 1 / 3.0) : p.mouth().add(axis.scale(across * 0.75));
+            this.airborne = payload.airborne();
+            this.straight = airborne ? from.lerp(end, 1 / 3.0) : payload.mouth().add(axis.scale(across * 0.75));
             this.descent = airborne ? from.lerp(end, 2 / 3.0) : end.add(0, Math.max(1.5, drop * 0.6), 0);
-            this.emergeTicks = Math.max(1, p.emergeTicks());
-            this.settleTicks = p.settleTicks();
+            this.emergeTicks = Math.max(1, payload.emergeTicks());
+            this.settleTicks = payload.settleTicks();
             this.local = local;
             this.yaw = (float) (Mth.atan2(-forward.x, forward.z) * Mth.RAD_TO_DEG);
         }
@@ -97,7 +97,8 @@ public final class RiderArrivalClient {
 
     public static void start(RiderEmergePayload payload) {
         Minecraft mc = Minecraft.getInstance();
-        boolean local = mc.player != null && (mc.player.getId() == payload.riderId() || payload.passengerIds().contains(mc.player.getId()));
+        boolean local = mc.player != null
+                && (mc.player.getId() == payload.riderId() || payload.passengerIds().contains(mc.player.getId()));
         Emergence previous = ACTIVE.remove(payload.riderId());
         if (previous != null) finish(previous, false);
         Emergence e = new Emergence(payload, local);
@@ -112,7 +113,6 @@ public final class RiderArrivalClient {
         return watching != null;
     }
 
-    /** From 1 to 0 as it slides back in. */
     public static float hudAway(float partialTick) {
         float t = Mth.clamp((hudAway - partialTick) / HUD_TICKS, 0f, 1f);
         return t * t * (3 - 2 * t);
@@ -187,7 +187,7 @@ public final class RiderArrivalClient {
         ACTIVE.clear();
     }
 
-    private static @Nullable Emergence of(Entity entity) {
+    private static @Nullable Emergence emergenceOf(Entity entity) {
         if (ACTIVE.isEmpty()) return null;
         for (Emergence e : ACTIVE.values()) {
             if (e.held.contains(entity)) return e;
@@ -195,16 +195,12 @@ public final class RiderArrivalClient {
         return null;
     }
 
-    public static boolean anyEmerging() {
-        return !ACTIVE.isEmpty();
-    }
-
     public static boolean isEmerging(Entity entity) {
-        return of(entity) != null;
+        return emergenceOf(entity) != null;
     }
 
     public static boolean transform(Entity entity, double x, double y, double z, float partialTick, PoseStack poseStack) {
-        Emergence e = of(entity);
+        Emergence e = emergenceOf(entity);
         if (e == null) return false;
         Vec3 pos = entity.getPosition(partialTick);
         Vec3 cam = pos.subtract(x, y, z);
@@ -215,10 +211,10 @@ public final class RiderArrivalClient {
         Vec3 pivot = body.getPosition(partialTick);
         float t = e.progress(partialTick);
         Vec3 at = e.pointAt(t);
-        float s = e.scaleAt(t);
+        float scale = e.scaleAt(t);
         poseStack.pushPose();
         poseStack.translate(at.x - cam.x, at.y - cam.y, at.z - cam.z);
-        poseStack.scale(s, s, s);
+        poseStack.scale(scale, scale, scale);
         float bodyYaw = body instanceof LivingEntity living
                 ? Mth.rotLerp(partialTick, living.yBodyRotO, living.yBodyRot) : body.getViewYRot(partialTick);
         float turn = Mth.wrapDegrees(e.yaw - bodyYaw);
@@ -236,12 +232,12 @@ public final class RiderArrivalClient {
         Minecraft mc = Minecraft.getInstance();
         if (e == null || mc.level == null || mc.player == null) return null;
         if (e.airborne) return chaseCamera(e, mc, partialTick);
-        Vec3 forward = flat(e.to.subtract(e.from));
+        Vec3 forward = horizontal(e.to.subtract(e.from));
         Vec3 side = new Vec3(-forward.z, 0, forward.x);
         Vec3 middle = e.from.lerp(e.to.add(0, 1.5, 0), 0.5);
         if (e.cameraSide == 0) {
-            double left = clear(middle, cameraSpot(middle, forward, side, 1, 0), mc);
-            double right = clear(middle, cameraSpot(middle, forward, side, -1, 0), mc);
+            double left = clearDistance(middle, cameraSpot(middle, forward, side, 1, 0), mc);
+            double right = clearDistance(middle, cameraSpot(middle, forward, side, -1, 0), mc);
             e.cameraSide = left >= right ? 1 : -1;
         }
         float t = e.progress(partialTick);
@@ -259,15 +255,15 @@ public final class RiderArrivalClient {
 
     private static double[] chaseCamera(Emergence e, Minecraft mc, float partialTick) {
         float t = e.progress(partialTick);
-        float s = e.scaleAt(t);
-        Vec3 forward = flat(e.to.subtract(e.from));
+        float scale = e.scaleAt(t);
+        Vec3 forward = horizontal(e.to.subtract(e.from));
         Entity rider = mc.level.getEntity(e.riderId);
         Vec3 at = e.pointAt(t);
-        Vec3 eyes = rider == null ? at.add(0, 1.6 * s, 0)
-                : at.add(mc.player.getEyePosition(partialTick).subtract(mountOf(rider).getPosition(partialTick)).scale(s));
+        Vec3 eyes = rider == null ? at.add(0, 1.6 * scale, 0)
+                : at.add(mc.player.getEyePosition(partialTick).subtract(mountOf(rider).getPosition(partialTick)).scale(scale));
         float close = smooth(Mth.clamp((t - CHASE_CLOSE_FROM) / (1 - CHASE_CLOSE_FROM), 0f, 1f));
-        double back = (1.2 + 7.0 * s) * (1 - close);
-        double up = (0.3 + 1.8 * s) * (1 - close);
+        double back = (1.2 + 7.0 * scale) * (1 - close);
+        double up = (0.3 + 1.8 * scale) * (1 - close);
         Vec3 spot = eyes.subtract(forward.scale(back)).add(0, up, 0);
         double pitch = Mth.atan2(up, back + 6) * Mth.RAD_TO_DEG;
         return new double[]{spot.x, spot.y, spot.z, e.yaw, pitch};
@@ -277,7 +273,7 @@ public final class RiderArrivalClient {
         return middle.add(side.scale(9.0 * sideSign)).add(forward.scale(3 + 2.5 * drift)).add(0, 2.5, 0);
     }
 
-    private static double clear(Vec3 from, Vec3 to, Minecraft mc) {
+    private static double clearDistance(Vec3 from, Vec3 to, Minecraft mc) {
         return pullIn(from, to, mc).distanceTo(from);
     }
 
@@ -292,9 +288,9 @@ public final class RiderArrivalClient {
         return entity.getVehicle() != null ? entity.getVehicle() : entity;
     }
 
-    private static Vec3 flat(Vec3 v) {
-        Vec3 f = new Vec3(v.x, 0, v.z);
-        return f.lengthSqr() < 1e-6 ? new Vec3(0, 0, 1) : f.normalize();
+    private static Vec3 horizontal(Vec3 v) {
+        Vec3 horizontal = new Vec3(v.x, 0, v.z);
+        return horizontal.lengthSqr() < 1e-6 ? new Vec3(0, 0, 1) : horizontal.normalize();
     }
 
     private static Vec3 bezier(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float u) {

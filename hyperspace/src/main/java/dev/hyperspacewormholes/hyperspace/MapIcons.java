@@ -7,8 +7,8 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
-/** The spatial distortions the server sent, for the map mods we support. None of them is needed. */
+/** Keeps the spatial distortions the server sent, for the map mods we support. */
 public final class MapIcons {
     public static final ResourceLocation DISTORTION = Hyperspace.id("textures/map/distortion.png");
     private static volatile List<MapDistortions.Mark> marks = List.of();
@@ -38,13 +38,15 @@ public final class MapIcons {
         return Level.OVERWORLD.equals(shown) ? marks : List.of();
     }
 
-    /** For a map that can't show the card. */
     public static List<Component> tooltip(MapDistortions.Mark mark) {
-        return List.of(Component.translatable("distortion.hyperspace_wormholes.label", Distortions.stars(mark.stars()))
-                .withStyle(ChatFormatting.LIGHT_PURPLE), Distortions.typeList(mark.types()));
+        return List.of(
+                Component.translatable("distortion.hyperspace_wormholes.label", Distortions.stars(mark.stars()))
+                        .withStyle(ChatFormatting.LIGHT_PURPLE),
+                Distortions.typeList(mark.types()));
     }
 
-    public static MapDistortions.Mark under(double mouseX, double mouseY, double reach, ResourceKey<Level> shown, Function<BlockPos, double[]> screen) {
+    public static MapDistortions.Mark under(double mouseX, double mouseY, double reach, ResourceKey<Level> shown,
+                                            Function<BlockPos, double[]> screen) {
         MapDistortions.Mark best = null;
         double bestDistance = reach * reach;
         for (MapDistortions.Mark mark : marks(shown)) {

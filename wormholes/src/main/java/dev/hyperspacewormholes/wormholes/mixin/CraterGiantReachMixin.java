@@ -12,10 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Cobblemon's send-out stops at the first block and has its own maximum distance, so this lets a player
- * challenge the giant Celesteela by looking at its body.
- */
+/** Lets players challenge the giant Celesteela by looking at its body. */
 @Mixin(value = PartySendBinding.class, remap = false)
 public abstract class CraterGiantReachMixin {
     @Inject(method = "checkForTargetInteractions", at = @At("HEAD"), cancellable = true)

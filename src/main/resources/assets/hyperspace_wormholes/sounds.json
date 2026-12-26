@@ -9202,7 +9202,7 @@
   "cry.718.complete": {
     "sounds": [
       {
-        "name": "hyperspace_wormholes:cries/718-complete",
+        "name": "cobblemon:pokemon/zygarde/zygarde_complete_cry",
         "attenuation_distance": 48
       }
     ]

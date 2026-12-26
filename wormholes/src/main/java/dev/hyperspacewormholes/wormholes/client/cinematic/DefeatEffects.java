@@ -15,10 +15,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.tint;
-
 import java.util.HashSet;
 import java.util.Set;
+
+import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.tint;
 
 /** Effects for Ultra Necrozma's defeat, timed to Ultra Sun's scene. */
 final class DefeatEffects {
@@ -76,9 +76,9 @@ final class DefeatEffects {
         stream = null;
         if (mc.level == null) return;
         for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof PokemonEntity p && p.getEntityData().get(PokemonEntity.getASPECTS()).stream().anyMatch(a -> a.startsWith(DIM))) {
-                setDim(p, 0);
-            }
+            if (!(e instanceof PokemonEntity p)) continue;
+            Set<String> aspects = p.getEntityData().get(PokemonEntity.getASPECTS());
+            if (aspects.stream().anyMatch(a -> a.startsWith(DIM))) setDim(p, 0);
         }
     }
 

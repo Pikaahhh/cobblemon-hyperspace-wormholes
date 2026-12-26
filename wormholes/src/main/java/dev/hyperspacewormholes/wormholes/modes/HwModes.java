@@ -6,10 +6,10 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
-import dev.hyperspacewormholes.wormholes.ride.WormholeType;
 import dev.hyperspacewormholes.wormholes.network.ModeChoicePayload;
 import dev.hyperspacewormholes.wormholes.network.ModePromptPayload;
+import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
+import dev.hyperspacewormholes.wormholes.ride.WormholeType;
 import kotlin.Unit;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -25,19 +25,14 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-/**
- * Each player's H&W mode, and what Progression changes. On a shared ride the rider's mode decides. Other mods
- * can use disableModeScreen and setMode.
- */
+/** Each player's H&W mode and what it changes for them. */
 public final class HwModes {
     public static final boolean PROGRESSION_BUILT = true;
-    private static volatile boolean screenDisabled;
-    /** Every Pokemon past a wormhole has this tag. */
     public static final String FROM_WORMHOLE = Progression.FROM_WORMHOLE;
+    private static volatile boolean screenDisabled;
 
     private HwModes() {}
 
-    /** For other mods. Call it once at start-up. */
     public static void disableModeScreen() {
         if (!screenDisabled) Wormholes.LOGGER.debug("Another mod turned off the H&W mode screen");
         screenDisabled = true;
@@ -47,17 +42,14 @@ public final class HwModes {
         return !screenDisabled && GameplayConfig.local().showModeScreen;
     }
 
-    /** Never while forceProgressionMode is on. */
     public static boolean modeScreenShown(@Nullable MinecraftServer server) {
         return modeScreenShown() && !progressionForced(server);
     }
 
-    /** Everyone plays Progression while this gamerule is on, whatever they picked. */
     public static boolean progressionForced(@Nullable MinecraftServer server) {
         return PROGRESSION_BUILT && server != null && server.getGameRules().getBoolean(Wormholes.FORCE_PROGRESSION_MODE);
     }
 
-    /** Tells players whose mode just changed. Turned off, anyone who never picked gets the mode screen. */
     public static void forceChanged(@Nullable MinecraftServer server, boolean forced) {
         if (server == null) return;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -74,7 +66,6 @@ public final class HwModes {
         }
     }
 
-    /** For other mods: the same as the player picking it, but without a chat line. */
     public static void setMode(ServerPlayer player, HwMode mode) {
         set(player, mode);
         Wormholes.LOGGER.debug("{}'s H&W mode was set to {}", player.getGameProfile().getName(), mode.id());
@@ -94,12 +85,10 @@ public final class HwModes {
         Progression.register();
     }
 
-    /** Null if they never have. */
     public static @Nullable HwMode chosen(ServerPlayer player) {
         return HwMode.byId(player.getExistingDataOrNull(Wormholes.HW_MODE));
     }
 
-    /** Standard if they haven't picked. */
     public static HwMode of(@Nullable ServerPlayer player) {
         if (player == null) return HwMode.STANDARD;
         if (progressionForced(player.server)) return HwMode.PROGRESSION;
@@ -115,7 +104,6 @@ public final class HwModes {
         player.setData(Wormholes.HW_MODE, mode.id());
     }
 
-    /** Asks them again too, if the mode screen is on. */
     public static void reset(ServerPlayer player) {
         player.removeData(Wormholes.HW_MODE);
         prompt(player);
@@ -129,8 +117,6 @@ public final class HwModes {
 
     private static void choose(ServerPlayer player, String id) {
         HwMode mode = HwMode.byId(id);
-        // forceProgressionMode isn't checked: a pick from a screen that was already open is kept for when it's
-        // off
         if (mode == null || chosen(player) != null || !modeScreenShown()) return;
         set(player, mode);
         Wormholes.LOGGER.debug("{} picked the {} H&W mode", player.getGameProfile().getName(), mode.id());
@@ -152,21 +138,15 @@ public final class HwModes {
         return of(rider);
     }
 
-    /** A Progression passenger doesn't get a legendary or Ultra Beast from a Standard ride. */
     public static boolean getsOwnCopy(@Nullable ServerPlayer rider, ServerPlayer passenger, boolean legendOrUltraBeast) {
         if (!legendOrUltraBeast || passenger == rider || progressionForced(passenger.server)) return true;
         return !(of(passenger) == HwMode.PROGRESSION && rideMode(rider) != HwMode.PROGRESSION);
     }
 
-    /** Someone else's Standard ride doesn't count. */
     public static boolean countsTowardsProgression(ServerPlayer player, @Nullable ServerPlayer rider) {
         return rider == null || rider == player || rideMode(rider) == of(player);
     }
 
-    /**
-     * Before Necrozma, a Progression passenger only gets the story Ultra Beasts. One left out of Progression is
-     * treated like any other Pokemon.
-     */
     public static boolean getsOwnCopy(@Nullable ServerPlayer rider, ServerPlayer passenger, String properties) {
         boolean special = WormholePokemon.isLegendOrUltraBeast(properties) && !Progression.leftOut(properties);
         if (!getsOwnCopy(rider, passenger, special)) return false;
@@ -174,20 +154,14 @@ public final class HwModes {
         return WormholePokemon.isUltraBeast(properties) && Progression.storyBeast(properties);
     }
 
-    /** In Progression, only after Necrozma. */
     public static boolean legendaryAvailable(@Nullable ServerPlayer rider, String species) {
         return !playsProgression(rider) || Progression.necrozmaBeaten(rider);
     }
 
-    /**
-     * For the difficulty colours: gold holds a red one's Pokemon for a Progression rider who can't have
-     * legendaries yet.
-     */
     public static WormholeType wormholeType(@Nullable ServerPlayer rider, WormholeType type) {
         return type == WormholeType.GOLD && !legendaryAvailable(rider, "") ? WormholeType.RED : type;
     }
 
-    /** pokemon is what Standard picked, with pity included. */
     public static @Nullable String whiteDestination(@Nullable ServerPlayer rider, @Nullable String pokemon, int rings, RandomSource random) {
         return playsProgression(rider) ? Progression.whiteDestination(rider, pokemon, rings, random) : pokemon;
     }
@@ -196,7 +170,6 @@ public final class HwModes {
         return !playsProgression(player) || Progression.mayCatch(player, pokemon);
     }
 
-    /** In Progression, Ultra Beasts can't be shiny before Necrozma. */
     public static boolean shinyAllowed(@Nullable ServerPlayer player, String properties) {
         return !playsProgression(player) || Progression.necrozmaBeaten(player) || !WormholePokemon.isUltraBeast(properties)
                 || Progression.leftOut(properties);
@@ -210,12 +183,10 @@ public final class HwModes {
         return playsProgression(player) ? GameplayConfig.get().distortionStarWeights : GameplayConfig.get().standardDistortionStarWeights;
     }
 
-    /** 0 for no pity, which is always the case in Progression. */
     public static int hoopaPity(@Nullable ServerPlayer player) {
         return playsProgression(player) ? 0 : GameplayConfig.get().hoopaPity;
     }
 
-    /** In Progression, only after Hoopa. */
     public static boolean hyperspaceLegendaryAvailable(@Nullable ServerPlayer player) {
         return Progression.hyperspaceLegendaryAllowed(player);
     }
@@ -224,7 +195,6 @@ public final class HwModes {
         Progression.hoopaDefeated(player);
     }
 
-    /** For a legendary that was held back because they haven't beaten Hoopa. */
     public static void hyperspaceLegendaryHeld(ServerPlayer player) {
         Progression.hyperspaceLegendaryHeld(player);
     }

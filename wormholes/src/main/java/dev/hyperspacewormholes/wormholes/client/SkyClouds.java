@@ -28,11 +28,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
 
-/**
- * Layers of vanilla clouds: the sea of clouds under Cliff World and the Ultra Plant's storm. Each layer uses a
- * different part of the texture to fill its neighbours' gaps, and sits just off the block grid so it can't fight
- * with a block face.
- */
+/** Draws the cloud layers under Cliff World and over the Ultra Plant. */
 public final class SkyClouds {
     public static final float FOG_START = 80, FOG_END = 260;
     private static final ResourceLocation TEXTURE = ResourceLocation.withDefaultNamespace("textures/environment/clouds.png");
@@ -43,7 +39,7 @@ public final class SkyClouds {
     private static final float FLASH_MIX = 0.45f;
     private static final float[] FLASH = rgb(0x8FB0D8);
     private static final float DRIFT = 0.05f;
-    private static final float[] STORM = shade(rgb(0x152037), 0.7f);
+    private static final float[] STORM = unshade(rgb(0x152037), 0.7f);
     private static final Deck CLIFF = new Deck(UltraZones::isSky, new float[]{59.2f, 57.7f, 56.2f, 54.7f, 53.2f}, 53.2f,
             null, null, 0.75f, false, 0);
     private static final Deck PLANT = new Deck(level -> level.dimension() == Wormholes.ULTRA_PLANT,
@@ -51,7 +47,7 @@ public final class SkyClouds {
     private static final List<Deck> DECKS = List.of(CLIFF, PLANT);
 
     private static final class Deck {
-        final Predicate<Level> in;
+        final Predicate<Level> matches;
         final float[] bases;
         final float solidTop, alpha, drift;
         final float[] layerColour, solidColour;
@@ -60,9 +56,9 @@ public final class SkyClouds {
         VertexBuffer solid;
         Vec3 solidDrawn = Vec3.ZERO;
 
-        Deck(Predicate<Level> in, float[] bases, float solidTop, float[] layerColour, float[] solidColour, float alpha,
+        Deck(Predicate<Level> matches, float[] bases, float solidTop, float[] layerColour, float[] solidColour, float alpha,
              boolean flashes, float drift) {
-            this.in = in;
+            this.matches = matches;
             this.bases = bases;
             this.solidTop = solidTop;
             this.layerColour = layerColour;
@@ -78,7 +74,7 @@ public final class SkyClouds {
         VertexBuffer mesh;
         int cellX = Integer.MIN_VALUE, cellY, cellZ;
         Vec3 colour = Vec3.ZERO;
-        float fx, fy, fz;
+        float offsetX, offsetY, offsetZ;
     }
 
     private SkyClouds() {}
@@ -94,8 +90,8 @@ public final class SkyClouds {
         double drift = (mc.level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false)) * deck.drift;
         Vec3 solidColour = deck.solidColour == null ? colour : colour(deck.solidColour, mc.level, event, flash);
         Integer[] order = new Integer[deck.bases.length];
-        for (int n = 0; n < order.length; n++) order[n] = n;
-        Arrays.sort(order, Comparator.comparingDouble(n -> -Math.abs(deck.bases[n] + THICK / 2 - cam.y)));
+        for (int index = 0; index < order.length; index++) order[index] = index;
+        Arrays.sort(order, Comparator.comparingDouble(index -> -Math.abs(deck.bases[index] + THICK / 2 - cam.y)));
         FogRenderer.levelFogColor();
         RenderSystem.setShader(GameRenderer::getRendertypeCloudsShader);
         RenderSystem.setShaderTexture(0, TEXTURE);
@@ -108,9 +104,10 @@ public final class SkyClouds {
         RenderSystem.depthMask(true);
         ShaderInstance shader = RenderSystem.getShader();
         drawSolid(deck, cam, solidColour, shader);
-        for (int n : order) {
-            Layer layer = update(deck, n, cam, drift, colour);
-            Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix()).scale(CELL, 1, CELL).translate(-layer.fx, layer.fy, -layer.fz);
+        for (int index : order) {
+            Layer layer = update(deck, index, cam, drift, colour);
+            Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix()).scale(CELL, 1, CELL)
+                    .translate(-layer.offsetX, layer.offsetY, -layer.offsetZ);
             layer.mesh.bind();
             RenderSystem.colorMask(false, false, false, false);
             layer.mesh.drawWithShader(view, RenderSystem.getProjectionMatrix(), shader);
@@ -128,7 +125,7 @@ public final class SkyClouds {
     }
 
     private static @Nullable Deck deckFor(Level level) {
-        for (Deck deck : DECKS) if (deck.in.test(level)) return deck;
+        for (Deck deck : DECKS) if (deck.matches.test(level)) return deck;
         return null;
     }
 
@@ -153,7 +150,8 @@ public final class SkyClouds {
             deck.solid.upload(buffer.buildOrThrow());
             deck.solidDrawn = colour;
         }
-        Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix()).scale(CELL, 1, CELL).translate(0, (float) (deck.solidTop - cam.y), 0);
+        Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix()).scale(CELL, 1, CELL)
+                .translate(0, (float) (deck.solidTop - cam.y), 0);
         deck.solid.bind();
         deck.solid.drawWithShader(view, RenderSystem.getProjectionMatrix(), shader);
     }
@@ -165,15 +163,17 @@ public final class SkyClouds {
         buffer.addVertex(x, y, z).setUv(SOLID_U, SOLID_V).setColor(r, g, b, 1f).setNormal(0, ny, 0);
     }
 
-    private static Layer update(Deck deck, int n, Vec3 cam, double drift, Vec3 colour) {
-        Layer layer = deck.layers[n] == null ? deck.layers[n] = new Layer() : deck.layers[n];
-        double i = (cam.x + drift + SHIFTS[n][0]) / CELL, k = (cam.z + SHIFTS[n][1]) / CELL, j = deck.bases[n] - cam.y;
-        i -= Mth.floor(i / 2048) * 2048;
-        k -= Mth.floor(k / 2048) * 2048;
-        int cellX = Mth.floor(i), cellY = Mth.floor(j / THICK), cellZ = Mth.floor(k);
-        layer.fx = (float) (i - cellX);
-        layer.fy = (float) (j - cellY * THICK);
-        layer.fz = (float) (k - cellZ);
+    private static Layer update(Deck deck, int index, Vec3 cam, double drift, Vec3 colour) {
+        if (deck.layers[index] == null) deck.layers[index] = new Layer();
+        Layer layer = deck.layers[index];
+        double u = (cam.x + drift + SHIFTS[index][0]) / CELL, v = (cam.z + SHIFTS[index][1]) / CELL;
+        double height = deck.bases[index] - cam.y;
+        u -= Mth.floor(u / 2048) * 2048;
+        v -= Mth.floor(v / 2048) * 2048;
+        int cellX = Mth.floor(u), cellY = Mth.floor(height / THICK), cellZ = Mth.floor(v);
+        layer.offsetX = (float) (u - cellX);
+        layer.offsetY = (float) (height - cellY * THICK);
+        layer.offsetZ = (float) (v - cellZ);
         if (layer.mesh == null || cellX != layer.cellX || cellY != layer.cellY || cellZ != layer.cellZ
                 || layer.colour.distanceToSqr(colour) > 2.0E-4) {
             if (layer.mesh == null) layer.mesh = new VertexBuffer(VertexBuffer.Usage.STATIC);
@@ -248,7 +248,7 @@ public final class SkyClouds {
         return new float[]{(rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f};
     }
 
-    private static float[] shade(float[] seen, float face) {
+    private static float[] unshade(float[] seen, float face) {
         return new float[]{seen[0] / face, seen[1] / face, seen[2] / face};
     }
 }

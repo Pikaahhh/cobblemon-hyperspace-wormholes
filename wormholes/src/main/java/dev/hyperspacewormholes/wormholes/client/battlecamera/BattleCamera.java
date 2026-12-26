@@ -10,6 +10,7 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.client.BossClient;
 import dev.hyperspacewormholes.wormholes.client.BurnsSkyClient;
 import dev.hyperspacewormholes.wormholes.client.cinematic.UltraBurstCinematic;
+import dev.hyperspacewormholes.wormholes.modes.Progression;
 import dev.hyperspacewormholes.wormholes.zmove.BurnsSkyTimeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -31,13 +32,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Moves the view out to ArenaShot in boss fights. Anything right by the camera or between it and the battlers
- * isn't drawn.
- */
+/** Moves the player's view to the boss fight camera and hides anything blocking it. */
 public final class BattleCamera {
     private static final double MAX_PITCH = 89, CULL_FOV = 70, CULL_GROW = 2.5, CULL_RADIUS = 3.5, CULL_KEEP = 4.0;
-    private static final double BALL_OUTER = 1.08;
     private static final Logger LOG = LoggerFactory.getLogger("horizons_movefx camera");
     private static final Map<UUID, Entity> ENTITIES = new HashMap<>();
     private static final Set<Integer> BATTLER_IDS = new HashSet<>();
@@ -53,10 +50,6 @@ public final class BattleCamera {
     private static boolean active;
     private static float lastYaw;
     private static @Nullable Shot lastShot;
-    private static final int FIXED_WAIT = 200;
-    private static @Nullable Pose fixed;
-    private static int fixedWait;
-    private static boolean fixedUsed;
 
     public record Shot(Vec3 position, float yaw, float pitch, float roll, float fov) {}
 
@@ -75,24 +68,14 @@ public final class BattleCamera {
         return clock;
     }
 
-    /** For a Progression miniboss. Dropped if no battle opens within FIXED_WAIT ticks. */
-    public static void fixedShot(Vec3 position, Vec3 look, float fov) {
-        fixed = new Pose(position, look, new Vec3(0, 1, 0), fov);
-        fixedWait = FIXED_WAIT;
-        fixedUsed = false;
-        LOG.info("[battlecam] miniboss camera at {} looking at {}, fov {}", position, look, fov);
-    }
-
     static void tick(Minecraft mc) {
         ClientBattle battle = CobblemonClient.INSTANCE.getBattle();
         double now = now();
         if (battle == null || mc.player == null || mc.level == null) {
             reset();
             active = false;
-            if (fixed != null && (fixedUsed || --fixedWait <= 0)) fixed = null;
             return;
         }
-        if (fixed != null) fixedUsed = true;
         if (!battle.getBattleId().equals(battleId)) {
             reset();
             battleId = battle.getBattleId();
@@ -102,7 +85,7 @@ public final class BattleCamera {
         List<Entity> nearEntities = new ArrayList<>();
         for (UUID id : near) if (ENTITIES.get(id) != null) nearEntities.add(ENTITIES.get(id));
         ArenaShot.tick(mc, ARENA, nearEntities, !runs.isEmpty(), arenaBall(mc, runs), now);
-        active = BattleCameraClient.enabled() && (ArenaShot.on() || fixed != null) && !battle.getMinimised() && mc.getCameraEntity() == mc.player
+        active = BattleCameraClient.enabled() && ArenaShot.on() && !battle.getMinimised() && mc.getCameraEntity() == mc.player
                 && !mc.player.isPassenger() && !UltraBurstCinematic.isPlaying();
     }
 
@@ -148,12 +131,15 @@ public final class BattleCamera {
             if (boss == null || boss.isRemoved()) continue;
             ENTITIES.put(id, boss);
             BATTLER_IDS.add(boss.getId());
-            // Progression's minibosses keep Cobblemon's own view
-            if (boss instanceof PokemonEntity pokemon && pokemon.getEntityData().get(PokemonEntity.getASPECTS())
-                    .contains(dev.hyperspacewormholes.wormholes.modes.Progression.MINIBOSS_ASPECT)) continue;
+            if (BossClient.camera(boss) == null && isMiniboss(boss)) continue;
             if (!ARENA.contains(boss)) ARENA.add(boss);
             if (LINKED.add(id)) LOG.info("[battlecam] battler {} drawn by boss entity {} (Horizons' BossClient)", id, boss.getId());
         }
+    }
+
+    private static boolean isMiniboss(Entity boss) {
+        return boss instanceof PokemonEntity pokemon
+                && pokemon.getEntityData().get(PokemonEntity.getASPECTS()).contains(Progression.MINIBOSS_ASPECT);
     }
 
     private static @Nullable AABB arenaBall(Minecraft mc, Map<Integer, BurnsSkyClient.Run> runs) {
@@ -162,7 +148,7 @@ public final class BattleCamera {
             if (!ARENA.contains(mc.level.getEntity(run.payload.userId()))) continue;
             double age = mc.level.getGameTime() - run.start;
             Vec3 centre = run.ball(mc, age, 1.0f);
-            double radius = BurnsSkyTimeline.ballRadius(age) * BALL_OUTER;
+            double radius = BurnsSkyTimeline.ballRadius(age) * BurnsSkyTimeline.BALL_OUTER;
             if (radius > 0) return new AABB(centre, centre).inflate(radius);
         }
         return null;
@@ -178,8 +164,8 @@ public final class BattleCamera {
         hiddenNow = swap;
         hiddenNow.clear();
         Minecraft mc = Minecraft.getInstance();
-        Pose pose = !active || mc.player == null || mc.level == null || UltraBurstCinematic.isPlaying() ? null
-                : fixed != null && !ArenaShot.on() ? fixed : ArenaShot.pose(now());
+        boolean showing = active && mc.player != null && mc.level != null && !UltraBurstCinematic.isPlaying();
+        Pose pose = showing ? ArenaShot.pose(now()) : null;
         lastShot = pose == null ? null : shot(pose);
         return lastShot;
     }
@@ -204,7 +190,6 @@ public final class BattleCamera {
         double grow = Mth.clamp(CULL_FOV / Math.max(1, shot.fov()), 1, CULL_GROW);
         double radius = (hiddenBefore.contains(entity.getId()) ? CULL_KEEP : CULL_RADIUS) * grow;
         boolean hide = box.distanceToSqr(shot.position()) < radius * radius;
-        // Pokemon stay, as Hoopa's summons wait in front of it
         if (!hide && !(entity instanceof PokemonEntity)) {
             AABB wide = box.inflate(0.1);
             for (Vec3 subject : SUBJECTS) {

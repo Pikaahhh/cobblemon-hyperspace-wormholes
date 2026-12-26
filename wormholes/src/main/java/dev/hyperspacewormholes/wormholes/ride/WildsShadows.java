@@ -1,7 +1,6 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import com.cobblemon.mod.common.pokemon.Pokemon;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.world.Zone;
 import net.minecraft.core.BlockPos;
@@ -31,10 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * The Pokemon that waits as a black shape in an Ultra Space Wilds world, then cries and jumps down when a player
- * comes close. The hidden state is saved on the entity, so it survives a reload.
- */
+/** The Pokemon that waits as a black shape in an Ultra Space Wilds world until a player comes close. */
 public final class WildsShadows {
     private static final String TAG = "hyperspace_wormholes.shadow";
     private static final String ARRIVAL = "hyperspace_wormholes.wilds";
@@ -67,7 +63,7 @@ public final class WildsShadows {
         final Vec3 spot;
         final Hide hide;
         int age;
-        int leap = -1;
+        int leapTicks = -1;
         Vec3 from = Vec3.ZERO;
         double fromAngle;
         @Nullable UUID trigger;
@@ -80,9 +76,9 @@ public final class WildsShadows {
         }
     }
 
-    private static final List<Shadow> HIDDEN = new ArrayList<>();
     private record Trip(ResourceKey<Level> world, @Nullable UUID player) {}
 
+    private static final List<Shadow> HIDDEN = new ArrayList<>();
     private static final Map<Trip, UUID> CURRENT = new HashMap<>();
     private static final List<PokemonEntity> STALE = new ArrayList<>();
 
@@ -137,7 +133,7 @@ public final class WildsShadows {
 
     private static boolean replaceable(PokemonEntity pokemon) {
         return pokemon.getTags().contains(ARRIVAL) && !pokemon.isBattling()
-                && HIDDEN.stream().noneMatch(s -> s.entity == pokemon && s.leap >= 0);
+                && HIDDEN.stream().noneMatch(shadow -> shadow.entity == pokemon && shadow.leapTicks >= 0);
     }
 
     private static void onLoad(Entity entity, ServerLevel level) {
@@ -154,7 +150,7 @@ public final class WildsShadows {
             STALE.add(pokemon);
             return;
         }
-        if (!pokemon.getTags().contains(TAG) || HIDDEN.stream().anyMatch(s -> s.entity == pokemon)) return;
+        if (!pokemon.getTags().contains(TAG) || HIDDEN.stream().anyMatch(shadow -> shadow.entity == pokemon)) return;
         pokemon.getBusyLocks().add(BUSY);
         HIDDEN.add(new Shadow(level, pokemon, zone.standOn(zone.spot()), hide));
     }
@@ -164,34 +160,34 @@ public final class WildsShadows {
         STALE.clear();
         if (server.getTickCount() % SWEEP_TICKS == 0) sweep(server);
         for (Iterator<Shadow> it = HIDDEN.iterator(); it.hasNext(); ) {
-            Shadow s = it.next();
-            if (s.entity.isRemoved() || s.entity.level() != s.level) {
+            Shadow shadow = it.next();
+            if (shadow.entity.isRemoved() || shadow.entity.level() != shadow.level) {
                 it.remove();
                 continue;
             }
-            s.age++;
-            Player near = OwnEncounters.nearest(s.entity, s.level, s.entity.position(), -1);
-            if (s.leap < 0) {
-                idle(s, near);
-                if (near != null && (near.distanceToSqr(s.spot) < REVEAL_RANGE * REVEAL_RANGE
-                        || near.distanceToSqr(s.entity) < NOTICE_RANGE * NOTICE_RANGE)) {
-                    s.leap = 0;
-                    s.trigger = near.getUUID();
-                    WormholeSounds.cry(s.entity);
+            shadow.age++;
+            Player near = OwnEncounters.nearest(shadow.entity, shadow.level, shadow.entity.position(), -1);
+            if (shadow.leapTicks < 0) {
+                idle(shadow, near);
+                if (near != null && (near.distanceToSqr(shadow.spot) < REVEAL_RANGE * REVEAL_RANGE
+                        || near.distanceToSqr(shadow.entity) < NOTICE_RANGE * NOTICE_RANGE)) {
+                    shadow.leapTicks = 0;
+                    shadow.trigger = near.getUUID();
+                    WormholeSounds.cry(shadow.entity);
                 }
                 continue;
             }
-            s.leap++;
-            if (s.leap < CROUCH_TICKS) {
-                idle(s, near);
+            shadow.leapTicks++;
+            if (shadow.leapTicks < CROUCH_TICKS) {
+                idle(shadow, near);
                 continue;
             }
-            if (s.leap == CROUCH_TICKS) {
-                s.from = s.entity.position();
-                s.fromAngle = circleAngle(s);
+            if (shadow.leapTicks == CROUCH_TICKS) {
+                shadow.from = shadow.entity.position();
+                shadow.fromAngle = circleAngle(shadow);
             }
-            if (move(s, s.leap - CROUCH_TICKS)) {
-                land(s);
+            if (move(shadow, shadow.leapTicks - CROUCH_TICKS)) {
+                land(shadow);
                 it.remove();
             }
         }
@@ -213,60 +209,61 @@ public final class WildsShadows {
         return level == null || trip.player() != null && level.getPlayerByUUID(trip.player()) == null;
     }
 
-    private static void idle(Shadow s, @Nullable Player near) {
-        if (s.hide.ledge() == null) {
-            double angle = circleAngle(s);
-            place(s.entity, circling(s.spot, angle), (float) (angle * Mth.RAD_TO_DEG));
+    private static void idle(Shadow shadow, @Nullable Player near) {
+        if (shadow.hide.ledge() == null) {
+            double angle = circleAngle(shadow);
+            place(shadow.entity, circling(shadow.spot, angle), (float) (angle * Mth.RAD_TO_DEG));
             return;
         }
-        place(s.entity, s.hide.ledge(), near != null ? facing(s.hide.ledge(), near.position()) : s.entity.getYRot());
+        place(shadow.entity, shadow.hide.ledge(), near != null ? facing(shadow.hide.ledge(), near.position()) : shadow.entity.getYRot());
     }
 
-    private static boolean move(Shadow s, int ticks) {
-        if (s.hide.ledge() == null) return swoop(s, ticks);
-        Vec3 mouth = s.hide.mouth() != null ? s.hide.mouth() : s.from;
-        int run = (int) Math.ceil(s.from.distanceTo(mouth) / RUN_SPEED);
+    private static boolean move(Shadow shadow, int ticks) {
+        if (shadow.hide.ledge() == null) return swoop(shadow, ticks);
+        Vec3 mouth = shadow.hide.mouth() != null ? shadow.hide.mouth() : shadow.from;
+        int run = (int) Math.ceil(shadow.from.distanceTo(mouth) / RUN_SPEED);
         if (ticks < run) {
-            place(s.entity, s.from.lerp(mouth, ticks / (double) run), facing(s.from, mouth));
+            place(shadow.entity, shadow.from.lerp(mouth, ticks / (double) run), facing(shadow.from, mouth));
             return false;
         }
-        if (ticks == run && wet(s.level, mouth)) OwnEncounters.only(s.entity, () -> splash(s.level, mouth));
-        int leap = Math.max(1, (int) Math.ceil(mouth.distanceTo(s.spot) / LEAP_SPEED));
+        if (ticks == run && isWater(shadow.level, mouth)) OwnEncounters.runForOwner(shadow.entity, () -> splash(shadow.level, mouth));
+        int leap = Math.max(1, (int) Math.ceil(mouth.distanceTo(shadow.spot) / LEAP_SPEED));
         double t = Math.min(1, (ticks - run) / (double) leap);
-        place(s.entity, mouth.lerp(s.spot, t).add(0, s.hide.arc() * 4 * t * (1 - t), 0), facing(mouth, s.spot));
+        place(shadow.entity, mouth.lerp(shadow.spot, t).add(0, shadow.hide.arc() * 4 * t * (1 - t), 0), facing(mouth, shadow.spot));
         return t >= 1;
     }
 
-    private static boolean swoop(Shadow s, int ticks) {
+    private static boolean swoop(Shadow shadow, int ticks) {
         int length = (int) Math.ceil(CIRCLE_HEIGHT / SWOOP_SINK);
-        double u = Math.min(1, ticks / (double) length);
-        Vec3 at = spiral(s, u, length), before = spiral(s, Math.max(0, (ticks - 1) / (double) length), length);
+        double progress = Math.min(1, ticks / (double) length);
+        Vec3 at = spiral(shadow, progress, length);
+        Vec3 before = spiral(shadow, Math.max(0, (ticks - 1) / (double) length), length);
         Vec3 velocity = at.subtract(before);
-        float yaw = velocity.horizontalDistanceSqr() > 1e-4 ? facing(before, at) : s.entity.getYRot();
-        Player look = s.trigger != null ? s.level.getPlayerByUUID(s.trigger) : null;
-        if (look != null && u > SWOOP_FACE) {
-            yaw = Mth.rotLerp((float) smooth((u - SWOOP_FACE) / (1 - SWOOP_FACE)), yaw, facing(at, look.position()));
+        float yaw = velocity.horizontalDistanceSqr() > 1e-4 ? facing(before, at) : shadow.entity.getYRot();
+        Player look = shadow.trigger != null ? shadow.level.getPlayerByUUID(shadow.trigger) : null;
+        if (look != null && progress > SWOOP_FACE) {
+            yaw = Mth.rotLerp((float) smooth((progress - SWOOP_FACE) / (1 - SWOOP_FACE)), yaw, facing(at, look.position()));
         }
         float dive = (float) Mth.clamp(-Mth.atan2(velocity.y, velocity.horizontalDistance()) * Mth.RAD_TO_DEG, 0,
                 SWOOP_PITCH);
-        place(s.entity, at, yaw, Mth.approach(s.entity.getXRot(), u >= 1 ? 0 : dive, SWOOP_PITCH_STEP));
-        return u >= 1;
+        place(shadow.entity, at, yaw, Mth.approach(shadow.entity.getXRot(), progress >= 1 ? 0 : dive, SWOOP_PITCH_STEP));
+        return progress >= 1;
     }
 
-    private static Vec3 spiral(Shadow s, double u, int length) {
+    private static Vec3 spiral(Shadow shadow, double progress, int length) {
         double circled = CIRCLE_SPEED / CIRCLE_RADIUS * length;
-        double angle = s.fromAngle + circled * u + (SWOOP_TURN - circled) * smooth(u);
-        double radius = CIRCLE_RADIUS * (1 - smooth(u));
-        double height = (s.from.y - s.spot.y) * (1 - smooth(Math.min(1, u / SWOOP_LEVEL)));
-        return s.spot.add(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+        double angle = shadow.fromAngle + circled * progress + (SWOOP_TURN - circled) * smooth(progress);
+        double radius = CIRCLE_RADIUS * (1 - smooth(progress));
+        double height = (shadow.from.y - shadow.spot.y) * (1 - smooth(Math.min(1, progress / SWOOP_LEVEL)));
+        return shadow.spot.add(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
     }
 
-    private static double smooth(double u) {
-        return u * u * (3 - 2 * u);
+    private static double smooth(double progress) {
+        return progress * progress * (3 - 2 * progress);
     }
 
-    private static double circleAngle(Shadow s) {
-        return s.age * CIRCLE_SPEED / CIRCLE_RADIUS;
+    private static double circleAngle(Shadow shadow) {
+        return shadow.age * CIRCLE_SPEED / CIRCLE_RADIUS;
     }
 
     private static Vec3 circling(Vec3 spot, double angle) {
@@ -291,7 +288,7 @@ public final class WildsShadows {
         entity.fallDistance = 0;
     }
 
-    private static boolean wet(ServerLevel level, Vec3 at) {
+    private static boolean isWater(ServerLevel level, Vec3 at) {
         return level.getFluidState(BlockPos.containing(at)).is(FluidTags.WATER);
     }
 
@@ -300,21 +297,22 @@ public final class WildsShadows {
         level.sendParticles(ParticleTypes.SPLASH, at.x, at.y + 0.9, at.z, 40, 0.8, 0.2, 0.8, 0.2);
     }
 
-    private static void land(Shadow s) {
-        OwnEncounters.only(s.entity, () -> {
-            if (wet(s.level, s.spot)) {
-                splash(s.level, s.spot);
+    private static void land(Shadow shadow) {
+        OwnEncounters.runForOwner(shadow.entity, () -> {
+            if (isWater(shadow.level, shadow.spot)) {
+                splash(shadow.level, shadow.spot);
             } else {
-                s.level.playSound(null, s.spot.x, s.spot.y, s.spot.z, SoundEvents.GENERIC_BIG_FALL, SoundSource.NEUTRAL, 1.5f, 0.8f);
-                s.level.sendParticles(ParticleTypes.POOF, s.spot.x, s.spot.y + 0.2, s.spot.z, 16, 0.6, 0.1, 0.6, 0.05);
+                shadow.level.playSound(null, shadow.spot.x, shadow.spot.y, shadow.spot.z, SoundEvents.GENERIC_BIG_FALL,
+                        SoundSource.NEUTRAL, 1.5f, 0.8f);
+                shadow.level.sendParticles(ParticleTypes.POOF, shadow.spot.x, shadow.spot.y + 0.2, shadow.spot.z,
+                        16, 0.6, 0.1, 0.6, 0.05);
             }
         });
-        ServerPlayer player = s.trigger != null && s.level.getPlayerByUUID(s.trigger) instanceof ServerPlayer p
+        ServerPlayer player = shadow.trigger != null && shadow.level.getPlayerByUUID(shadow.trigger) instanceof ServerPlayer p
                 && p.isAlive() && !p.isSpectator() ? p : null;
-        Player look = player != null ? player : OwnEncounters.nearest(s.entity, s.level, s.spot, -1);
-        if (look != null) place(s.entity, s.spot, facing(s.spot, look.position()));
-        release(s.entity);
-        Pokemon pokemon = s.entity.getPokemon();
+        Player look = player != null ? player : OwnEncounters.nearest(shadow.entity, shadow.level, shadow.spot, -1);
+        if (look != null) place(shadow.entity, shadow.spot, facing(shadow.spot, look.position()));
+        release(shadow.entity);
     }
 
     private static void release(PokemonEntity entity) {

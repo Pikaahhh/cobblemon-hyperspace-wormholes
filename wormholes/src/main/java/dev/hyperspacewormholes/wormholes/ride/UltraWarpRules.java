@@ -17,16 +17,14 @@ import java.util.Set;
 public final class UltraWarpRules {
     private static final ResourceLocation HYPERSPACE = ResourceLocation.fromNamespaceAndPath("hyperspace_wormholes", "hyperspace");
     private static final Set<Entity> HELD = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
-
     private static volatile boolean anyHeld;
+
     private UltraWarpRules() {}
 
-    /** On a player's connection. */
     public interface FloatingCheck {
         void hyperspace_wormholes$notFloating();
     }
 
-    /** For when the mod moves a player through the air, or the server kicks them for floating. */
     public static void notFloating(ServerPlayer player) {
         if (player.connection instanceof FloatingCheck check) check.hyperspace_wormholes$notFloating();
     }
@@ -53,14 +51,14 @@ public final class UltraWarpRules {
 
     public static void hold(Entity entity) {
         synchronized (HELD) {
-        HELD.add(entity);
+            HELD.add(entity);
             anyHeld = true;
         }
     }
 
     public static void release(Entity entity) {
         synchronized (HELD) {
-        HELD.remove(entity);
+            HELD.remove(entity);
             anyHeld = !HELD.isEmpty();
         }
     }

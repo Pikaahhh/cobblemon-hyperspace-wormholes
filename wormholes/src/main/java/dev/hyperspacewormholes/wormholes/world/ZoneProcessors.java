@@ -18,10 +18,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Structure processors for the zones: shading (Blends), waterlogging, and clearing the world's ground off the
- * top of them.
- */
+/** Structure processors that shade, waterlog and clear the ground above zones. */
 public final class ZoneProcessors {
     public static final StructureProcessorType<Shading> SHADING = () -> Shading.CODEC;
     public static final StructureProcessorType<Waterlogging> WATERLOGGING = () -> Waterlogging.CODEC;
@@ -44,7 +41,8 @@ public final class ZoneProcessors {
         public StructureBlockInfo processBlock(LevelReader level, BlockPos origin, BlockPos pivot, StructureBlockInfo raw,
                                                StructureBlockInfo info, StructurePlaceSettings settings) {
             BlockPos pos = info.pos();
-            BlockState state = Blends.pick(info.state(), pos.getX(), pos.getY(), pos.getZ(), (pos.getY() - floor) / (double) (top - floor));
+            double height = (pos.getY() - floor) / (double) (top - floor);
+            BlockState state = Blends.pick(info.state(), pos.getX(), pos.getY(), pos.getZ(), height);
             return state == info.state() ? info : new StructureBlockInfo(pos, state, info.nbt());
         }
 
@@ -60,7 +58,8 @@ public final class ZoneProcessors {
         @Override
         public StructureBlockInfo processBlock(LevelReader level, BlockPos origin, BlockPos pivot, StructureBlockInfo raw,
                                                StructureBlockInfo info, StructurePlaceSettings settings) {
-            if (!info.state().hasProperty(BlockStateProperties.WATERLOGGED) || !level.getFluidState(info.pos()).is(FluidTags.WATER)) return info;
+            if (!info.state().hasProperty(BlockStateProperties.WATERLOGGED)) return info;
+            if (!level.getFluidState(info.pos()).is(FluidTags.WATER)) return info;
             return new StructureBlockInfo(info.pos(), info.state().setValue(BlockStateProperties.WATERLOGGED, true), info.nbt());
         }
 
@@ -83,8 +82,9 @@ public final class ZoneProcessors {
         }
 
         @Override
-        public List<StructureBlockInfo> finalizeProcessing(ServerLevelAccessor level, BlockPos origin, BlockPos pivot, List<StructureBlockInfo> raw,
-                                                           List<StructureBlockInfo> processed, StructurePlaceSettings settings) {
+        public List<StructureBlockInfo> finalizeProcessing(ServerLevelAccessor level, BlockPos origin, BlockPos pivot,
+                                                           List<StructureBlockInfo> raw, List<StructureBlockInfo> processed,
+                                                           StructurePlaceSettings settings) {
             Zone copy = Zone.get(zone).near(origin.getX(), origin.getZ());
             List<StructureBlockInfo> carved = new ArrayList<>(processed);
             for (StructureBlockInfo info : processed) {
@@ -92,7 +92,8 @@ public final class ZoneProcessors {
                 if (copy.columnTop(pos.getX(), pos.getZ()) != pos.getY() + 1) continue;
                 for (int up = 1; up <= depth; up++) {
                     BlockPos above = pos.above(up);
-                    if (!level.getBlockState(above).isAir()) carved.add(new StructureBlockInfo(above, Blocks.AIR.defaultBlockState(), null));
+                    if (level.getBlockState(above).isAir()) continue;
+                    carved.add(new StructureBlockInfo(above, Blocks.AIR.defaultBlockState(), null));
                 }
             }
             return carved;

@@ -36,18 +36,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * A wormhole Pokemon that belongs to one player. Other players can't see, hear, touch or battle it, and the same
- * goes for its drops and any ball that hits it. While its scope is open (only), sounds and particles go to its
- * player alone.
- */
+/** Wormhole Pokemon that belong to one player, and are hidden from everyone else. */
 public final class OwnEncounters {
     private static final Set<Entity> LOADED = ConcurrentHashMap.newKeySet();
     private static @Nullable UUID scope;
     private static @Nullable Thread scopeThread;
     private static boolean ticking;
 
-    /** ChunkMap's record of who is sent an entity. */
     public interface Tracked {
         void hyperspace_wormholes$retrack(List<ServerPlayer> players);
     }
@@ -73,7 +68,7 @@ public final class OwnEncounters {
             return Unit.INSTANCE;
         });
         CobblemonEvents.THROWN_POKEBALL_HIT.subscribe(Priority.HIGHEST, event -> {
-            if (apart(event.getPokeBall(), event.getPokemon())) event.cancel();
+            if (cannotInteract(event.getPokeBall(), event.getPokemon())) event.cancel();
             return Unit.INSTANCE;
         });
     }
@@ -106,7 +101,7 @@ public final class OwnEncounters {
         return entity.getExistingDataOrNull(Wormholes.OWN_PLAYER);
     }
 
-    private static boolean any() {
+    private static boolean anyLoaded() {
         return !LOADED.isEmpty();
     }
 
@@ -118,57 +113,55 @@ public final class OwnEncounters {
         return pokemon;
     }
 
-    /** The player entity is, belongs to, came from or carries, or null. */
-    private static @Nullable UUID side(Entity entity) {
+    private static @Nullable UUID playerBehind(Entity entity) {
         if (entity instanceof Player) return entity.getUUID();
         UUID owner = owner(entity);
         if (owner != null) return owner;
         if (entity instanceof PokemonEntity pokemon && pokemon.getOwnerUUID() != null) return pokemon.getOwnerUUID();
-        Entity from = entity instanceof TraceableEntity traceable ? traceable.getOwner()
-                : entity instanceof OwnableEntity ownable ? ownable.getOwner() : null;
+        Entity from = null;
+        if (entity instanceof TraceableEntity traceable) from = traceable.getOwner();
+        else if (entity instanceof OwnableEntity ownable) from = ownable.getOwner();
         if (from instanceof PokemonEntity pokemon && pokemon.getOwnerUUID() != null) return pokemon.getOwnerUUID();
         if (!(from instanceof Player)) from = entity.getControllingPassenger();
         if (!(from instanceof Player)) from = entity.getFirstPassenger();
         return from instanceof Player ? from.getUUID() : null;
     }
 
-    /** Another player's own, or their copy to catch. */
     public static boolean hiddenFrom(Entity entity, @Nullable Entity viewer) {
         UUID owner = owner(entity);
         if (owner == null) owner = NecrozmaFight.prizeOwner(entity);
-        return owner != null && (viewer == null || !owner.equals(side(viewer)));
+        return owner != null && (viewer == null || !owner.equals(playerBehind(viewer)));
     }
 
-    /** One is a player's own and the other isn't on that player's side. */
-    public static boolean apart(@Nullable Entity a, @Nullable Entity b) {
-        if (a == null || b == null || a == b || !any()) return false;
+    public static boolean cannotInteract(@Nullable Entity a, @Nullable Entity b) {
+        if (a == null || b == null || a == b || !anyLoaded()) return false;
         UUID ownerA = owner(a), ownerB = owner(b);
-        return ownerA != null && !ownerA.equals(side(b)) || ownerB != null && !ownerB.equals(side(a));
+        return ownerA != null && !ownerA.equals(playerBehind(b)) || ownerB != null && !ownerB.equals(playerBehind(a));
     }
 
     public static boolean unhurt(Entity entity, DamageSource source) {
-        if (!any()) return false;
+        if (!anyLoaded()) return false;
         Entity from = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
-        return from != null ? apart(entity, from) : owner(entity) != null && source.is(DamageTypeTags.IS_EXPLOSION);
+        return from != null ? cannotInteract(entity, from) : owner(entity) != null && source.is(DamageTypeTags.IS_EXPLOSION);
     }
 
-    public static <T extends Entity> List<T> without(@Nullable Entity viewer, List<T> entities) {
-        if (viewer == null || !any() || viewer.level().isClientSide()) return entities;
+    public static <T extends Entity> List<T> filterHidden(@Nullable Entity viewer, List<T> entities) {
+        if (viewer == null || !anyLoaded() || viewer.level().isClientSide()) return entities;
         for (T entity : entities) {
-            if (!apart(viewer, entity)) continue;
+            if (!cannotInteract(viewer, entity)) continue;
             List<T> kept = new ArrayList<>(entities);
-            kept.removeIf(e -> apart(viewer, e));
+            kept.removeIf(e -> cannotInteract(viewer, e));
             return kept;
         }
         return entities;
     }
 
-    /** A negative range means anywhere. */
     static @Nullable Player nearest(Entity entity, ServerLevel level, Vec3 at, double range) {
         UUID owner = owner(entity);
         if (owner == null) return level.getNearestPlayer(at.x, at.y, at.z, range, false);
         Player player = level.getPlayerByUUID(owner);
-        return player == null || player.isSpectator() || range >= 0 && player.distanceToSqr(at) >= range * range ? null : player;
+        if (player == null || player.isSpectator()) return null;
+        return range >= 0 && player.distanceToSqr(at) >= range * range ? null : player;
     }
 
     private static boolean mayJoin(PokemonBattle battle, UUID player) {
@@ -186,22 +179,22 @@ public final class OwnEncounters {
         return battle == null || mayJoin(battle, watcher.getUUID());
     }
 
-    public static void only(@Nullable Entity entity, Runnable run) {
+    public static void runForOwner(@Nullable Entity entity, Runnable action) {
         UUID owner = entity == null || entity.level().isClientSide() ? null : owner(entity);
         if (owner == null) {
-            run.run();
+            action.run();
             return;
         }
         UUID before = scope();
-        open(owner);
+        openScope(owner);
         try {
-            run.run();
+            action.run();
         } finally {
             scope = before;
         }
     }
 
-    private static void open(UUID owner) {
+    private static void openScope(UUID owner) {
         scope = owner;
         scopeThread = Thread.currentThread();
     }
@@ -218,8 +211,8 @@ public final class OwnEncounters {
     public static void tickStarts(Entity entity) {
         ticking = true;
         scope = null;
-        UUID owner = any() ? owner(entity) : null;
-        if (owner != null) open(owner);
+        UUID owner = anyLoaded() ? owner(entity) : null;
+        if (owner != null) openScope(owner);
     }
 
     public static void tickEnds() {
@@ -227,26 +220,26 @@ public final class OwnEncounters {
         scope = null;
     }
 
-    /** A projectile that hits someone's own becomes theirs too. */
     public static void join(Entity projectile, Entity target) {
         UUID owner = owner(target);
         if (owner == null || target.level().isClientSide() || owner.equals(owner(projectile))) return;
         give(projectile, owner);
-        if (ticking) open(owner);
+        if (ticking) openScope(owner);
     }
 
     public static void appears(Entity entity) {
         UUID only = scope();
-        if (only != null && (entity instanceof ItemEntity || entity instanceof ExperienceOrb) && owner(entity) == null) give(entity, only);
+        if (only == null || !(entity instanceof ItemEntity) && !(entity instanceof ExperienceOrb)) return;
+        if (owner(entity) == null) give(entity, only);
     }
 
-    /** About something this player can't see, or sent while another player's scope is open. */
     public static boolean withheld(ServerPlayer player, Object packet) {
-        if (!any()) return false;
+        if (!anyLoaded()) return false;
         if (packet instanceof PlayPosableAnimationPacket p) return hidden(player, p.getEntityId());
         if (packet instanceof RunPosableMoLangPacket p) return hidden(player, p.getEntityId());
         if (packet instanceof SpawnSnowstormEntityParticlePacket p) {
-            return hidden(player, p.getSourceEntityId()) || p.getTargetedEntityId() != null && hidden(player, p.getTargetedEntityId());
+            return hidden(player, p.getSourceEntityId())
+                    || p.getTargetedEntityId() != null && hidden(player, p.getTargetedEntityId());
         }
         return (packet instanceof SpawnSnowstormParticlePacket || packet instanceof UnvalidatedPlaySoundS2CPacket) && !heard(player);
     }

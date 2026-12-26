@@ -1,17 +1,13 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import com.cobblemon.mod.common.Cobblemon;
-import com.cobblemon.mod.common.client.settings.ServerSettings;
 import com.cobblemon.mod.common.client.tooltips.TooltipGenerator;
 import com.cobblemon.mod.common.client.tooltips.TooltipManager;
 import dev.hyperspacewormholes.Packets;
-import java.util.List;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.neoforged.bus.api.IEventBus;
@@ -21,7 +17,10 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+import net.minecraft.world.item.ItemStack;
+import java.util.List;
 
+/** Starts up the client side of the Hyperspace half of the mod. */
 public class HyperspaceClient {
     public static void init(IEventBus modBus) {
         HyperspaceMusic.register();

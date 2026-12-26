@@ -3,12 +3,8 @@ package dev.hyperspacewormholes.wormholes.client;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Stops the camera following as the ride flies into a wormhole, like in Ultra Sun and Ultra Moon. If the ride
- * isn't whited out within RELEASE_TICKS it goes back to following.
- */
+/** Holds the camera back as a ride flies into a wormhole. */
 public final class WarpEntryCamera {
-    /** How far back the close is seen from, as a multiple of the ride's distance. */
     public static final float FURTHER = 1.6f;
     static final int LEAD_TICKS = 5;
     private static final float PULLED_TICKS = 6.5f;
@@ -31,18 +27,19 @@ public final class WarpEntryCamera {
         pulling = entered = returning = false;
     }
 
-    /** Call once a ride tick, after the ride has moved. */
     static void tick(float time, boolean whitingOut) {
         if (!pulling) return;
         if (returning) {
             if (time - returnAt > RETURN_TICKS) reset();
-        } else if (entered ? !whitingOut && time - enteredAt > RELEASE_TICKS : time - touchDue > MISSED_TICKS) {
+            return;
+        }
+        boolean overdue = entered ? !whitingOut && time - enteredAt > RELEASE_TICKS : time - touchDue > MISSED_TICKS;
+        if (overdue) {
             returning = true;
             returnAt = time;
         }
     }
 
-    /** The ride can't miss the wormhole ahead any more. touch is when it gets there. */
     static void approach(float time, float touch) {
         if (!pulling) pull(time, touch);
     }
@@ -71,57 +68,54 @@ public final class WarpEntryCamera {
         coastTicks = Math.min(COAST_TICKS, COAST / Math.max(speed, 0.1f));
     }
 
-    /** Eases to rest from the speed at the touch. */
     private static float coast(float since) {
         float t = since / coastTicks;
         return coastTicks * (2 - (2 + t) * (float) Math.exp(-t));
     }
 
-    private static float across(float to, float from, float vel, float since) {
+    private static float easeToHole(float to, float from, float vel, float since) {
         return to + (from - to + (vel + CENTRING * (from - to)) * since) * (float) Math.exp(-CENTRING * since);
     }
 
-    /** From 1 down to 0 as it goes back to following. */
-    private static float kept(float time) {
+    private static float returnFade(float time) {
         if (!returning) return 1f;
         float t = Mth.clamp((time - returnAt) / RETURN_TICKS, 0f, 1f);
         return 1 - t * t * t * (10 - t * (15 - 6 * t));
     }
 
-    private static float drawn(float time) {
+    private static float pullAmount(float time) {
         float t = Mth.clamp((time - pullFrom) / pullTicks, 0f, 1f);
         return t * t * t * (10 - t * (15 - 6 * t));
     }
 
-    private static float drawnBack(float time) {
-        return (FURTHER - 1) * RideCamera.distance() * drawn(time);
+    private static float pullDistance(float time) {
+        return (FURTHER - 1) * RideCamera.distance() * pullAmount(time);
     }
 
-    private static float sunk(float time) {
-        return SINKING * RideCamera.above(FURTHER) * drawn(time);
+    private static float sinkDistance(float time) {
+        return SINKING * RideCamera.above(FURTHER) * pullAmount(time);
     }
 
-    private static boolean held(float time) {
+    private static boolean hasEntered(float time) {
         return entered && time >= enteredAt;
     }
 
     public static float heldBack(float partialTick) {
         if (!pulling || !RideClient.isActive()) return 0f;
-        float time = RideClient.time(partialTick), back = drawnBack(time);
-        if (held(time)) {
+        float time = RideClient.time(partialTick), back = pullDistance(time);
+        if (hasEntered(time)) {
             back += (float) Math.max(0, RideClient.progress(partialTick) - entryProgress - entrySpeed * coast(time - enteredAt));
         }
-        return kept(time) * back;
+        return returnFade(time) * back;
     }
 
-    /** In blocks, from its usual place. */
     public static Vec3 offset(float partialTick) {
         if (!pulling || !RideClient.isActive()) return Vec3.ZERO;
         float time = RideClient.time(partialTick), back = heldBack(partialTick);
-        float kept = kept(time), down = kept * sunk(time);
-        if (!held(time)) return new Vec3(0, -down, -back);
+        float fade = returnFade(time), down = fade * sinkDistance(time);
+        if (!hasEntered(time)) return new Vec3(0, -down, -back);
         float since = time - enteredAt;
-        return new Vec3(kept * (across(holeX, entryX, entryVelX, since) - RideClient.offX(partialTick)),
-                kept * (across(holeY, entryY, entryVelY, since) - RideClient.offY(partialTick)) - down, -back);
+        return new Vec3(fade * (easeToHole(holeX, entryX, entryVelX, since) - RideClient.offX(partialTick)),
+                fade * (easeToHole(holeY, entryY, entryVelY, since) - RideClient.offY(partialTick)) - down, -back);
     }
 }

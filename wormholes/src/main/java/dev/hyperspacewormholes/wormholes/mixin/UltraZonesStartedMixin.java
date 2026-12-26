@@ -8,12 +8,12 @@ import net.minecraft.world.level.chunk.status.WorldGenContext;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Builds the zones even with Generate Structures off, as their worlds are empty without them. */
+/** Starts our zones even when Generate Structures is off. */
 @Mixin(ChunkStatusTasks.class)
 public abstract class UltraZonesStartedMixin {
     @ModifyExpressionValue(method = "generateStructureStarts", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/levelgen/WorldOptions;generateStructures()Z"))
     private static boolean hyperspace_wormholes$startZones(boolean generateStructures, @Local(argsOnly = true) WorldGenContext context) {
-        return generateStructures || UltraDimensions.isUltra(context.level());
+        return generateStructures || UltraDimensions.isOurs(context.level());
     }
 }

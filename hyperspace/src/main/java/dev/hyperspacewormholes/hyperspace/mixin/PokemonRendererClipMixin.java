@@ -10,10 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.spongepowered.asm.mixin.Mixin;
 
-/**
- * Draws a Pokemon coming out of Hoopa's ring through HoopaClip. The typed render comes first in the class,
- * before its bridges, so the bare name finds it.
- */
+/** Clips Pokemon as they come out of Hoopa's ring. */
 @Mixin(value = PokemonRenderer.class, remap = false)
 public abstract class PokemonRendererClipMixin {
     @WrapMethod(method = "render")

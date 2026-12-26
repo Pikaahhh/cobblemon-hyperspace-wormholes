@@ -45,12 +45,12 @@ public final class UltraDeepSea {
     private static void killCoral(LevelChunk chunk) {
         boolean changed = false;
         for (LevelChunkSection section : chunk.getSections()) {
-            if (section.hasOnlyAir() || !section.maybeHas(s -> dead(s) != s)) continue;
+            if (section.hasOnlyAir() || !section.maybeHas(s -> deadVersion(s) != s)) continue;
             for (int y = 0; y < 16; y++) {
                 for (int z = 0; z < 16; z++) {
                     for (int x = 0; x < 16; x++) {
                         BlockState state = section.getBlockState(x, y, z);
-                        BlockState dead = dead(state);
+                        BlockState dead = deadVersion(state);
                         if (dead != state) {
                             section.setBlockState(x, y, z, dead, false);
                             changed = true;
@@ -64,14 +64,14 @@ public final class UltraDeepSea {
 
     private static void tick(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            boolean below = isDeepSea(player.level());
-            modify(player, Attributes.GRAVITY, LIGHT_GRAVITY, below, GRAVITY - 0.08);
-            modify(player, Attributes.SUBMERGED_MINING_SPEED, DRY_MINING, below, 0.8);
+            boolean inSea = isDeepSea(player.level());
+            setModifier(player, Attributes.GRAVITY, LIGHT_GRAVITY, inSea, GRAVITY - 0.08);
+            setModifier(player, Attributes.SUBMERGED_MINING_SPEED, DRY_MINING, inSea, 0.8);
         }
         ServerLevel sea = server.getLevel(Wormholes.ULTRA_DEEP_SEA);
         if (sea == null) return;
         for (Entity entity : sea.getAllEntities()) {
-            if (entity instanceof LivingEntity living) breathe(living);
+            if (entity instanceof LivingEntity living) refillAir(living);
         }
     }
 
@@ -79,21 +79,21 @@ public final class UltraDeepSea {
         return level.dimension() == Wormholes.ULTRA_DEEP_SEA;
     }
 
-    private static BlockState dead(BlockState state) {
+    private static BlockState deadVersion(BlockState state) {
         ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         if (!id.getNamespace().equals("minecraft") || !id.getPath().contains("coral") || id.getPath().startsWith("dead_")) return state;
         Block dead = BuiltInRegistries.BLOCK.get(ResourceLocation.withDefaultNamespace("dead_" + id.getPath()));
         return dead == Blocks.AIR ? state : dead.withPropertiesOf(state);
     }
 
-    private static void modify(ServerPlayer player, Holder<Attribute> attribute, ResourceLocation id, boolean on, double amount) {
+    private static void setModifier(ServerPlayer player, Holder<Attribute> attribute, ResourceLocation id, boolean on, double amount) {
         AttributeInstance instance = player.getAttribute(attribute);
         if (instance.hasModifier(id) == on) return;
         if (on) instance.addTransientModifier(new AttributeModifier(id, amount, AttributeModifier.Operation.ADD_VALUE));
         else instance.removeModifier(id);
     }
 
-    private static void breathe(LivingEntity entity) {
+    private static void refillAir(LivingEntity entity) {
         if (entity.getAirSupply() < entity.getMaxAirSupply()) entity.setAirSupply(entity.getMaxAirSupply());
     }
 }

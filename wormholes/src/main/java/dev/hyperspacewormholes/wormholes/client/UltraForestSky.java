@@ -1,5 +1,6 @@
 package dev.hyperspacewormholes.wormholes.client;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -7,20 +8,18 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.platform.GlStateManager;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/** The Ultra Forest's sky, mostly seen through holes in the leaf roof. */
+/** Draws the Ultra Forest's sky, sun and clouds. */
 public final class UltraForestSky {
     private static final float RADIUS = 100;
     private static final int SEGMENTS = 48;
     private static final float[] ELEVATIONS = {-90, 0, 8, 28, 55, 78, 90};
     private static final float[][] COLOURS = {null, null, rgb(0x3E6B5E), rgb(0x4F93A8), rgb(0x6FB6D8), rgb(0x9ACFEA), rgb(0xB4DDF0)};
-    /** Leans west as much as the light shafts do. */
     private static final float SUN_ELEVATION = 84 * Mth.DEG_TO_RAD, SUN_BEARING = Mth.PI;
     private static final float[] SUN = rgb(0xFFF9E8), GLOW = rgb(0xFFE9B8), CLOUD = rgb(0xFFFFFF);
     private static final int CLOUDS = 14;
@@ -35,7 +34,8 @@ public final class UltraForestSky {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferBuilder dome = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (int ring = 0; ring < ELEVATIONS.length - 1; ring++) {
-            float[] low = COLOURS[ring] == null ? fog : COLOURS[ring], high = COLOURS[ring + 1] == null ? fog : COLOURS[ring + 1];
+            float[] low = COLOURS[ring] == null ? fog : COLOURS[ring];
+            float[] high = COLOURS[ring + 1] == null ? fog : COLOURS[ring + 1];
             float a0 = ELEVATIONS[ring] * Mth.DEG_TO_RAD, a1 = ELEVATIONS[ring + 1] * Mth.DEG_TO_RAD;
             for (int s = 0; s < SEGMENTS; s++) {
                 float b0 = s * Mth.TWO_PI / SEGMENTS, b1 = (s + 1) * Mth.TWO_PI / SEGMENTS;
@@ -46,7 +46,6 @@ public final class UltraForestSky {
             }
         }
         draw(dome);
-        // added onto the sky as light
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
         Vector3f sun = direction(SUN_ELEVATION, SUN_BEARING);
@@ -54,14 +53,13 @@ public final class UltraForestSky {
         disc(light, pose, sun, 30 * Mth.DEG_TO_RAD, GLOW, 0.07f, 0f);
         disc(light, pose, sun, 9 * Mth.DEG_TO_RAD, GLOW, 0.16f, 0f);
         disc(light, pose, sun, 3.2f * Mth.DEG_TO_RAD, SUN, 1f, 0.85f);
-        // drift slowly east
-        float t = (float) ((level.getGameTime() % 240000L) + partialTick) / 24000f;
+        float days = (float) ((level.getGameTime() % 240000L) + partialTick) / 24000f;
         for (int i = 0; i < CLOUDS; i++) {
             float seed = i * 0.6180339f;
-            float bearing = (seed * Mth.TWO_PI + t * Mth.TWO_PI * (0.6f + 0.4f * frac(seed * 7.1f))) % Mth.TWO_PI;
-            float elevation = (48 + 38 * frac(seed * 3.7f)) * Mth.DEG_TO_RAD;
-            float size = (5 + 7 * frac(seed * 5.3f)) * Mth.DEG_TO_RAD;
-            wisp(light, pose, direction(elevation, bearing), size, 0.16f + 0.12f * frac(seed * 9.1f));
+            float bearing = (seed * Mth.TWO_PI + days * Mth.TWO_PI * (0.6f + 0.4f * Mth.frac(seed * 7.1f))) % Mth.TWO_PI;
+            float elevation = (48 + 38 * Mth.frac(seed * 3.7f)) * Mth.DEG_TO_RAD;
+            float size = (5 + 7 * Mth.frac(seed * 5.3f)) * Mth.DEG_TO_RAD;
+            wisp(light, pose, direction(elevation, bearing), size, 0.16f + 0.12f * Mth.frac(seed * 9.1f));
         }
         draw(light);
         RenderSystem.defaultBlendFunc();
@@ -76,15 +74,14 @@ public final class UltraForestSky {
         if (mesh != null) BufferUploader.drawWithShader(mesh);
     }
 
-    /** radius is in radians. */
     private static void disc(BufferBuilder b, Matrix4f pose, Vector3f dir, float radius, float[] c, float centre, float edge) {
         Vector3f[] frame = frame(dir);
         int n = 32;
         for (int s = 0; s < n; s++) {
             float a0 = s * Mth.TWO_PI / n, a1 = (s + 1) * Mth.TWO_PI / n;
-            put(b, pose, dir, c, centre);
-            put(b, pose, offset(dir, frame, radius, a0, 1), c, edge);
-            put(b, pose, offset(dir, frame, radius, a1, 1), c, edge);
+            discVertex(b, pose, dir, c, centre);
+            discVertex(b, pose, offset(dir, frame, radius, a0, 1), c, edge);
+            discVertex(b, pose, offset(dir, frame, radius, a1, 1), c, edge);
         }
     }
 
@@ -93,9 +90,9 @@ public final class UltraForestSky {
         int n = 24;
         for (int s = 0; s < n; s++) {
             float a0 = s * Mth.TWO_PI / n, a1 = (s + 1) * Mth.TWO_PI / n;
-            put(b, pose, dir, CLOUD, alpha);
-            put(b, pose, offset(dir, frame, radius, a0, 3), CLOUD, 0);
-            put(b, pose, offset(dir, frame, radius, a1, 3), CLOUD, 0);
+            discVertex(b, pose, dir, CLOUD, alpha);
+            discVertex(b, pose, offset(dir, frame, radius, a0, 3), CLOUD, 0);
+            discVertex(b, pose, offset(dir, frame, radius, a1, 3), CLOUD, 0);
         }
     }
 
@@ -119,7 +116,7 @@ public final class UltraForestSky {
         return new Vector3f(flat * Mth.cos(bearing), Mth.sin(elevation), flat * Mth.sin(bearing));
     }
 
-    private static void put(BufferBuilder b, Matrix4f pose, Vector3f d, float[] c, float alpha) {
+    private static void discVertex(BufferBuilder b, Matrix4f pose, Vector3f d, float[] c, float alpha) {
         b.addVertex(pose, d.x * RADIUS, d.y * RADIUS, d.z * RADIUS).setColor(c[0], c[1], c[2], alpha);
     }
 
@@ -127,10 +124,6 @@ public final class UltraForestSky {
         float flat = Mth.cos(elevation) * RADIUS;
         builder.addVertex(pose, flat * Mth.cos(bearing), Mth.sin(elevation) * RADIUS, flat * Mth.sin(bearing))
                 .setColor(c[0], c[1], c[2], alpha);
-    }
-
-    private static float frac(float v) {
-        return v - Mth.floor(v);
     }
 
     private static float[] rgb(int hex) {

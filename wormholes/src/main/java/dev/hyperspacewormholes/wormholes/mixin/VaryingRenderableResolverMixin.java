@@ -8,7 +8,7 @@ import dev.hyperspacewormholes.wormholes.client.SolgaleoSeats;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Optional: without it Solgaleo just keeps the seat it has. */
+/** Adds seats for more riders to Solgaleo's model. */
 @Mixin(value = VaryingRenderableResolver.class, remap = false)
 public abstract class VaryingRenderableResolverMixin {
     @WrapOperation(method = "getPoser", require = 0, at = @At(value = "INVOKE",

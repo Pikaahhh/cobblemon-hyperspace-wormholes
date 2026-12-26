@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Thunder without rain. */
+/** Gives the Ultra Plant thunder without rain. */
 @Mixin(Level.class)
 public abstract class UltraPlantWeatherMixin {
     @Inject(method = "getRainLevel", at = @At("HEAD"), cancellable = true)

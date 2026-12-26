@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Riders start tiny at a wormhole's mouth and grow as they glide out. */
+/** Makes riders grow as they come out of a wormhole. */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class EntityEmergenceRenderMixin {
     @Unique

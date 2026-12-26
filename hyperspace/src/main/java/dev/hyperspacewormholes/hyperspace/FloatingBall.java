@@ -38,14 +38,12 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/** The Poke Balls floating round Hyperspace islands. Only a Pokemon's quick battle move pops one. */
+/** A Poke Ball floating on a Hyperspace island that drops loot when it's popped. */
 public class FloatingBall extends Entity implements PosableEntity {
     private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(FloatingBall.class, EntityDataSerializers.OPTIONAL_UUID);
     public static Function<FloatingBall, EntitySideDelegate<FloatingBall>> clientDelegate;
     public static Predicate<FloatingBall> seen = ball -> true;
 
-    private EntitySideDelegate<FloatingBall> delegate;
-    private QueryStruct struct;
     public static final float SIZE = 0.75f;
     public static final ResourceKey<LootTable> LOOT = ResourceKey.create(Registries.LOOT_TABLE, Hyperspace.id("gameplay/floating_poke_ball"));
     public static final float GOLDEN_SCALE = 1.5f;
@@ -54,6 +52,8 @@ public class FloatingBall extends Entity implements PosableEntity {
     public static final ResourceKey<LootTable> GOLDEN_LOOT = ResourceKey.create(Registries.LOOT_TABLE,
             Hyperspace.id("gameplay/golden_floating_poke_ball"));
 
+    private EntitySideDelegate<FloatingBall> delegate;
+    private QueryStruct struct;
     private long born = -1;
 
     public FloatingBall(EntityType<? extends FloatingBall> type, Level level) {
@@ -129,12 +129,11 @@ public class FloatingBall extends Entity implements PosableEntity {
         }
     }
 
-    /** CobbleDollars for popping it, by the payer's trip stars. */
     public long money(ServerPlayer payer) {
-        return Math.round((golden() ? GOLDEN_MONEY : MONEY) * HoopaStarsCount.factor(HoopaStars.of(payer != null ? payer : onlineOwner())));
+        long money = golden() ? GOLDEN_MONEY : MONEY;
+        return Math.round(money * HoopaStarsCount.factor(HoopaStars.of(payer != null ? payer : onlineOwner())));
     }
 
-    /** Whose trip stars the loot uses. Only golden balls have an owner, so the player popping it comes first. */
     private ServerPlayer looter() {
         ServerPlayer popper = FloatingBalls.popper();
         return popper != null ? popper : onlineOwner();
@@ -174,13 +173,17 @@ public class FloatingBall extends Entity implements PosableEntity {
 
     private void sparkle() {
         if (random.nextInt(4) != 0 || !seen.test(this)) return;
-        double angle = random.nextDouble() * Math.PI * 2, r = size() * (0.7 + random.nextDouble() * 0.5);
-        double x = getX() + Math.cos(angle) * r, y = getY() + size() / 2 + (random.nextDouble() - 0.5) * size() * 1.4, z = getZ() + Math.sin(angle) * r;
+        double angle = random.nextDouble() * Math.PI * 2;
+        double distance = size() * (0.7 + random.nextDouble() * 0.5);
+        double x = getX() + Math.cos(angle) * distance;
+        double y = getY() + size() / 2 + (random.nextDouble() - 0.5) * size() * 1.4;
+        double z = getZ() + Math.sin(angle) * distance;
         if (random.nextInt(3) == 0) {
             level().addParticle(ParticleTypes.END_ROD, x, y, z, 0, 0.01, 0);
         } else {
             int rgb = golden() ? Mth.hsvToRgb(0.1f + random.nextFloat() * 0.06f, 0.6f, 1f) : Mth.hsvToRgb(random.nextFloat(), 0.45f, 1f);
-            level().addParticle(new DustParticleOptions(new Vector3f((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f), 0.6f), x, y, z, 0, 0, 0);
+            Vector3f colour = new Vector3f((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
+            level().addParticle(new DustParticleOptions(colour, 0.6f), x, y, z, 0, 0, 0);
         }
     }
 

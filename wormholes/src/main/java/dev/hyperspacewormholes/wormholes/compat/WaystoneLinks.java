@@ -20,11 +20,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** The waystones a player has activated. By reflection, so Waystones stays optional. */
+/** Reads a player's activated waystones through reflection. */
 public final class WaystoneLinks {
     private static final String API = "net.blay09.mods.waystones.api.WaystonesAPI";
 
-    /** A waystone, or a named lodestone, which has no id. */
     public record Target(@Nullable UUID id, String name, ResourceKey<Level> dimension, BlockPos pos) {}
 
     public record Landing(ServerLevel level, Vec3 pos, float yaw) {}
@@ -39,10 +38,11 @@ public final class WaystoneLinks {
         try {
             Collection<Object> waystones = (Collection<Object>) staticCall("getActivatedWaystones", player);
             List<Target> targets = new ArrayList<>();
-            for (Object w : waystones) {
-                if (!(Boolean) call(w, "isValid")) continue;
-                targets.add(new Target((UUID) call(w, "getWaystoneUid"), ((Component) call(w, "getEffectiveName")).getString(),
-                        (ResourceKey<Level>) call(w, "getDimension"), (BlockPos) call(w, "getPos")));
+            for (Object waystone : waystones) {
+                if (!(Boolean) call(waystone, "isValid")) continue;
+                targets.add(new Target((UUID) call(waystone, "getWaystoneUid"),
+                        ((Component) call(waystone, "getEffectiveName")).getString(),
+                        (ResourceKey<Level>) call(waystone, "getDimension"), (BlockPos) call(waystone, "getPos")));
             }
             return targets;
         } catch (ReflectiveOperationException | RuntimeException e) {
@@ -79,12 +79,12 @@ public final class WaystoneLinks {
     }
 
     private static Method find(Class<?> type, String name, Object[] args) throws NoSuchMethodException {
-        for (Method m : type.getMethods()) {
-            if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
-            Class<?>[] params = m.getParameterTypes();
+        for (Method method : type.getMethods()) {
+            if (!method.getName().equals(name) || method.getParameterCount() != args.length) continue;
+            Class<?>[] params = method.getParameterTypes();
             boolean fits = true;
             for (int i = 0; i < args.length && fits; i++) fits = params[i].isInstance(args[i]);
-            if (fits) return m;
+            if (fits) return method;
         }
         throw new NoSuchMethodException(type.getName() + "." + name);
     }

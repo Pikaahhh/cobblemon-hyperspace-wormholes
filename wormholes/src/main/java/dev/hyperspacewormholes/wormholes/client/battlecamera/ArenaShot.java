@@ -2,6 +2,8 @@ package dev.hyperspacewormholes.wormholes.client.battlecamera;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.FormData;
+import dev.hyperspacewormholes.wormholes.boss.BossCamera;
+import dev.hyperspacewormholes.wormholes.client.BossClient;
 import dev.hyperspacewormholes.wormholes.zmove.BurnsSkyTimeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -20,15 +22,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * The fixed wide shot of Necrozma's and Hoopa Unbound's fights. Necrozma's stands behind the trainers; any other
- * boss gets one sized from the STAGE_* box.
- */
+/** Works out where the camera stands so a whole boss fight stays in view. */
 final class ArenaShot {
     private static final double PITCH = 15, FOV = 42, FILL = 0.88, TOP = 0.86, BOTTOM = -0.5;
     private static final double WINGSPAN = 2.4, DEPTH = 0.35, REACH = 14, WIDE_REACH = 24;
     private static final double WIDE_PITCH = 18, WIDE_FOV = 55, STAGE_ACROSS = 13, STAGE_BEHIND = 10, STAGE_AHEAD = 19, STAGE_HIGH = 15;
-    private static final double STILL = 0.04, MOVED = 1.0, LEVEL = 2.0;
+    private static final double STILL = 0.04, MOVED = 1.0, LEVEL = 2.0, TILT = 0.05, MOUTH = 0.85;
+    private static final double HELD_RADIUS = BurnsSkyTimeline.HELD_SCALE * BurnsSkyTimeline.BALL_RADIUS
+            * BurnsSkyTimeline.BALL_OUTER;
     private static final int SETTLE = 10, CHECK_TICKS = 20;
     private static final double WIDEN_TICKS = 10, EASE_OUT_TICKS = 20, EASE_BACK_TICKS = 30;
     private static final String ULTRA = "ultra-fusion", NECROZMA = "necrozma";
@@ -42,9 +43,7 @@ final class ArenaShot {
     private static @Nullable BattleCamera.Pose base, from, to;
     private static double easeStart, easeTicks = 1;
     private static boolean flight, wide;
-    private static final double MOUTH = 0.85;
-    private static final double HELD_RADIUS = BurnsSkyTimeline.HELD_SCALE * BurnsSkyTimeline.BALL_RADIUS
-            * BurnsSkyTimeline.BALL_OUTER;
+    private static @Nullable BossCamera placed;
 
     private ArenaShot() {}
 
@@ -72,10 +71,11 @@ final class ArenaShot {
         from = null;
         to = null;
         flight = false;
+        placed = null;
     }
 
     static void tick(Minecraft mc, List<Entity> far, Collection<Entity> near, boolean burns, @Nullable AABB ball, double now) {
-        if (wide && to != null) return;
+        if (to != null && (placed != null ? far.isEmpty() : wide)) return;
         if (far.isEmpty()) {
             clear();
             return;
@@ -88,6 +88,11 @@ final class ArenaShot {
             wide = far.stream().noneMatch(ArenaShot::necrozma);
         }
         Entity boss = far.getFirst();
+        BossCamera camera = BossClient.camera(boss);
+        if (camera != null) {
+            place(mc, camera, far, near, burns, ball, now);
+            return;
+        }
         Vec3 at = middle(far);
         still = !burns && lastBoss != null && at.distanceTo(lastBoss) < STILL ? still + 1 : 0;
         lastBoss = at;
@@ -123,9 +128,9 @@ final class ArenaShot {
         if (!burns) flight = false;
         List<AABB> must = new ArrayList<>(bodies);
         if (ball != null) must.add(ball);
-        boolean out = false;
-        for (AABB box : must) out |= !inFrame(mc, to, box);
-        if (out) {
+        boolean outOfFrame = false;
+        for (AABB box : must) outOfFrame |= !inFrame(mc, to, box);
+        if (outOfFrame) {
             calm = 0;
             WIDE.addAll(must);
             ease(shown, fit(mc, WIDE), WIDEN_TICKS, now);
@@ -154,6 +159,72 @@ final class ArenaShot {
         }
     }
 
+    private static void place(Minecraft mc, BossCamera camera, List<Entity> far, Collection<Entity> near, boolean burns, @Nullable AABB ball,
+                              double now) {
+        Entity boss = far.getFirst();
+        Vec3 at = boss.position();
+        still = !burns && lastBoss != null && at.distanceTo(lastBoss) < STILL ? still + 1 : 0;
+        lastBoss = at;
+        boolean moved = rest == null || still >= SETTLE && at.distanceTo(rest) > MOVED && Math.abs(at.y - rest.y) < LEVEL;
+        BattleCamera.Pose shown = pose(now);
+        if (moved || !camera.equals(placed)) {
+            if (moved) {
+                rest = at;
+                wide = camera.facing() == BossCamera.Facing.TRAINERS;
+                side = axis(mc, far, near);
+                keep(mc, far, near);
+            }
+            placed = camera;
+            Vec3 front = camera.facing() == BossCamera.Facing.WORLD ? new Vec3(0, 0, 1) : side;
+            Vec3 look = camera.look() != null ? camera.look() : new Vec3(0, boss.getBbHeight() / 2, 0);
+            if (look.subtract(camera.position()).horizontalDistance() < TILT) look = look.add(0, 0, -TILT);
+            base = new BattleCamera.Pose(point(front, camera.position()), point(front, look), UP, camera.fov());
+            WIDE.clear();
+            flight = false;
+            calm = 0;
+            if (shown == null) {
+                from = null;
+                to = base;
+            } else {
+                ease(shown, base, EASE_BACK_TICKS, now);
+            }
+            LOG.info("[battlecam] placed shot of {} at {}: {} looking {}, fov {}", boss.getName().getString(), rest,
+                    base.pos(), base.look(), base.fov());
+            return;
+        }
+        if (shown == null || base == null) return;
+        if (burns && !flight) {
+            flight = true;
+            calm = 0;
+            WIDE.addAll(flightBoxes(boss));
+            ease(shown, pullBack(mc, base, WIDE), EASE_OUT_TICKS, now);
+            LOG.info("[battlecam] placed shot pulled back for Light That Burns the Sky to {}", to.pos());
+        } else if (ball != null && !inFrame(mc, to, ball)) {
+            calm = 0;
+            WIDE.add(ball);
+            ease(shown, pullBack(mc, base, WIDE), WIDEN_TICKS, now);
+        } else if (!burns) {
+            flight = false;
+            if (WIDE.isEmpty()) return;
+            calm = still > 0 ? calm + 1 : 0;
+            if (calm < SETTLE) return;
+            WIDE.clear();
+            calm = 0;
+            ease(shown, base, EASE_BACK_TICKS, now);
+            LOG.info("[battlecam] placed shot back to {}", to.pos());
+        }
+    }
+
+    private static Vec3 point(Vec3 front, Vec3 offset) {
+        return rest.add(front.z * offset.x + front.x * offset.z, offset.y, -front.x * offset.x + front.z * offset.z);
+    }
+
+    private static BattleCamera.Pose pullBack(Minecraft mc, BattleCamera.Pose pose, List<AABB> boxes) {
+        List<AABB> all = new ArrayList<>(KEEP);
+        all.addAll(boxes);
+        return allInFrame(mc, pose, boxes) ? pose : fit(mc, pose.look().subtract(pose.pos()).normalize(), pose.fov(), all);
+    }
+
     private static Vec3 middle(List<Entity> far) {
         if (far.size() == 1) return far.getFirst().position();
         Vec3 sum = Vec3.ZERO;
@@ -172,7 +243,8 @@ final class ArenaShot {
             return end;
         }
         double e = t * t * (3 - 2 * t);
-        return new BattleCamera.Pose(start.pos().lerp(end.pos(), e), start.look().lerp(end.look(), e), UP, Mth.lerp(e, start.fov(), end.fov()));
+        return new BattleCamera.Pose(start.pos().lerp(end.pos(), e), start.look().lerp(end.look(), e), UP,
+                Mth.lerp(e, start.fov(), end.fov()));
     }
 
     private static void ease(BattleCamera.Pose shown, BattleCamera.Pose target, double ticks, double now) {
@@ -189,7 +261,8 @@ final class ArenaShot {
             for (Entity entity : mc.level.entitiesForRendering()) {
                 if (far.contains(entity) || near.contains(entity)) continue;
                 boolean ally = entity instanceof Player || entity instanceof PokemonEntity pokemon && pokemon.getOwnerUUID() != null;
-                if (ally && entity.position().subtract(centre).horizontalDistance() < reach()) sum = sum.add(entity.position().subtract(centre));
+                Vec3 offset = entity.position().subtract(centre);
+                if (ally && offset.horizontalDistance() < reach()) sum = sum.add(offset);
             }
         }
         if (sum.horizontalDistanceSqr() < 1e-4 && mc.player != null) sum = mc.player.position().subtract(centre);
@@ -262,10 +335,13 @@ final class ArenaShot {
     private static BattleCamera.Pose fit(Minecraft mc, List<AABB> extra) {
         List<AABB> boxes = new ArrayList<>(KEEP);
         boxes.addAll(extra);
+        double pitch = Math.toRadians(wide ? WIDE_PITCH : PITCH);
+        return fit(mc, side.scale(-Math.cos(pitch)).add(0, -Math.sin(pitch), 0).normalize(), wide ? WIDE_FOV : FOV, boxes);
+    }
+
+    private static BattleCamera.Pose fit(Minecraft mc, Vec3 forward, double fov, List<AABB> boxes) {
         AABB all = boxes.getFirst();
         for (AABB box : boxes) all = all.minmax(box);
-        double pitch = Math.toRadians(wide ? WIDE_PITCH : PITCH), fov = wide ? WIDE_FOV : FOV;
-        Vec3 forward = side.scale(-Math.cos(pitch)).add(0, -Math.sin(pitch), 0).normalize();
         Vec3 right = forward.cross(UP).normalize(), up = right.cross(forward);
         double tall = Math.tan(Math.toRadians(fov / 2));
         double across = tall * FILL * mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());

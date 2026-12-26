@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 import java.util.List;
 
+/** Gives access to a post chain's passes. */
 @Mixin(PostChain.class)
 public interface PostChainAccessor {
     @Accessor("passes")

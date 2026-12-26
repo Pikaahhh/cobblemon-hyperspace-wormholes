@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 
-/** The tunnel of a waystone ride: one wormhole per waystone or named lodestone, as far along as the place is away. */
+/** Lays out a waystone ride's tunnel, with one wormhole per waystone or named lodestone. */
 public final class WaystoneWormholes {
     private static final double FIRST = 150;
     private static final double MIN_GAP = 60;
@@ -50,10 +50,11 @@ public final class WaystoneWormholes {
             last = at;
             Random random = new Random(seed ^ (i * 0x9E3779B97F4A7C15L));
             double angle = random.nextDouble() * Math.PI * 2;
-            double r = Math.sqrt(random.nextDouble()) * LATERAL_SPREAD;
+            double radius = Math.sqrt(random.nextDouble()) * LATERAL_SPREAD;
             WormholeType type = target.dimension() == Level.NETHER ? WormholeType.RED
                     : target.dimension() == Level.END ? WormholeType.WHITE : WormholeType.BLUE;
-            wormholes.add(new WarpTunnel.Wormhole(i, at, (float) (Math.cos(angle) * r), (float) (Math.sin(angle) * r), 0, type));
+            float x = (float) (Math.cos(angle) * radius), y = (float) (Math.sin(angle) * radius);
+            wormholes.add(new WarpTunnel.Wormhole(i, at, x, y, 0, type));
         }
         return wormholes;
     }

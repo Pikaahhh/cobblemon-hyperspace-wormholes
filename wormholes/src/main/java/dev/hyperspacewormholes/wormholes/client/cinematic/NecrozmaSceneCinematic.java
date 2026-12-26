@@ -28,16 +28,13 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Ultra Necrozma's power-up and defeat scenes. The defeat waits at DEFEAT_FORM until the server has changed it
- * back to base Necrozma.
- */
+/** Plays Ultra Necrozma's power-up and defeat cutscenes. */
 public final class NecrozmaSceneCinematic {
     public static final float FRAMES_PER_TICK = 1.5f;
     public static final int POWER_UP_END = 409, DEFEAT_END = 410, DEFEAT_FORM = 297, DEFEAT_WAIT = 120, MEGA_FROM = 162;
     public static final int POWER_UP_TICKS = (int) Math.ceil(POWER_UP_END / FRAMES_PER_TICK) + 1;
     public static final int DEFEAT_TICKS = (int) Math.ceil(DEFEAT_END / FRAMES_PER_TICK) + 1;
-    public static final int DEFEAT_FORM_TICK = (int) (DEFEAT_FORM / FRAMES_PER_TICK), MEGA_FROM_TICK = (int) (MEGA_FROM / FRAMES_PER_TICK);
+    public static final int MEGA_FROM_TICK = (int) (MEGA_FROM / FRAMES_PER_TICK);
     private static final int FADE_BACK = 12, CHECK_STEP = 6, KEEP_SPREAD = 3, FALL_FROM = 56, FALL_TO = 146, FLOOR_SEARCH = 6;
     private static final int LAND_FROM = 84, LAND_TO = 100;
     private static final double CLOSE_UP = 14, MIN_KEEP = 0.15, BODY = 89 / 16.0, MAX_FOV = 100, REBASE = 0.5;
@@ -237,9 +234,9 @@ public final class NecrozmaSceneCinematic {
     }
 
     private static void rebase(PokemonEntity necrozma) {
-        // zero deltas decode to the last position the server sent
         Vec3 synced = necrozma.getPositionCodec().decode(0, 0, 0);
-        if (Math.abs(synced.x - base.x) < REBASE && Math.abs(synced.z - base.z) < REBASE && Math.abs(synced.y - base.y) < 2 * REBASE) return;
+        if (Math.abs(synced.x - base.x) < REBASE && Math.abs(synced.z - base.z) < REBASE
+                && Math.abs(synced.y - base.y) < 2 * REBASE) return;
         Vec3 moved = onFloor(synced);
         if (moved.distanceTo(base) < REBASE) return;
         base = moved;
@@ -331,7 +328,7 @@ public final class NecrozmaSceneCinematic {
 
     private record View(Vec3 pos, float yaw, float pitch, float roll, float fov, Vec3 subject) {}
 
-    private static View raw(CinematicScene s, double frame) {
+    private static View gameView(CinematicScene s, double frame) {
         boolean powerUp = kind == NecrozmaScenePayload.POWER_UP;
         float[] at = powerUp ? s.smoothSample(frame) : s.sample(frame);
         double scale = s.scale(frame) * sizeFactor;
@@ -364,7 +361,7 @@ public final class NecrozmaSceneCinematic {
     }
 
     private static double keepAt(CinematicScene s, int frame) {
-        View v = raw(s, frame);
+        View v = gameView(s, frame);
         return Fx.keep(v.pos, v.subject, MIN_KEEP);
     }
 
@@ -373,7 +370,7 @@ public final class NecrozmaSceneCinematic {
         if (s == null || Minecraft.getInstance().level == null) return null;
         double frame = frame(partialTick);
         if (frame == cachedFrame && cached != null) return cached;
-        View v = raw(s, frame);
+        View v = gameView(s, frame);
         double keep = keepFor(s, frame);
         Vec3 pos = keep >= 1 ? v.pos : v.subject.add(v.pos.subtract(v.subject).scale(keep));
         double fov = keep >= 1 ? v.fov : Math.min(MAX_FOV, 2 * Math.toDegrees(Math.atan(Math.tan(Math.toRadians(v.fov) / 2) / keep)));

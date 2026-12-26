@@ -12,10 +12,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Necrozma's theme starts with its transition, then the battles ask for it again. This stops it starting over. */
+/** Stops a boss theme from restarting while it's already playing. */
 @Mixin(value = BattleMusicHandler.class, remap = false)
 public abstract class BossMusicKeepMixin {
-    // the bare name finds the handle that takes the packet, the first in the class
     @Inject(method = "handle", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$keepBossTheme(BattleMusicPacket packet, Minecraft client, CallbackInfo ci) {
         ResourceLocation music = packet.getMusic();

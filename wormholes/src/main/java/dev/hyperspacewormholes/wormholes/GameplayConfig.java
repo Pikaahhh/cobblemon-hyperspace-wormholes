@@ -27,11 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * config/hyperspace_wormholes_gameplay.json, also shown under Config in the mods list. Shiny odds are "1 in N",
- * where 0 means never for wormholeShinyOneIn and Cobblemon's own rate for the others. A server sends its values
- * to its players, as both sides work out the tunnel and it has to match.
- */
+/** The gameplay settings file, which servers also send to their players. */
 public final class GameplayConfig {
     public static final int RING_TIERS = 4, STARS = 5;
     public static final String MONUMENTS = "monuments", BOTH = "both";
@@ -40,8 +36,7 @@ public final class GameplayConfig {
             "celesteela", "guzzlord", "necrozma", "stakataka", "blacephalon", "poipole");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FILE = Wormholes.MOD_ID + "_gameplay.json";
-    private static final double MOST = 1000, MOST_ONE_IN = 1_000_000;
-    /** What the ring multiplier in files from before 2.1.0 added for each ring count, in percent. */
+    private static final double MAX_NUMBER = 1000, MAX_ONE_IN = 1_000_000;
     private static final double[] LEGACY_RING_PERCENT = {0, 9, 18, 35};
     private static GameplayConfig instance = new GameplayConfig();
     private static volatile GameplayConfig synced;
@@ -77,7 +72,6 @@ public final class GameplayConfig {
     private Boolean distortionsAvoidBases, bossHardModeAlwaysOn, monitorBreaksFromElectricMoves, monitorBreaksFromOtherMoves,
             hyperspaceLegendaries, wormholeLegendaries;
 
-    /** The defaults round the game's chances at 5,000 light-years (1%, 10%, 19% and 36%). */
     public static final class ShinyOdds {
         public double noRings = 100;
         public double oneRing = 10;
@@ -102,7 +96,6 @@ public final class GameplayConfig {
             }
         }
 
-        /** A setting of 0 is never. */
         public double chance(int rings) {
             double oneIn = get(rings);
             return oneIn <= 0 ? 0 : Math.min(1, 1 / oneIn);
@@ -139,43 +132,64 @@ public final class GameplayConfig {
         load();
         Packets.toClient(Sync.TYPE, Sync.CODEC);
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
-            if (event.getEntity() instanceof ServerPlayer player && player.connection.hasChannel(Sync.TYPE)) PacketDistributor.sendToPlayer(player, new Sync(GSON.toJson(instance)));
+            if (event.getEntity() instanceof ServerPlayer player && player.connection.hasChannel(Sync.TYPE)) {
+                PacketDistributor.sendToPlayer(player, new Sync(GSON.toJson(instance)));
+            }
         });
         NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> moveToGameRules(event.getServer()));
     }
 
     private static void moveToGameRules(MinecraftServer server) {
-        GameplayConfig c = instance;
-        if (c.maxDistortionsPerPlayer == null && c.distortionMinutes == null && c.distortionBaseDistance == null
-                && c.distortionsAvoidBases == null && c.bossHardModeAlwaysOn == null && c.monitorBreaksFromElectricMoves == null
-                && c.monitorBreaksFromOtherMoves == null && c.hyperspaceLegendaries == null && c.wormholeLegendaries == null) return;
+        GameplayConfig config = instance;
+        if (!config.hasOldSettings()) return;
         GameRules rules = server.getGameRules();
-        whole(server, rules, Wormholes.MAX_DISTORTIONS_PER_PLAYER, c.maxDistortionsPerPlayer, 2, 0, 16);
-        whole(server, rules, Wormholes.DISTORTION_LIFE_TIME, c.distortionMinutes, 60, 1, 10080);
-        whole(server, rules, Wormholes.DISTORTION_BASE_DISTANCE, c.distortionBaseDistance, 128, 0, 1000);
-        toggle(server, rules, Wormholes.DISTORTION_AVOID_BASES, c.distortionsAvoidBases, false);
-        toggle(server, rules, Wormholes.ENABLE_HARD_BOSS_MODE, c.bossHardModeAlwaysOn, false);
-        toggle(server, rules, Wormholes.ENABLE_LEGENDARY_HYPERSPACE, c.hyperspaceLegendaries, true);
-        toggle(server, rules, Wormholes.ENABLE_LEGENDARY_WORMHOLE, c.wormholeLegendaries, true);
-        boolean electric = c.monitorBreaksFromElectricMoves == null || c.monitorBreaksFromElectricMoves;
-        boolean other = c.monitorBreaksFromOtherMoves == null || c.monitorBreaksFromOtherMoves;
-        if (electric != other) Wormholes.LOGGER.debug("Old Data Monitor settings were mixed (electric {}, other moves {}); moveBreaksMonitor stays on", electric, other);
-        toggle(server, rules, Wormholes.MOVE_BREAKS_MONITOR, electric || other, true);
-        c.maxDistortionsPerPlayer = c.distortionMinutes = c.distortionBaseDistance = null;
-        c.distortionsAvoidBases = c.bossHardModeAlwaysOn = c.monitorBreaksFromElectricMoves = c.monitorBreaksFromOtherMoves = null;
-        c.hyperspaceLegendaries = c.wormholeLegendaries = null;
+        moveNumber(server, rules, Wormholes.MAX_DISTORTIONS_PER_PLAYER, config.maxDistortionsPerPlayer, 2, 0, 16);
+        moveNumber(server, rules, Wormholes.DISTORTION_LIFE_TIME, config.distortionMinutes, 60, 1, 10080);
+        moveNumber(server, rules, Wormholes.DISTORTION_BASE_DISTANCE, config.distortionBaseDistance, 128, 0, 1000);
+        moveSwitch(server, rules, Wormholes.DISTORTION_AVOID_BASES, config.distortionsAvoidBases, false);
+        moveSwitch(server, rules, Wormholes.ENABLE_HARD_BOSS_MODE, config.bossHardModeAlwaysOn, false);
+        moveSwitch(server, rules, Wormholes.ENABLE_LEGENDARY_HYPERSPACE, config.hyperspaceLegendaries, true);
+        moveSwitch(server, rules, Wormholes.ENABLE_LEGENDARY_WORMHOLE, config.wormholeLegendaries, true);
+        boolean electric = config.monitorBreaksFromElectricMoves == null || config.monitorBreaksFromElectricMoves;
+        boolean other = config.monitorBreaksFromOtherMoves == null || config.monitorBreaksFromOtherMoves;
+        if (electric != other) {
+            Wormholes.LOGGER.debug("Old Data Monitor settings were mixed (electric {}, other moves {}); moveBreaksMonitor stays on",
+                    electric, other);
+        }
+        moveSwitch(server, rules, Wormholes.MOVE_BREAKS_MONITOR, electric || other, true);
+        config.clearOldSettings();
         write();
     }
 
-    private static void whole(MinecraftServer server, GameRules rules, GameRules.Key<GameRules.IntegerValue> key, Integer old, int fresh, int least, int most) {
-        if (old == null || old == fresh || rules.getInt(key) != fresh) return;
-        int value = Mth.clamp(old, least, most);
+    private boolean hasOldSettings() {
+        return maxDistortionsPerPlayer != null || distortionMinutes != null || distortionBaseDistance != null
+                || distortionsAvoidBases != null || bossHardModeAlwaysOn != null || monitorBreaksFromElectricMoves != null
+                || monitorBreaksFromOtherMoves != null || hyperspaceLegendaries != null || wormholeLegendaries != null;
+    }
+
+    private void clearOldSettings() {
+        maxDistortionsPerPlayer = null;
+        distortionMinutes = null;
+        distortionBaseDistance = null;
+        distortionsAvoidBases = null;
+        bossHardModeAlwaysOn = null;
+        monitorBreaksFromElectricMoves = null;
+        monitorBreaksFromOtherMoves = null;
+        hyperspaceLegendaries = null;
+        wormholeLegendaries = null;
+    }
+
+    private static void moveNumber(MinecraftServer server, GameRules rules, GameRules.Key<GameRules.IntegerValue> key,
+                                   Integer old, int defaultValue, int min, int max) {
+        if (old == null || old == defaultValue || rules.getInt(key) != defaultValue) return;
+        int value = Mth.clamp(old, min, max);
         rules.getRule(key).set(value, server);
         Wormholes.LOGGER.debug("Moved the old {} setting into this world's gamerule {} = {}", FILE, key.getId(), value);
     }
 
-    private static void toggle(MinecraftServer server, GameRules rules, GameRules.Key<GameRules.BooleanValue> key, Boolean old, boolean fresh) {
-        if (old == null || old == fresh || rules.getBoolean(key) != fresh) return;
+    private static void moveSwitch(MinecraftServer server, GameRules rules, GameRules.Key<GameRules.BooleanValue> key,
+                                   Boolean old, boolean defaultValue) {
+        if (old == null || old == defaultValue || rules.getBoolean(key) != defaultValue) return;
         rules.getRule(key).set(old, server);
         Wormholes.LOGGER.debug("Moved the old {} setting into this world's gamerule {} = {}", FILE, key.getId(), old);
     }
@@ -202,7 +216,7 @@ public final class GameplayConfig {
 
     public static void save(GameplayConfig edited, boolean ownWorld) {
         edited.tidy();
-        edited.keepOld(instance);
+        edited.copyOldSettings(instance);
         instance = edited;
         if (ownWorld) synced = null;
         write();
@@ -236,7 +250,7 @@ public final class GameplayConfig {
         }
     }
 
-    private void keepOld(GameplayConfig from) {
+    private void copyOldSettings(GameplayConfig from) {
         maxDistortionsPerPlayer = from.maxDistortionsPerPlayer;
         distortionMinutes = from.distortionMinutes;
         distortionBaseDistance = from.distortionBaseDistance;
@@ -249,41 +263,39 @@ public final class GameplayConfig {
     }
 
     private void tidy() {
-        GameplayConfig fresh = new GameplayConfig();
+        GameplayConfig defaults = new GameplayConfig();
         hoopaPity = Math.max(0, hoopaPity);
         necrozmaPity = Math.max(0, necrozmaPity);
-        if (wormholeShinyOneIn == null) wormholeShinyOneIn = fresh.wormholeShinyOneIn;
+        if (wormholeShinyOneIn == null) wormholeShinyOneIn = defaults.wormholeShinyOneIn;
         if (wormholeBaseShinyChance != null || wormholeShinyMultiplierPerRing != null) migrate();
-        for (int i = 0; i < RING_TIERS; i++) wormholeShinyOneIn.set(i, oneIn(wormholeShinyOneIn.get(i), fresh.wormholeShinyOneIn.get(i)));
-        wormholeRingWeights = list(wormholeRingWeights, fresh.wormholeRingWeights);
-        if (Arrays.stream(wormholeRingWeights).sum() <= 0) wormholeRingWeights = fresh.wormholeRingWeights;
+        for (int i = 0; i < RING_TIERS; i++) {
+            wormholeShinyOneIn.set(i, oneIn(wormholeShinyOneIn.get(i), defaults.wormholeShinyOneIn.get(i)));
+        }
+        wormholeRingWeights = ringWeights(wormholeRingWeights, defaults.wormholeRingWeights);
+        if (Arrays.stream(wormholeRingWeights).sum() <= 0) wormholeRingWeights = defaults.wormholeRingWeights;
         wormholeColourWeights = weights(wormholeColourWeights, COLOURS, false);
-        wormholeLegendaryChanceMultiplier = number(wormholeLegendaryChanceMultiplier);
+        wormholeLegendaryChanceMultiplier = clampNumber(wormholeLegendaryChanceMultiplier);
         ultraBeastWorldWeights = weights(ultraBeastWorldWeights, ULTRA_BEASTS, true);
-        progressionBeatenUltraBeastWeight = number(progressionBeatenUltraBeastWeight);
+        progressionBeatenUltraBeastWeight = clampNumber(progressionBeatenUltraBeastWeight);
         wormholeLegendaryShinyOneIn = specialOneIn(wormholeLegendaryShinyOneIn);
         wormholeUltraBeastShinyOneIn = specialOneIn(wormholeUltraBeastShinyOneIn);
         hyperspaceLegendaryShinyOneIn = specialOneIn(hyperspaceLegendaryShinyOneIn);
-        sparklingPowerMultiplier = number(sparklingPowerMultiplier);
-        alphaPowerMultiplier = number(alphaPowerMultiplier);
-        humungoPowerMultiplier = number(humungoPowerMultiplier);
-        teensyPowerMultiplier = number(teensyPowerMultiplier);
-        itemPowerMultiplier = number(itemPowerMultiplier);
-        bigHaulPowerMultiplier = number(bigHaulPowerMultiplier);
-        encounterPowerMultiplier = number(encounterPowerMultiplier);
-        catchingPowerMultiplier = number(catchingPowerMultiplier);
-        distortionStarWeights = stars(distortionStarWeights, fresh.distortionStarWeights);
-        standardDistortionStarWeights = stars(standardDistortionStarWeights, fresh.standardDistortionStarWeights);
+        sparklingPowerMultiplier = clampNumber(sparklingPowerMultiplier);
+        alphaPowerMultiplier = clampNumber(alphaPowerMultiplier);
+        humungoPowerMultiplier = clampNumber(humungoPowerMultiplier);
+        teensyPowerMultiplier = clampNumber(teensyPowerMultiplier);
+        itemPowerMultiplier = clampNumber(itemPowerMultiplier);
+        bigHaulPowerMultiplier = clampNumber(bigHaulPowerMultiplier);
+        encounterPowerMultiplier = clampNumber(encounterPowerMultiplier);
+        catchingPowerMultiplier = clampNumber(catchingPowerMultiplier);
+        distortionStarWeights = starWeights(distortionStarWeights, defaults.distortionStarWeights);
+        standardDistortionStarWeights = starWeights(standardDistortionStarWeights, defaults.standardDistortionStarWeights);
         if (!BOTH.equals(legendaryMonuments)) legendaryMonuments = MONUMENTS;
     }
 
-    /**
-     * Files from before 2.1.0 have a base percent and a multiplier instead. One left at the old defaults takes
-     * the new ones.
-     */
     private void migrate() {
-        double base = wormholeBaseShinyChance == null ? 1 : Math.min(100, number(wormholeBaseShinyChance));
-        double perRing = wormholeShinyMultiplierPerRing == null ? 1 : number(wormholeShinyMultiplierPerRing);
+        double base = wormholeBaseShinyChance == null ? 1 : Math.min(100, clampNumber(wormholeBaseShinyChance));
+        double perRing = wormholeShinyMultiplierPerRing == null ? 1 : clampNumber(wormholeShinyMultiplierPerRing);
         wormholeBaseShinyChance = null;
         wormholeShinyMultiplierPerRing = null;
         if (base == 1 && perRing == 1) return;
@@ -295,14 +307,13 @@ public final class GameplayConfig {
                 wormholeShinyOneIn.noRings, wormholeShinyOneIn.oneRing, wormholeShinyOneIn.twoRings, wormholeShinyOneIn.threeRings);
     }
 
-    private static double oneIn(double value, double fresh) {
-        if (!Double.isFinite(value)) return fresh;
-        return value <= 0 ? 0 : Math.max(1, Math.min(MOST_ONE_IN, value));
+    private static double oneIn(double value, double defaults) {
+        if (!Double.isFinite(value)) return defaults;
+        return value <= 0 ? 0 : Math.max(1, Math.min(MAX_ONE_IN, value));
     }
 
-    /** 0, or anything that isn't a positive number, means Cobblemon's own rate. */
     private static double specialOneIn(double value) {
-        return !Double.isFinite(value) || value <= 0 ? 0 : Math.max(1, Math.min(MOST_ONE_IN, value));
+        return !Double.isFinite(value) || value <= 0 ? 0 : Math.max(1, Math.min(MAX_ONE_IN, value));
     }
 
     public static float specialShinyRate(double oneIn) {
@@ -313,8 +324,9 @@ public final class GameplayConfig {
         return !BOTH.equals(legendaryMonuments);
     }
 
-    private static int[] stars(int[] read, int[] fresh) {
-        if (read == null || read.length != STARS || Arrays.stream(read).anyMatch(w -> w < 0) || Arrays.stream(read).sum() <= 0) return fresh;
+    private static int[] starWeights(int[] read, int[] defaults) {
+        if (read == null || read.length != STARS) return defaults;
+        if (Arrays.stream(read).anyMatch(weight -> weight < 0) || Arrays.stream(read).sum() <= 0) return defaults;
         return read;
     }
 
@@ -324,17 +336,16 @@ public final class GameplayConfig {
         return map;
     }
 
-    /** 1 for a missing key. With others, any other keys in read are kept too, as species names. */
-    private static Map<String, Double> weights(Map<String, Double> read, List<String> keys, boolean others) {
+    private static Map<String, Double> weights(Map<String, Double> read, List<String> keys, boolean keepOthers) {
         Map<String, Double> map = new LinkedHashMap<>();
         for (String key : keys) {
             Double value = read == null ? null : read.get(key);
-            map.put(key, value == null ? 1 : number(value));
+            map.put(key, value == null ? 1 : clampNumber(value));
         }
-        if (others && read != null) {
+        if (keepOthers && read != null) {
             read.forEach((key, value) -> {
                 String name = key.substring(key.indexOf(':') + 1).toLowerCase(Locale.ROOT);
-                if (value != null && !map.containsKey(name)) map.put(name, number(value));
+                if (value != null && !map.containsKey(name)) map.put(name, clampNumber(value));
             });
         }
         return map;
@@ -344,28 +355,26 @@ public final class GameplayConfig {
         return new LinkedHashMap<>(from);
     }
 
-    /** The game's blue is WATER. */
     public double colourWeight(String colour) {
         Double value = wormholeColourWeights.get(colour.toLowerCase(Locale.ROOT));
         return value == null ? 1 : value;
     }
 
-    /** 1 for any not listed. */
     public double ultraBeastWeight(String species) {
         String name = species.substring(species.indexOf(':') + 1).toLowerCase(Locale.ROOT);
         Double value = ultraBeastWorldWeights.get(name);
         return value == null ? 1 : value;
     }
 
-    private static double[] list(double[] read, double[] fresh) {
-        if (read == null || read.length != RING_TIERS) return fresh;
+    private static double[] ringWeights(double[] read, double[] defaults) {
+        if (read == null || read.length != RING_TIERS) return defaults;
         double[] out = new double[RING_TIERS];
-        for (int i = 0; i < RING_TIERS; i++) out[i] = number(read[i]);
+        for (int i = 0; i < RING_TIERS; i++) out[i] = clampNumber(read[i]);
         return out;
     }
 
-    private static double number(double value) {
-        return Double.isFinite(value) ? Math.max(0, Math.min(MOST, value)) : 1;
+    private static double clampNumber(double value) {
+        return Double.isFinite(value) ? Math.max(0, Math.min(MAX_NUMBER, value)) : 1;
     }
 
     public double ringWeight(int rings) {

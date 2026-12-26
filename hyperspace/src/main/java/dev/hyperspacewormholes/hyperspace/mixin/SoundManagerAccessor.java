@@ -5,6 +5,7 @@ import net.minecraft.client.sounds.SoundManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/** Gives access to the sound manager's engine. */
 @Mixin(SoundManager.class)
 public interface SoundManagerAccessor {
     @Accessor("soundEngine")

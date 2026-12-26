@@ -7,10 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Keeps OwnEncounters' list of what's loaded. The join event comes before an entity is in the world, and not at
- * all when a chunk's entities come back from being hidden.
- */
+/** Tells OwnEncounters when an entity starts or stops being tracked. */
 @Mixin(targets = "net.minecraft.server.level.ServerLevel$EntityCallbacks")
 public abstract class OwnTrackingMixin {
     @Inject(method = "onTrackingStart(Lnet/minecraft/world/entity/Entity;)V", at = @At("TAIL"))

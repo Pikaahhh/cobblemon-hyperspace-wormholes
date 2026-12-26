@@ -1,9 +1,9 @@
 package dev.hyperspacewormholes.wormholes.client;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import dev.hyperspacewormholes.wormholes.Wormholes;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.hyperspacewormholes.wormholes.client.render.RenderStages;
+import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.ride.PlantXurkitrees;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -37,10 +37,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/**
- * Sparks, smoke and fireflies in the Ultra Plant. These go straight to the particle engine, as vanilla's
- * spawning drops particles more than 32 blocks away.
- */
+/** Adds sparks, smoke and fireflies to the Ultra Plant. */
 public final class UltraPlantAmbience {
     private static final int SCAN_EVERY = 20, TOWER_TOP = 84;
     private static final int FIREFLY_MAX = 250, FIREFLY_LIFE = 50;
@@ -60,13 +57,13 @@ public final class UltraPlantAmbience {
     private static final class Puff {
         final Particle particle;
         double vx, vy, vz;
-        int level;
+        int levelTicks;
 
-        Puff(Particle particle, double vx, double vz, int level) {
+        Puff(Particle particle, double vx, double vz, int levelTicks) {
             this.particle = particle;
             this.vx = vx;
             this.vz = vz;
-            this.level = level;
+            this.levelTicks = levelTicks;
         }
     }
 
@@ -89,8 +86,9 @@ public final class UltraPlantAmbience {
     private static boolean inView(Camera camera, double x, double y, double z) {
         Vec3 cam = camera.getPosition();
         Vector3f look = camera.getLookVector();
-        double dx = x - cam.x, dy = y - cam.y, dz = z - cam.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        return d < NEAR || dx * look.x() + dy * look.y() + dz * look.z() >= viewCos * d;
+        double dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return distance < NEAR || dx * look.x() + dy * look.y() + dz * look.z() >= viewCos * distance;
     }
 
     private static void scanPockets(ClientLevel level, BlockPos at) {
@@ -103,23 +101,26 @@ public final class UltraPlantAmbience {
                 for (int i = 0; i < sections.length; i++) {
                     LevelChunkSection section = sections[i];
                     if (section.hasOnlyAir() || !section.maybeHas(s -> s.is(Blocks.LIGHT))) continue;
-                    int y0 = chunk.getSectionYFromSectionIndex(i) << 4;
-                    for (int x = 0; x < 16; x++) {
-                        for (int y = 0; y < 16; y++) {
-                            for (int z = 0; z < 16; z++) {
-                                if (!section.getBlockState(x, y, z).is(Blocks.LIGHT)) continue;
-                                BlockPos pos = new BlockPos((cx << 4) + x, y0 + y, (cz << 4) + z);
-                                Direction out = open(level, pos);
-                                if (out != null) pockets.add(new Pocket(pos, out, mouth(level, pos, out)));
-                            }
-                        }
-                    }
+                    scanSection(level, section, cx << 4, chunk.getSectionYFromSectionIndex(i) << 4, cz << 4);
                 }
             }
         }
     }
 
-    private static @Nullable Direction open(ClientLevel level, BlockPos pos) {
+    private static void scanSection(ClientLevel level, LevelChunkSection section, int x0, int y0, int z0) {
+        for (int x = 0; x < 16; x++) {
+            for (int y = 0; y < 16; y++) {
+                for (int z = 0; z < 16; z++) {
+                    if (!section.getBlockState(x, y, z).is(Blocks.LIGHT)) continue;
+                    BlockPos pos = new BlockPos(x0 + x, y0 + y, z0 + z);
+                    Direction out = openSide(level, pos);
+                    if (out != null) pockets.add(new Pocket(pos, out, mouthDistance(level, pos, out)));
+                }
+            }
+        }
+    }
+
+    private static @Nullable Direction openSide(ClientLevel level, BlockPos pos) {
         Direction best = null;
         int bestRun = 1;
         for (Direction d : Direction.Plane.HORIZONTAL) {
@@ -133,7 +134,7 @@ public final class UltraPlantAmbience {
         return best;
     }
 
-    private static double mouth(ClientLevel level, BlockPos pos, Direction out) {
+    private static double mouthDistance(ClientLevel level, BlockPos pos, Direction out) {
         int k = 1;
         for (; k <= MOUTH_SEARCH; k++) {
             BlockPos cell = pos.relative(out, k);
@@ -156,14 +157,14 @@ public final class UltraPlantAmbience {
         if (ticks % SCAN_EVERY == 0) scanPockets(level, mc.player.blockPosition());
         RandomSource random = level.getRandom();
         fireflies(mc, level, random);
-        bend();
+        movePuffs();
         if (ticks % SPARK_EVERY == 0) sparks(mc, level, random);
         if (ticks % POCKET_EVERY == 0) {
-            for (Pocket p : pockets) puff(mc, p, random);
+            for (Pocket p : pockets) addPuff(mc, p, random);
         }
     }
 
-    private static void puff(Minecraft mc, Pocket p, RandomSource random) {
+    private static void addPuff(Minecraft mc, Pocket p, RandomSource random) {
         if (puffs.size() >= PUFF_LIMIT) return;
         double ox = p.out().getStepX(), oz = p.out().getStepZ();
         double sx = -oz, sz = ox;
@@ -176,15 +177,15 @@ public final class UltraPlantAmbience {
         puffs.add(new Puff(smoke, ox * speed, oz * speed, Mth.ceil(p.depth() / POCKET_IN)));
     }
 
-    private static void bend() {
+    private static void movePuffs() {
         for (Iterator<Puff> it = puffs.iterator(); it.hasNext(); ) {
             Puff p = it.next();
             if (!p.particle.isAlive()) {
                 it.remove();
                 continue;
             }
-            if (p.level > 0) {
-                p.level--;
+            if (p.levelTicks > 0) {
+                p.levelTicks--;
                 double inward = POCKET_IN / Math.hypot(p.vx, p.vz);
                 p.particle.setParticleSpeed(p.vx * inward, 0, p.vz * inward);
                 continue;
@@ -221,7 +222,7 @@ public final class UltraPlantAmbience {
             int z = Mth.floor(mc.player.getZ() + (random.nextDouble() * 2 - 1) * range);
             if (!level.hasChunk(x >> 4, z >> 4)) continue;
             top.set(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1, z);
-            if (top.getY() >= TOWER_TOP || !floor(level, top)) continue;
+            if (top.getY() >= TOWER_TOP || !isGround(level, top)) continue;
             Firefly fly = new Firefly(level, x + random.nextDouble(), top.getY() + 1.2 + random.nextDouble() * 2,
                     z + random.nextDouble(), sprite);
             float t = random.nextFloat();
@@ -279,7 +280,7 @@ public final class UltraPlantAmbience {
         }
     }
 
-    private static boolean floor(ClientLevel level, BlockPos pos) {
+    private static boolean isGround(ClientLevel level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         return state.is(Blocks.DARK_OAK_LEAVES) || state.is(Blocks.BLACKSTONE) || state.is(Blocks.OBSIDIAN);
     }

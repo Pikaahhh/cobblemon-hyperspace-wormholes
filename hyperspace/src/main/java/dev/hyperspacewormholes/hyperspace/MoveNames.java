@@ -7,6 +7,7 @@ import net.minecraft.util.FormattedCharSequence;
 
 import java.util.List;
 
+/** Draws a move's name, shrunk or split over two lines to fit. */
 public class MoveNames {
     private static final float MIN_SCALE = 0.5f;
     private static final float SCALE_STEP = 0.05f;

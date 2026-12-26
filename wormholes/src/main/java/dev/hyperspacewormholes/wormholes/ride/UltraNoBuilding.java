@@ -7,10 +7,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * No breaking or placing blocks in Ultra Space, except in creative. Doors, Pokemon, Poke Balls and boats still
- * work.
- */
+/** Stops players breaking or placing blocks in Ultra Space, except in creative. */
 public final class UltraNoBuilding {
     private UltraNoBuilding() {}
 

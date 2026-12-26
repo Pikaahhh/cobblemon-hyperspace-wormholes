@@ -12,10 +12,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 
-/**
- * Turns the top of the Ultra Desert's sand white, with soft drifts of two of Chipped's sands if it's installed.
- * Runs after the zone and the rock formations.
- */
+/** Turns the top layer of the Ultra Desert's sand white. */
 public class UltraDesertSandFeature extends CellFeature {
     private static final String WARM_SAND = "chipped:white_sand", PEARL_SAND = "chipped:pearl_sand";
     private static final int DEPTH = 4;
@@ -30,15 +27,17 @@ public class UltraDesertSandFeature extends CellFeature {
         BlockState warm = mixIn(WARM_SAND, sand), pearl = mixIn(PEARL_SAND, sand);
         SimplexNoise drifts = noise(level.getSeed());
         ChunkPos chunk = new ChunkPos(origin);
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
             for (int z = chunk.getMinBlockZ(); z <= chunk.getMaxBlockZ(); z++) {
-                double v = drifts.getValue(x * SCALE, z * SCALE) * 0.8 + drifts.getValue(x * SCALE * 4, z * SCALE * 4) * 0.2;
-                BlockState pick = v > WARM ? warm : v < PEARL ? pearl : sand;
+                double drift = drifts.getValue(x * SCALE, z * SCALE) * 0.8 + drifts.getValue(x * SCALE * 4, z * SCALE * 4) * 0.2;
+                BlockState pick = sand;
+                if (drift > WARM) pick = warm;
+                else if (drift < PEARL) pick = pearl;
                 int top = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1;
                 for (int y = top; y > top - DEPTH; y--) {
-                    BlockState here = level.getBlockState(p.set(x, y, z));
-                    if ((here.is(Blocks.SAND) || here == sand) && here != pick) level.setBlock(p, pick, Block.UPDATE_CLIENTS);
+                    BlockState here = level.getBlockState(pos.set(x, y, z));
+                    if ((here.is(Blocks.SAND) || here == sand) && here != pick) level.setBlock(pos, pick, Block.UPDATE_CLIENTS);
                 }
             }
         }

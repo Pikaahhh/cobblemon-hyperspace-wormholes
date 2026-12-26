@@ -11,25 +11,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/**
- * Keeps packets that arrive before the entity they're for, as Cobblemon's spawn packet is handled a moment late.
- * A removal kept from your old world never applies to a player, or it would remove a friend coming through the
- * same wormhole.
- */
+/** Holds packets that arrive before their entity and applies them once it spawns. */
 public final class LateSpawns {
     private static final long KEEP_MILLIS = 5000;
     private static final Map<Integer, Pending> PENDING = new HashMap<>();
 
     private static final class Pending {
-        final long at = Util.getMillis();
-        final List<Consumer<Entity>> apply = new ArrayList<>();
+        final long since = Util.getMillis();
+        final List<Consumer<Entity>> actions = new ArrayList<>();
         boolean removed;
     }
 
     private LateSpawns() {}
 
-    public static void later(int id, Consumer<Entity> apply) {
-        pending(id).apply.add(apply);
+    public static void whenAdded(int id, Consumer<Entity> apply) {
+        pending(id).actions.add(apply);
     }
 
     public static void removed(int id) {
@@ -38,15 +34,17 @@ public final class LateSpawns {
 
     public static void added(ClientLevel level, Entity entity) {
         Pending pending = PENDING.remove(entity.getId());
-        if (pending == null || Util.getMillis() - pending.at > KEEP_MILLIS) return;
-        boolean player = entity instanceof Player;
-        if (pending.removed && !player) level.removeEntity(entity.getId(), Entity.RemovalReason.DISCARDED);
-        else pending.apply.forEach(apply -> apply.accept(entity));
+        if (pending == null || Util.getMillis() - pending.since > KEEP_MILLIS) return;
+        if (pending.removed && !(entity instanceof Player)) {
+            level.removeEntity(entity.getId(), Entity.RemovalReason.DISCARDED);
+        } else {
+            pending.actions.forEach(action -> action.accept(entity));
+        }
     }
 
     private static Pending pending(int id) {
         long now = Util.getMillis();
-        PENDING.values().removeIf(p -> now - p.at > KEEP_MILLIS);
+        PENDING.values().removeIf(p -> now - p.since > KEEP_MILLIS);
         return PENDING.computeIfAbsent(id, i -> new Pending());
     }
 }

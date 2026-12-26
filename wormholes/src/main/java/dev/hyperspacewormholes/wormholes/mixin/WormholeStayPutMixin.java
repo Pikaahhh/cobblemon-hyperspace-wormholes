@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Pokemon from a wormhole never walk off. They still turn, look round, battle and fall. */
+/** Stops Pokemon from a wormhole from walking away. */
 @Mixin(PathNavigation.class)
 public abstract class WormholeStayPutMixin {
     @Shadow

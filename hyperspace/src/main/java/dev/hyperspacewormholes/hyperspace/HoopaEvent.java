@@ -1,7 +1,6 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import dev.hyperspacewormholes.Packets;
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.CobblemonEntities;
 import com.cobblemon.mod.common.api.drop.DropTable;
@@ -13,6 +12,7 @@ import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.util.PlayerExtensionsKt;
 import dev.hyperspacewormholes.hyperspace.mixin.DisplayAccessor;
 import dev.hyperspacewormholes.hyperspace.mixin.ItemDisplayAccessor;
+import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.boss.Boss;
 import dev.hyperspacewormholes.wormholes.boss.BossConfig;
@@ -20,11 +20,13 @@ import dev.hyperspacewormholes.wormholes.boss.BossDef;
 import dev.hyperspacewormholes.wormholes.boss.BossDefs;
 import dev.hyperspacewormholes.wormholes.boss.Bosses;
 import dev.hyperspacewormholes.wormholes.boss.LegendWave;
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
 import dev.hyperspacewormholes.wormholes.ride.NecrozmaFight;
 import dev.hyperspacewormholes.wormholes.ride.UltraWarpRules;
 import dev.hyperspacewormholes.wormholes.ride.WormholeDestinations;
 import io.netty.buffer.ByteBuf;
+
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -70,27 +72,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * The Hoopa Unbound boss event. A splice on the arena starts like any other trip, then the HUD glitches out and
- * Hoopa comes down through a ring in the sky.
- */
+/** Runs the Hoopa Unbound boss event, from the glitching clock to the Prison Bottles. */
 public final class HoopaEvent {
     private static final ResourceLocation DEF = Wormholes.id("hoopa_unbound");
     private static final ResourceLocation BOTTLE = ResourceLocation.fromNamespaceAndPath("mega_showdown", "prison_bottle");
     private static final String TAG = "hyperspace_wormholes_hoopa_event";
     private static final String CLIPS = "hoopa_unbound_hyperspace/";
 
-    /** In ticks. */
     private static final int NORMAL = 200, GLITCH = 60, BLANK = 60, ARRIVE = NORMAL + GLITCH + BLANK;
     private static final int RING_AT = 12, GROW = 30, DESCEND_AT = RING_AT + GROW + 12, REVEAL = 4;
-    /** Clip lengths in ticks. */
     private static final int DESCEND = 80, ASCEND = 58, ASCEND_HIDE = 54, ASCEND_CUT = 21, CATCH = 20, HOLD_EARLY = 3;
-    /** In model pixels. The clips start Hoopa 160 up. */
     private static final double RING_UP = 160, RING_INSIDE = 96, RING_INNER_UNITS = 36.4 / 16;
-    /** Ticks into the descent. */
     private static final int RING_CLOSE = 8, RING_HOME = 12, RING_CAUGHT = 70, RING_LEAVES = RING_CAUGHT - RING_HOME - RING_CLOSE,
             RING_TOSS = 9, RING_THROW = 9, RING_OPEN = 9;
-    /** Where Hoopa's low right wrist is when it lets the ring go, and when it catches it. */
     private static final HoopaSummon.Wrist TOSSED = new HoopaSummon.Wrist(new double[]{-45.99, 43.85, 12.40},
             new double[]{-0.555, 0.790, 0.262}, new float[]{-0.5443f, -0.2700f, 0.1202f, 0.7851f});
     private static final HoopaSummon.Wrist CAUGHT = new HoopaSummon.Wrist(new double[]{-44.67, 36.53, 19.12},
@@ -98,47 +92,53 @@ public final class HoopaEvent {
     private static final float THROWN_RING_PX = 8;
     private static final double UNSEEN_UP = 100;
     private static final int UNSEEN_AGAIN = 400;
-    /** Where the legendaries' rings open, in blocks from Hoopa. */
     private static final double LEGEND_FRONT = 7, RING_GAP = 2, MOVE_BACK = 6, MOVE_UP = 4, HOOPA_BACK = 14;
     private static final int MOVE_TICKS = 36;
-    /** Like Necrozma's seats, but wider for Hoopa's size. */
     private static final double TRAINER_OUT = 21, POKEMON_OUT = 15, POKEMON_SPREAD = 1.25;
     private static final double[][] SEATS = {{0}, {-3, 3}, {-5.4, 0, 5.4}, {-7.5, -2.5, 2.5, 7.5}};
     private static final float FACE_STEP = 12;
     private static final int JOIN_EVERY = 40, FAIL_TICKS = 200, WAIT_TICKS = 20 * 120, CATCH_LIMIT = 20 * 180, SPARKLE_EVERY = 4;
     private static final float FOE_STEP = 12;
-    private static final double PULL_START = 0.02, PULL_RAMP = 0.005, SHAKE_RAMP = 0.06, SHAKE_MOST = 0.6, PULL_FASTEST = 0.8, PULL_AIM = 1.2, PULL_LIFT = 0.25;
+    private static final double PULL_START = 0.02, PULL_RAMP = 0.005, PULL_FASTEST = 0.8, PULL_AIM = 1.2, PULL_LIFT = 0.25;
+    private static final double SHAKE_RAMP = 0.06, SHAKE_MOST = 0.6;
     private static final int BOTTLE_AT = 20, FORM_AT = 40, SETTLE_LIMIT = 100;
-    /** Owns the hidden Hoopa, so nobody sees it and balls pass through it. */
     private static final UUID NOBODY = new UUID(0, 0);
     private static final String MSD_EFFECT = "com.github.yajatkaul.mega_showdown.api.codec.Effect", BOTTLE_EFFECT = "mega_showdown:prison_bottle";
     private static final int FLASH = 8, CLOSE = 12, OPEN = 12;
-    /** Ticks into a catch clip when the model's rings come back. */
     private static final int CATCH_POP = 4;
 
-    /** One round of rings: the clips, when each ring leaves and lands, and who comes out. */
-    private record Call(String summon, String hold, String grab, int length, int[] at, HoopaSummon.Wrist[] off, HoopaSummon.Wrist[] on, String[] legends) {
+    private record Call(String summon, String hold, String grab, int length, int[] at, HoopaSummon.Wrist[] off, HoopaSummon.Wrist[] on,
+                        String[] legends) {
     }
 
     private static final Call[] CALLS = {
             new Call("summon2", "hold2", "catch2", 80, new int[]{44, 52},
-                    new HoopaSummon.Wrist[]{new HoopaSummon.Wrist(new double[]{-21.20, 75.43, 45.22}, new double[]{0.093, -0.006, 0.996}, new float[]{0.0039f, 0.0464f, 0.0175f, 0.9988f}),
-                            new HoopaSummon.Wrist(new double[]{21.01, 74.33, 46.40}, new double[]{-0.094, -0.034, 0.995}, new float[]{0.0178f, -0.0466f, -0.0162f, 0.9986f})},
-                    new HoopaSummon.Wrist[]{new HoopaSummon.Wrist(new double[]{-31.80, 83.07, 24.46}, new double[]{-0.290, 0.439, 0.851}, new float[]{-0.2221f, -0.1591f, -0.0368f, 0.9612f}),
-                            new HoopaSummon.Wrist(new double[]{31.80, 83.07, 24.46}, new double[]{0.290, 0.439, 0.851}, new float[]{-0.2221f, 0.1591f, 0.0368f, 0.9612f})},
+                    new HoopaSummon.Wrist[]{new HoopaSummon.Wrist(new double[]{-21.20, 75.43, 45.22}, new double[]{0.093, -0.006, 0.996},
+                                    new float[]{0.0039f, 0.0464f, 0.0175f, 0.9988f}),
+                            new HoopaSummon.Wrist(new double[]{21.01, 74.33, 46.40}, new double[]{-0.094, -0.034, 0.995},
+                                    new float[]{0.0178f, -0.0466f, -0.0162f, 0.9986f})},
+                    new HoopaSummon.Wrist[]{new HoopaSummon.Wrist(new double[]{-31.80, 83.07, 24.46}, new double[]{-0.290, 0.439, 0.851},
+                                    new float[]{-0.2221f, -0.1591f, -0.0368f, 0.9612f}),
+                            new HoopaSummon.Wrist(new double[]{31.80, 83.07, 24.46}, new double[]{0.290, 0.439, 0.851},
+                                    new float[]{-0.2221f, 0.1591f, 0.0368f, 0.9612f})},
                     new String[]{"volcanion level=60", "zygarde level=60"}),
             new Call("summon3", "hold3", "catch3", 90, new int[]{44, 52, 60},
-                    new HoopaSummon.Wrist[]{new HoopaSummon.Wrist(new double[]{-41.35, 50.09, 36.19}, new double[]{-0.084, -0.049, 0.995}, new float[]{0.0245f, -0.0424f, 0.0050f, 0.9988f}),
-                            new HoopaSummon.Wrist(new double[]{11.90, 80.04, 59.60}, new double[]{-0.052, 0.032, 0.998}, new float[]{-0.0156f, -0.0261f, -0.0095f, 0.9995f}),
-                            new HoopaSummon.Wrist(new double[]{41.18, 48.54, 37.18}, new double[]{0.083, -0.103, 0.991}, new float[]{0.0519f, 0.0416f, 0.0000f, 0.9978f})},
-                    new HoopaSummon.Wrist[]{new HoopaSummon.Wrist(new double[]{-44.29, 57.50, 24.29}, new double[]{-0.403, 0.300, 0.864}, new float[]{-0.1482f, -0.2141f, -0.0329f, 0.9650f}),
-                            new HoopaSummon.Wrist(new double[]{31.80, 83.07, 24.46}, new double[]{0.290, 0.439, 0.851}, new float[]{-0.2221f, 0.1591f, 0.0368f, 0.9612f}),
-                            new HoopaSummon.Wrist(new double[]{44.29, 57.50, 24.29}, new double[]{0.403, 0.300, 0.864}, new float[]{-0.1482f, 0.2141f, 0.0329f, 0.9650f})},
+                    new HoopaSummon.Wrist[]{new HoopaSummon.Wrist(new double[]{-41.35, 50.09, 36.19}, new double[]{-0.084, -0.049, 0.995},
+                                    new float[]{0.0245f, -0.0424f, 0.0050f, 0.9988f}),
+                            new HoopaSummon.Wrist(new double[]{11.90, 80.04, 59.60}, new double[]{-0.052, 0.032, 0.998},
+                                    new float[]{-0.0156f, -0.0261f, -0.0095f, 0.9995f}),
+                            new HoopaSummon.Wrist(new double[]{41.18, 48.54, 37.18}, new double[]{0.083, -0.103, 0.991},
+                                    new float[]{0.0519f, 0.0416f, 0.0000f, 0.9978f})},
+                    new HoopaSummon.Wrist[]{new HoopaSummon.Wrist(new double[]{-44.29, 57.50, 24.29}, new double[]{-0.403, 0.300, 0.864},
+                                    new float[]{-0.1482f, -0.2141f, -0.0329f, 0.9650f}),
+                            new HoopaSummon.Wrist(new double[]{31.80, 83.07, 24.46}, new double[]{0.290, 0.439, 0.851},
+                                    new float[]{-0.2221f, 0.1591f, 0.0368f, 0.9612f}),
+                            new HoopaSummon.Wrist(new double[]{44.29, 57.50, 24.29}, new double[]{0.403, 0.300, 0.864},
+                                    new float[]{-0.1482f, 0.2141f, 0.0329f, 0.9650f})},
                     new String[]{"dialga level=80", "giratina orb_forme=origin level=80", "palkia level=80"})};
 
     private enum Stage { ARRIVE, DESCEND, WAITING, FIGHT, CALL, WAVE, CATCH, OPEN }
 
-    /** How long the task list glitches for before it hides; 0 brings it back. */
     public record Glitch(int ticks) implements CustomPacketPayload {
         public static final Type<Glitch> TYPE = new Type<>(Hyperspace.id("hoopa_glitch"));
         public static final StreamCodec<ByteBuf, Glitch> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Glitch::ticks, Glitch::new);
@@ -194,9 +194,12 @@ public final class HoopaEvent {
         }
     }
 
+    private record Delayed(ServerLevel level, long at, Runnable run) {
+    }
+
     private static final Map<Integer, Event> events = new HashMap<>();
+    private static final List<Delayed> delayed = new ArrayList<>();
     private static final Set<UUID> ours = new HashSet<>();
-    /** The biggest any of the summons needs, so every ring comes out the same size. */
     private static double summonInside, summonHeight;
 
     private HoopaEvent() {
@@ -204,23 +207,29 @@ public final class HoopaEvent {
 
     public static void register() {
         Packets.toClient(Glitch.TYPE, Glitch.CODEC);
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> delayed.removeIf(task -> {
+            if (task.level.getGameTime() < task.at) return false;
+            task.run.run();
+            return true;
+        }));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> tick(event.getServer()));
         Wormholes.onEntityLoad((entity, level) -> {
             if (entity.getTags().contains(TAG) && !ours.contains(entity.getUUID())) entity.discard();
         });
-        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
-            if (event.getLevel().isClientSide() || !(event.getEntity() instanceof ServerPlayer clicker)) return;
-            for (Event e : events.values()) {
-                if (e.hoopa != event.getTarget()) continue;
-                if (event.getHand() == InteractionHand.MAIN_HAND && e.stage == Stage.WAITING) ready(e, clicker);
-                event.setCancellationResult(InteractionResult.SUCCESS);
-                event.setCanceled(true);
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract click) -> {
+            if (click.getLevel().isClientSide() || !(click.getEntity() instanceof ServerPlayer clicker)) return;
+            for (Event event : events.values()) {
+                if (event.hoopa != click.getTarget()) continue;
+                if (click.getHand() == InteractionHand.MAIN_HAND && event.stage == Stage.WAITING) ready(event, clicker);
+                click.setCancellationResult(InteractionResult.SUCCESS);
+                click.setCanceled(true);
                 return;
             }
         });
-        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> {
-            for (Event e : new ArrayList<>(events.values())) clear(e);
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent stopping) -> {
+            for (Event event : new ArrayList<>(events.values())) clear(event);
             events.clear();
+            delayed.clear();
         });
     }
 
@@ -236,21 +245,24 @@ public final class HoopaEvent {
         events.put(island, new Event(player.serverLevel(), island, player.getUUID()));
         Hyperspace.LOGGER.debug("[hoopa] {} started the Hoopa Unbound event on island {}", player.getName().getString(), island);
     }
+
     static boolean splice(ServerPlayer player) {
         WorldData.Trip trip = WorldData.get(player.level().getServer()).trips.get(player.getUUID());
-        Event e = trip == null ? null : events.get(trip.island);
-        if (e == null || e.spliced || e.stage == Stage.CATCH || e.stage == Stage.OPEN) return false;
-        e.spliced = true;
-        Hyperspace.LOGGER.debug("[hoopa] island {}: {} spliced out", e.island, player.getName().getString());
-        open(e);
+        Event event = trip == null ? null : events.get(trip.island);
+        if (event == null || event.spliced || event.stage == Stage.CATCH || event.stage == Stage.OPEN) return false;
+        event.spliced = true;
+        Hyperspace.LOGGER.debug("[hoopa] island {}: {} spliced out", event.island, player.getName().getString());
+        open(event);
         return true;
     }
-    private static void pull(Event e) {
-        Zones.Zone zone = Zones.get(e.island);
+
+    private static void pull(Event event) {
+        Zones.Zone zone = Zones.get(event.island);
         Vec3 mouth = new Vec3(zone.rx, zone.ry + PULL_AIM, zone.rz);
-        float seconds = e.ticks / 20f;
-        double pull = Math.min(PULL_FASTEST, PULL_START + PULL_RAMP * seconds * seconds), shake = Math.min(SHAKE_MOST, SHAKE_RAMP * seconds);
-        for (ServerPlayer player : present(e)) {
+        float seconds = event.ticks / 20f;
+        double pull = Math.min(PULL_FASTEST, PULL_START + PULL_RAMP * seconds * seconds);
+        double shake = Math.min(SHAKE_MOST, SHAKE_RAMP * seconds);
+        for (ServerPlayer player : present(event)) {
             Vec3 way = mouth.subtract(player.position());
             if (way.lengthSqr() < 0.01) continue;
             var random = player.getRandom();
@@ -260,17 +272,18 @@ public final class HoopaEvent {
             player.hurtMarked = true;
             player.resetFallDistance();
             UltraWarpRules.notFloating(player);
-            e.level.sendParticles(ParticleTypes.REVERSE_PORTAL, player.getX(), player.getY() + 1, player.getZ(), 2 + (int) seconds, 0.4, 0.6, 0.4, 0.05);
+            event.level.sendParticles(ParticleTypes.REVERSE_PORTAL, player.getX(), player.getY() + 1, player.getZ(),
+                    2 + (int) seconds, 0.4, 0.6, 0.4, 0.05);
         }
-        if (e.ticks % 20 == 0) {
-            e.level.playSound(null, mouth.x, mouth.y, mouth.z, SoundEvents.PORTAL_TRIGGER, SoundSource.AMBIENT, Math.min(2f, 0.5f + seconds * 0.1f), Math.min(1.6f, 0.6f + seconds * 0.06f));
+        if (event.ticks % 20 == 0) {
+            float volume = Math.min(2f, 0.5f + seconds * 0.1f), pitch = Math.min(1.6f, 0.6f + seconds * 0.06f);
+            event.level.playSound(null, mouth.x, mouth.y, mouth.z, SoundEvents.PORTAL_TRIGGER, SoundSource.AMBIENT, volume, pitch);
         }
     }
 
-    /** The way back is shut and the timer stopped while this is true. */
     public static boolean locked(int island) {
-        Event e = events.get(island);
-        return e != null && e.stage != Stage.OPEN;
+        Event event = events.get(island);
+        return event != null && event.stage != Stage.OPEN;
     }
 
     public static boolean held(int island) {
@@ -278,14 +291,14 @@ public final class HoopaEvent {
     }
 
     public static boolean counting(int island) {
-        Event e = events.get(island);
-        return e != null && e.stage == Stage.ARRIVE && e.ticks < NORMAL;
+        Event event = events.get(island);
+        return event != null && event.stage == Stage.ARRIVE && event.ticks < NORMAL;
     }
 
     public static @Nullable Component clock(int island, String time) {
-        Event e = events.get(island);
-        if (e == null || e.stage != Stage.ARRIVE || e.ticks >= NORMAL + GLITCH) return null;
-        return scrambled(time, Math.max(0, (e.ticks - NORMAL) * time.length() / GLITCH));
+        Event event = events.get(island);
+        if (event == null || event.stage != Stage.ARRIVE || event.ticks >= NORMAL + GLITCH) return null;
+        return scrambled(time, Math.max(0, (event.ticks - NORMAL) * time.length() / GLITCH));
     }
 
     public static MutableComponent scrambled(String text, int chars) {
@@ -293,295 +306,293 @@ public final class HoopaEvent {
                 .append(Component.literal(text.substring(chars)));
     }
 
-    public static boolean on(ServerPlayer player) {
+    public static boolean inEvent(ServerPlayer player) {
         WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
         return trip != null && events.containsKey(trip.island);
     }
 
-    /** Hoopa, or a legendary it rang in. */
     static boolean ours(Entity entity) {
         return entity.getTags().contains(TAG) || entity.getTags().contains(Boss.TAG) || ours.contains(entity.getUUID());
     }
 
     public static void ended(int island) {
-        Event e = events.remove(island);
-        if (e != null) clear(e);
+        Event event = events.remove(island);
+        if (event != null) clear(event);
     }
 
     private static void tick(MinecraftServer server) {
         for (Iterator<Event> it = events.values().iterator(); it.hasNext(); ) {
-            Event e = it.next();
+            Event event = it.next();
             try {
-                step(e);
+                step(event);
             } catch (RuntimeException ex) {
-                Hyperspace.LOGGER.error("[hoopa] the event on island {} failed", e.island, ex);
-                clear(e);
+                Hyperspace.LOGGER.error("[hoopa] the event on island {} failed", event.island, ex);
+                clear(event);
                 it.remove();
             }
         }
     }
 
-    private static void enter(Event e, Stage stage) {
-        e.stage = stage;
-        e.ticks = 0;
-        Hyperspace.LOGGER.debug("[hoopa] island {}: {}", e.island, stage);
+    private static void enter(Event event, Stage stage) {
+        event.stage = stage;
+        event.ticks = 0;
+        Hyperspace.LOGGER.debug("[hoopa] island {}: {}", event.island, stage);
     }
 
-    private static void step(Event e) {
-        e.ticks++;
-        bottles(e);
-        if (e.hoopa != null && e.hoopa.isRemoved() && e.stage.ordinal() < Stage.OPEN.ordinal()) {
-            fail(e, "Hoopa Unbound is gone.");
+    private static void step(Event event) {
+        event.ticks++;
+        bottles(event);
+        if (event.hoopa != null && event.hoopa.isRemoved() && event.stage.ordinal() < Stage.OPEN.ordinal()) {
+            fail(event, "Hoopa Unbound is gone.");
             return;
         }
-        if (e.hoopa != null && e.unseen && e.ticks % UNSEEN_AGAIN == 0) hide(e);
-        switch (e.stage) {
-            case ARRIVE -> arrive(e);
+        if (event.hoopa != null && event.unseen && event.ticks % UNSEEN_AGAIN == 0) hide(event);
+        switch (event.stage) {
+            case ARRIVE -> arrive(event);
             case DESCEND -> {
-                face(e.hoopa, e.landYaw);
-                // not until the clip is playing, or its first frames could show it standing on the ground
-                if (e.ticks == REVEAL) e.hoopa.setInvisible(false);
-                if (e.ticks == RING_LEAVES) closeRing(e);
-                if (e.ticks == DESCEND) landed(e);
+                face(event.hoopa, event.landYaw);
+                if (event.ticks == REVEAL) event.hoopa.setInvisible(false);
+                if (event.ticks == RING_LEAVES) closeRing(event);
+                if (event.ticks == DESCEND) landed(event);
             }
-            case WAITING -> waiting(e);
-            case FIGHT -> fight(e);
-            case CALL, WAVE -> wave(e);
-            case CATCH -> catching(e);
+            case WAITING -> waiting(event);
+            case FIGHT -> fight(event);
+            case CALL, WAVE -> wave(event);
+            case CATCH -> catching(event);
             case OPEN -> {
-                if (e.spliced) pull(e);
+                if (event.spliced) pull(event);
             }
         }
     }
 
-
-    private static void arrive(Event e) {
-        if (e.ticks == NORMAL) {
-            for (ServerPlayer player : present(e)) PacketDistributor.sendToPlayer(player, new Glitch(GLITCH));
+    private static void arrive(Event event) {
+        if (event.ticks == NORMAL) {
+            for (ServerPlayer player : present(event)) PacketDistributor.sendToPlayer(player, new Glitch(GLITCH));
         }
-        if (e.ticks == NORMAL + GLITCH) {
-            for (ServerPlayer player : present(e)) player.displayClientMessage(Component.empty(), true);
+        if (event.ticks == NORMAL + GLITCH) {
+            for (ServerPlayer player : present(event)) player.displayClientMessage(Component.empty(), true);
         }
-        int t = e.ticks - ARRIVE;
-        if (t == 0) {
-            for (ServerPlayer player : present(e)) {
-                player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.PORTAL_TRIGGER, SoundSource.HOSTILE, 0.8f, 0.5f);
-                player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 1f, 0.6f);
+        int sinceArrival = event.ticks - ARRIVE;
+        if (sinceArrival == 0) {
+            for (ServerPlayer player : present(event)) {
+                double x = player.getX(), y = player.getY(), z = player.getZ();
+                player.level().playSound(null, x, y, z, SoundEvents.PORTAL_TRIGGER, SoundSource.HOSTILE, 0.8f, 0.5f);
+                player.level().playSound(null, x, y, z, SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 1f, 0.6f);
             }
-            if (!spawnHoopa(e)) {
-                fail(e, null);
+            if (!spawnHoopa(event)) {
+                fail(event, null);
                 return;
             }
         }
-        if (t == RING_AT) openRing(e);
-        if (t == RING_AT + 1) HoopaSummon.resize(e.ring, wristScale(e), ringScale(e), GROW, true, HoopaSummon.FLAT);
-        if (t == RING_AT + GROW) {
-            item(e.ring, ModItems.HOOPA_PORTAL.get());
-            Vec3 c = e.ringAt;
-            e.level.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y, c.z, 120, 4, 0.5, 4, 0.3);
-            e.level.playSound(null, c.x, c.y, c.z, SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 3f, 0.8f);
+        if (sinceArrival == RING_AT) openRing(event);
+        if (sinceArrival == RING_AT + 1) HoopaSummon.resize(event.ring, wristScale(event), ringScale(event), GROW, true, HoopaSummon.FLAT);
+        if (sinceArrival == RING_AT + GROW) {
+            item(event.ring, ModItems.HOOPA_PORTAL.get());
+            Vec3 centre = event.ringAt;
+            event.level.sendParticles(ParticleTypes.REVERSE_PORTAL, centre.x, centre.y, centre.z, 120, 4, 0.5, 4, 0.3);
+            event.level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 3f, 0.8f);
         }
-        if (t == DESCEND_AT) descend(e);
-        if (t == DESCEND_AT + 1) enter(e, Stage.DESCEND);
+        if (sinceArrival == DESCEND_AT) descend(event);
+        if (sinceArrival == DESCEND_AT + 1) enter(event, Stage.DESCEND);
     }
 
-    private static boolean spawnHoopa(Event e) {
+    private static boolean spawnHoopa(Event event) {
         BossDef def = def();
         double perTrainer = def.hpPerTrainer > 0 ? def.hpPerTrainer : BossConfig.get().hpPerTrainer;
-        PokemonEntity hoopa = Bosses.spawn(e.level, def, null, e.ground, e.yaw, perTrainer, def.scale > 0 ? def.scale : 1f, new Rules(e));
+        float scale = def.scale > 0 ? def.scale : 1f;
+        PokemonEntity hoopa = Bosses.spawn(event.level, def, null, event.ground, event.yaw, perTrainer, scale, new Rules(event));
         if (hoopa == null) return false;
         hoopa.addTag(WormholeDestinations.STAYS_PUT);
         hoopa.addTag(TAG);
         ours.add(hoopa.getUUID());
-        e.hoopa = hoopa;
-        e.ringAt = e.ground.add(0, RING_UP * HoopaSummon.hoopaScale(hoopa), 0);
-        hide(e);
+        event.hoopa = hoopa;
+        event.ringAt = event.ground.add(0, RING_UP * HoopaSummon.hoopaScale(hoopa), 0);
+        hide(event);
         Boss boss = Bosses.of(hoopa);
-        ServerPlayer trigger = e.level.getServer().getPlayerList().getPlayer(e.trigger);
-        if (boss != null && (e.level.getServer().getGameRules().getBoolean(Wormholes.ENABLE_HARD_BOSS_MODE) || trigger != null && trigger.getExistingData(Wormholes.HOOPA_BEATEN).orElse(false))) Bosses.harden(boss);
+        MinecraftServer server = event.level.getServer();
+        ServerPlayer trigger = server.getPlayerList().getPlayer(event.trigger);
+        boolean beatenBefore = trigger != null && trigger.getExistingData(Wormholes.HOOPA_BEATEN).orElse(false);
+        boolean hard = server.getGameRules().getBoolean(Wormholes.ENABLE_HARD_BOSS_MODE) || beatenBefore;
+        if (boss != null && hard) Bosses.harden(boss);
         return true;
     }
 
-    /**
-     * Cobblemon draws a Pokemon whatever its invisible flag says, so hide it behind a ring plane far overhead.
-     * HoopaClip forgets one after a minute, so this is sent again as the event ticks.
-     */
-    private static void hide(Event e) {
-        e.unseen = true;
-        HoopaSummon.sendClip(e.level, e.hoopa, e.ringAt.add(0, UNSEEN_UP, 0), new Vec3(0, 1, 0), true);
+    private static void hide(Event event) {
+        event.unseen = true;
+        HoopaSummon.sendClip(event.level, event.hoopa, event.ringAt.add(0, UNSEEN_UP, 0), new Vec3(0, 1, 0), true);
     }
 
-    private static float ringScale(Event e) {
-        return (float) (RING_INSIDE * HoopaSummon.hoopaScale(e.hoopa) / RING_INNER_UNITS);
+    private static float ringScale(Event event) {
+        return (float) (RING_INSIDE * HoopaSummon.hoopaScale(event.hoopa) / RING_INNER_UNITS);
     }
 
-    private static void openRing(Event e) {
-        Display.ItemDisplay ring = EntityType.ITEM_DISPLAY.create(e.level);
+    private static void openRing(Event event) {
+        Display.ItemDisplay ring = EntityType.ITEM_DISPLAY.create(event.level);
         if (ring == null) return;
-        ring.setPos(e.ringAt.x, e.ringAt.y, e.ringAt.z);
-        ring.setYRot(e.yaw);
+        ring.setPos(event.ringAt.x, event.ringAt.y, event.ringAt.z);
+        ring.setYRot(event.yaw);
         ((ItemDisplayAccessor) ring).hyperspace_wormholes$setItem(new ItemStack(ModItems.HOOPA_PORTAL_CLOSED.get()));
         ((DisplayAccessor) ring).hyperspace_wormholes$setBrightness(new Brightness(15, 15));
         ((DisplayAccessor) ring).hyperspace_wormholes$setViewRange(8f);
-        ((DisplayAccessor) ring).hyperspace_wormholes$setTransformation(HoopaSummon.flat(wristScale(e)));
-        add(e.level, ring);
-        e.ring = ring;
-        Vec3 c = e.ringAt;
-        e.level.sendParticles(ParticleTypes.END_ROD, c.x, c.y, c.z, 40, 1.5, 0.3, 1.5, 0.15);
-        e.level.sendParticles(HoopaSummon.dust(0xF3FF00, 2f), c.x, c.y, c.z, 40, 2, 0.3, 2, 0);
-        e.level.playSound(null, c.x, c.y, c.z, SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 3f, 0.7f);
-        e.level.playSound(null, c.x, c.y, c.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.HOSTILE, 3f, 0.6f);
+        ((DisplayAccessor) ring).hyperspace_wormholes$setTransformation(HoopaSummon.flat(wristScale(event)));
+        add(event.level, ring);
+        event.ring = ring;
+        Vec3 centre = event.ringAt;
+        event.level.sendParticles(ParticleTypes.END_ROD, centre.x, centre.y, centre.z, 40, 1.5, 0.3, 1.5, 0.15);
+        event.level.sendParticles(HoopaSummon.dust(0xF3FF00, 2f), centre.x, centre.y, centre.z, 40, 2, 0.3, 2, 0);
+        event.level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 3f, 0.7f);
+        event.level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.HOSTILE, 3f, 0.6f);
     }
 
-    private static void closeRing(Event e) {
-        Display.ItemDisplay ring = e.ring;
+    private static void closeRing(Event event) {
+        Display.ItemDisplay ring = event.ring;
         if (ring == null) return;
-        HoopaSummon.sendClip(e.level, e.hoopa, e.ringAt, new Vec3(0, -1, 0), false);
+        HoopaSummon.sendClip(event.level, event.hoopa, event.ringAt, new Vec3(0, -1, 0), false);
         item(ring, ModItems.HOOPA_PORTAL_CLOSED.get());
-        HoopaSummon.resize(ring, ringScale(e), wristScale(e), RING_CLOSE, false, HoopaSummon.FLAT);
-        e.ring = null;
-        Vec3 wrist = wrist(e, e.ground, CAUGHT);
-        float yaw = e.hoopa.getYRot();
-        float size = thrownSize(e);
-        later(e.level, RING_CLOSE, () -> {
+        HoopaSummon.resize(ring, ringScale(event), wristScale(event), RING_CLOSE, false, HoopaSummon.FLAT);
+        event.ring = null;
+        Vec3 wrist = wrist(event, event.ground, CAUGHT);
+        float yaw = event.hoopa.getYRot();
+        float size = thrownSize(event);
+        later(event.level, RING_CLOSE, () -> {
             remove(ring);
-            HoopaSummon.fly(e.level, e.ringAt, wrist, yaw, CAUGHT, size, RING_HOME, true, null);
+            HoopaSummon.fly(event.level, event.ringAt, wrist, yaw, CAUGHT, size, RING_HOME, true, null);
         });
-        e.level.playSound(null, e.ringAt.x, e.ringAt.y, e.ringAt.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 3f, 0.8f);
+        event.level.playSound(null, event.ringAt.x, event.ringAt.y, event.ringAt.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 3f, 0.8f);
     }
 
-    private static void throwRing(Event e) {
-        HoopaSummon.fly(e.level, wrist(e, e.hoopa.position(), TOSSED), e.ringAt, e.hoopa.getYRot(), TOSSED, thrownSize(e), RING_THROW, false, () -> {
-            if (e.hoopa == null || e.stage == Stage.OPEN) return;
-            openRing(e);
-            Display.ItemDisplay ring = e.ring;
-            HoopaSummon.resize(ring, wristScale(e), ringScale(e), RING_OPEN, true, HoopaSummon.FLAT);
-            later(e.level, RING_OPEN, () -> item(ring, ModItems.HOOPA_PORTAL.get()));
+    private static void throwRing(Event event) {
+        Vec3 wrist = wrist(event, event.hoopa.position(), TOSSED);
+        HoopaSummon.fly(event.level, wrist, event.ringAt, event.hoopa.getYRot(), TOSSED, thrownSize(event), RING_THROW, false, () -> {
+            if (event.hoopa == null || event.stage == Stage.OPEN) return;
+            openRing(event);
+            Display.ItemDisplay ring = event.ring;
+            HoopaSummon.resize(ring, wristScale(event), ringScale(event), RING_OPEN, true, HoopaSummon.FLAT);
+            later(event.level, RING_OPEN, () -> item(ring, ModItems.HOOPA_PORTAL.get()));
         });
     }
 
-    private static float thrownSize(Event e) {
-        return (float) (THROWN_RING_PX * HoopaSummon.hoopaScale(e.hoopa));
+    private static float thrownSize(Event event) {
+        return (float) (THROWN_RING_PX * HoopaSummon.hoopaScale(event.hoopa));
     }
 
-    private static float wristScale(Event e) {
-        return HoopaSummon.hoopFor(thrownSize(e));
+    private static float wristScale(Event event) {
+        return HoopaSummon.hoopFor(thrownSize(event));
     }
 
-    private static Vec3 wrist(Event e, Vec3 standing, HoopaSummon.Wrist wrist) {
-        double s = HoopaSummon.hoopaScale(e.hoopa);
-        Vec3 ahead = Vec3.directionFromRotation(0, e.hoopa.getYRot());
+    private static Vec3 wrist(Event event, Vec3 standing, HoopaSummon.Wrist wrist) {
+        double scale = HoopaSummon.hoopaScale(event.hoopa);
+        Vec3 ahead = Vec3.directionFromRotation(0, event.hoopa.getYRot());
         Vec3 left = new Vec3(ahead.z, 0, -ahead.x);
         double[] at = wrist.at();
-        return standing.add(left.scale(at[0] * s)).add(0, at[1] * s, 0).add(ahead.scale(at[2] * s));
+        return standing.add(left.scale(at[0] * scale)).add(0, at[1] * scale, 0).add(ahead.scale(at[2] * scale));
     }
 
     private static void item(@Nullable Display.ItemDisplay display, Item item) {
         if (display != null) ((ItemDisplayAccessor) display).hyperspace_wormholes$setItem(new ItemStack(item));
     }
 
-    private static void descend(Event e) {
-        PokemonEntity hoopa = e.hoopa;
-        ServerPlayer near = e.returning ? null : nearest(e);
-        e.landYaw = near != null ? HoopaFeed.yawTo(e.ground, near.position()) : e.yaw;
-        hoopa.moveTo(e.ground.x, e.ground.y, e.ground.z, e.landYaw, 0f);
-        face(hoopa, e.landYaw);
-        e.unseen = false;
-        HoopaSummon.sendClip(e.level, hoopa, e.ringAt, new Vec3(0, -1, 0), true);
-        HoopaFeed.send(hoopa, CLIPS + "descend", e.landYaw);
-        e.level.playSound(null, e.ringAt.x, e.ringAt.y, e.ringAt.z, SoundEvents.PORTAL_TRAVEL, SoundSource.HOSTILE, 0.6f, 1.6f);
-        e.hidden = false;
+    private static void descend(Event event) {
+        PokemonEntity hoopa = event.hoopa;
+        ServerPlayer near = event.returning ? null : nearest(event);
+        event.landYaw = near != null ? HoopaFeed.yawTo(event.ground, near.position()) : event.yaw;
+        hoopa.moveTo(event.ground.x, event.ground.y, event.ground.z, event.landYaw, 0f);
+        face(hoopa, event.landYaw);
+        event.unseen = false;
+        HoopaSummon.sendClip(event.level, hoopa, event.ringAt, new Vec3(0, -1, 0), true);
+        HoopaFeed.send(hoopa, CLIPS + "descend", event.landYaw);
+        event.level.playSound(null, event.ringAt.x, event.ringAt.y, event.ringAt.z, SoundEvents.PORTAL_TRAVEL, SoundSource.HOSTILE, 0.6f, 1.6f);
+        event.hidden = false;
     }
 
-    private static void landed(Event e) {
-        PokemonEntity hoopa = e.hoopa;
-        HoopaSummon.sendClip(e.level, hoopa, e.ringAt, new Vec3(0, -1, 0), false);
+    private static void landed(Event event) {
+        PokemonEntity hoopa = event.hoopa;
+        HoopaSummon.sendClip(event.level, hoopa, event.ringAt, new Vec3(0, -1, 0), false);
         hoopa.setNoGravity(false);
-        e.level.sendParticles(ParticleTypes.END_ROD, hoopa.getX(), hoopa.getY() + 0.5, hoopa.getZ(), 30, 2, 0.3, 2, 0.08);
-        e.level.playSound(null, hoopa.getX(), hoopa.getY(), hoopa.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 2f, 0.7f);
-        e.failing = 0;
-        if (e.returning) {
+        event.level.sendParticles(ParticleTypes.END_ROD, hoopa.getX(), hoopa.getY() + 0.5, hoopa.getZ(), 30, 2, 0.3, 2, 0.08);
+        event.level.playSound(null, hoopa.getX(), hoopa.getY(), hoopa.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 2f, 0.7f);
+        event.failing = 0;
+        if (event.returning) {
             Boss boss = Bosses.of(hoopa);
             if (boss != null) boss.nextTurns();
-            e.returning = false;
-            e.boostDue = true;
-            enter(e, Stage.FIGHT);
+            event.returning = false;
+            event.boostDue = true;
+            enter(event, Stage.FIGHT);
             return;
         }
         hoopa.cry();
-        tell(e, Component.literal("Hoopa is waiting for you. Right-click it when you're ready.").withStyle(ChatFormatting.GOLD));
-        enter(e, Stage.WAITING);
+        tell(event, Component.literal("Hoopa is waiting for you. Right-click it when you're ready.").withStyle(ChatFormatting.GOLD));
+        enter(event, Stage.WAITING);
     }
 
-    private static void transition(Event e, BossTransitionPayload transition, @Nullable ResourceLocation music) {
-        for (ServerPlayer player : present(e)) {
+    private static void transition(Event event, BossTransitionPayload transition, @Nullable ResourceLocation music) {
+        for (ServerPlayer player : present(event)) {
             if (music != null) new BattleMusicPacket(music, 1f, 1f, true).sendToPlayer(player);
             PacketDistributor.sendToPlayer(player, transition);
         }
-        e.joinAt = e.now() + transition.black();
+        event.joinAt = event.now() + transition.black();
     }
 
-    private static void waiting(Event e) {
-        List<ServerPlayer> here = present(e);
-        ServerPlayer near = nearest(e);
-        if (near != null) turn(e.hoopa, near.position(), FACE_STEP);
+    private static void waiting(Event event) {
+        List<ServerPlayer> here = present(event);
+        ServerPlayer near = nearest(event);
+        if (near != null) turn(event.hoopa, near.position(), FACE_STEP);
         List<ServerPlayer> able = here.stream().filter(HoopaEvent::canBattle).toList();
-        e.ready.removeIf(id -> able.stream().noneMatch(p -> p.getUUID().equals(id)));
+        event.ready.removeIf(id -> able.stream().noneMatch(player -> player.getUUID().equals(id)));
         if (able.isEmpty()) {
-            if (++e.failing >= WAIT_TICKS) fail(e, "Nobody left can battle.");
+            if (++event.failing >= WAIT_TICKS) fail(event, "Nobody left can battle.");
             return;
         }
-        e.failing = 0;
-        if (!e.ready.isEmpty() && able.stream().allMatch(p -> e.ready.contains(p.getUUID()))) {
-            e.seated.clear();
-            e.seated.addAll(e.ready);
-            transition(e, opening(def()), def().music);
-            Hyperspace.LOGGER.debug("[hoopa] island {}: opening for {} trainers", e.island, e.seated.size());
-            enter(e, Stage.FIGHT);
+        event.failing = 0;
+        if (!event.ready.isEmpty() && able.stream().allMatch(player -> event.ready.contains(player.getUUID()))) {
+            event.seated.clear();
+            event.seated.addAll(event.ready);
+            transition(event, opening(def()), def().music);
+            Hyperspace.LOGGER.debug("[hoopa] island {}: opening for {} trainers", event.island, event.seated.size());
+            enter(event, Stage.FIGHT);
         }
     }
 
-    /** For testing: as if this player had right-clicked the waiting Hoopa. */
     static boolean ready(ServerPlayer player) {
         WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
-        Event e = trip == null ? null : events.get(trip.island);
-        if (e == null || e.stage != Stage.WAITING) return false;
-        ready(e, player);
+        Event event = trip == null ? null : events.get(trip.island);
+        if (event == null || event.stage != Stage.WAITING) return false;
+        ready(event, player);
         return true;
     }
 
-    private static void ready(Event e, ServerPlayer player) {
+    private static void ready(Event event, ServerPlayer player) {
         if (player.isSpectator() || !player.isAlive() || BattleRegistry.getBattleByParticipatingPlayer(player) != null) return;
         if (!canBattle(player)) {
             player.sendSystemMessage(Component.translatable("hyperspace_wormholes.boss.no_pokemon").withStyle(ChatFormatting.RED));
             return;
         }
-        if (e.ready.contains(player.getUUID())) return;
-        e.ready.add(player.getUUID());
-        List<ServerPlayer> able = present(e).stream().filter(HoopaEvent::canBattle).toList();
-        if (e.ready.size() >= able.size()) return;
-        tell(e, Component.translatable("hyperspace_wormholes.boss.ready", player.getName(), e.ready.size(), able.size())
+        if (event.ready.contains(player.getUUID())) return;
+        event.ready.add(player.getUUID());
+        List<ServerPlayer> able = present(event).stream().filter(HoopaEvent::canBattle).toList();
+        if (event.ready.size() >= able.size()) return;
+        tell(event, Component.translatable("hyperspace_wormholes.boss.ready", player.getName(), event.ready.size(), able.size())
                 .withStyle(ChatFormatting.GOLD));
     }
 
-    private static void arena(Event e, Boss boss, Vec3 facing) {
-        List<ServerPlayer> here = present(e);
-        face(e.hoopa, e.yaw);
-        for (ServerPlayer player : here) if (!e.seated.contains(player.getUUID())) e.seated.add(player.getUUID());
-        Vec3 ahead = new Vec3(e.toward.x - e.ground.x, 0, e.toward.z - e.ground.z).normalize();
+    private static void arena(Event event, Boss boss, Vec3 facing) {
+        List<ServerPlayer> here = present(event);
+        face(event.hoopa, event.yaw);
+        for (ServerPlayer player : here) if (!event.seated.contains(player.getUUID())) event.seated.add(player.getUUID());
+        Vec3 ahead = new Vec3(event.toward.x - event.ground.x, 0, event.toward.z - event.ground.z).normalize();
         Vec3 across = new Vec3(-ahead.z, 0, ahead.x);
-        double[] seats = SEATS[Math.clamp(e.seated.size(), 1, SEATS.length) - 1];
+        double[] seats = SEATS[Math.clamp(event.seated.size(), 1, SEATS.length) - 1];
         for (ServerPlayer player : here) {
-            int index = Math.min(e.seated.indexOf(player.getUUID()), seats.length - 1);
-            Vec3 trainer = seat(e, ahead, across, TRAINER_OUT, seats[index]);
-            player.teleportTo(e.level, trainer.x, trainer.y, trainer.z, Set.of(), HoopaFeed.yawTo(trainer, facing), 0f);
-            boss.reserve(player.getUUID(), seat(e, ahead, across, POKEMON_OUT, seats[index] * POKEMON_SPREAD), trainer);
+            int index = Math.min(event.seated.indexOf(player.getUUID()), seats.length - 1);
+            Vec3 trainer = seat(event, ahead, across, TRAINER_OUT, seats[index]);
+            player.teleportTo(event.level, trainer.x, trainer.y, trainer.z, Set.of(), HoopaFeed.yawTo(trainer, facing), 0f);
+            boss.reserve(player.getUUID(), seat(event, ahead, across, POKEMON_OUT, seats[index] * POKEMON_SPREAD), trainer);
         }
     }
 
-    private static Vec3 seat(Event e, Vec3 ahead, Vec3 across, double out, double side) {
-        Vec3 spot = e.ground.add(ahead.scale(out)).add(across.scale(side));
-        Vec3 ground = HoopaSummon.ground(e.level, spot.add(0, 6, 0));
+    private static Vec3 seat(Event event, Vec3 ahead, Vec3 across, double out, double side) {
+        Vec3 spot = event.ground.add(ahead.scale(out)).add(across.scale(side));
+        Vec3 ground = HoopaSummon.ground(event.level, spot.add(0, 6, 0));
         return ground != null ? ground : spot;
     }
 
@@ -591,50 +602,50 @@ public final class HoopaEvent {
         return new BossTransitionPayload(false, FLASH, CLOSE, hold, OPEN, 0);
     }
 
-
-    private static void fight(Event e) {
-        Boss boss = Bosses.of(e.hoopa);
+    private static void fight(Event event) {
+        Boss boss = Bosses.of(event.hoopa);
         if (boss == null) {
-            fail(e, null);
+            fail(event, null);
             return;
         }
-        long now = e.now();
-        if (e.joinAt >= 0 && now >= e.joinAt) {
-            e.joinAt = -1;
-            arena(e, boss, e.ground);
-            joinAll(e, boss);
-        } else if (e.joinAt < 0 && e.ticks % JOIN_EVERY == 0) {
-            joinAll(e, boss);
+        long now = event.now();
+        if (event.joinAt >= 0 && now >= event.joinAt) {
+            event.joinAt = -1;
+            arena(event, boss, event.ground);
+            joinAll(event, boss);
+        } else if (event.joinAt < 0 && event.ticks % JOIN_EVERY == 0) {
+            joinAll(event, boss);
         }
         if (boss.phase() == Boss.Phase.CATCH) {
-            beaten(e, boss);
+            beaten(event, boss);
             return;
         }
-        if (e.boostDue && !boss.battles().isEmpty() && boss.battles().stream().allMatch(b -> b.getTurn() >= 1)) {
-            e.boostDue = false;
+        if (event.boostDue && !boss.battles().isEmpty() && boss.battles().stream().allMatch(b -> b.getTurn() >= 1)) {
+            event.boostDue = false;
             boss.powerUp(Map.of("second_lowest", 1));
         }
         Entity aim = boss.aimedAt();
-        ServerPlayer near = e.joinAt >= 0 ? nearest(e) : null;
-        if (near != null) turn(e.hoopa, near.position(), FACE_STEP);
-        else turn(e.hoopa, aim != null ? aim.position() : e.toward, 6);
-        faceFoes(e, boss);
-        if (e.joinAt < 0 && boss.battles().isEmpty() && present(e).stream().noneMatch(HoopaEvent::canBattle)) {
-            if (++e.failing >= FAIL_TICKS) fail(e, "Nobody left can battle.");
+        ServerPlayer near = event.joinAt >= 0 ? nearest(event) : null;
+        if (near != null) turn(event.hoopa, near.position(), FACE_STEP);
+        else turn(event.hoopa, aim != null ? aim.position() : event.toward, 6);
+        faceFoes(event, boss);
+        if (event.joinAt < 0 && boss.battles().isEmpty() && present(event).stream().noneMatch(HoopaEvent::canBattle)) {
+            if (++event.failing >= FAIL_TICKS) fail(event, "Nobody left can battle.");
         } else {
-            e.failing = 0;
+            event.failing = 0;
         }
     }
-    private static void faceFoes(Event e, Boss boss) {
+
+    private static void faceFoes(Event event, Boss boss) {
         List<PokemonEntity> ours = new ArrayList<>();
         for (Boss.Facing each : boss.facing()) {
             PokemonEntity pokemon = each.pokemon();
             ours.add(pokemon);
-            PokemonEntity foe = e.legends.isEmpty() ? e.hoopa : targeted(e.legends, each, pokemon);
+            PokemonEntity foe = event.legends.isEmpty() ? event.hoopa : targeted(event.legends, each, pokemon);
             turn(pokemon, foe.position(), FOE_STEP);
             pokemon.getLookControl().setLookAt(foe);
         }
-        for (PokemonEntity legend : e.legends) {
+        for (PokemonEntity legend : event.legends) {
             if (ours.isEmpty()) break;
             turn(legend, closest(ours, legend).position(), FOE_STEP);
         }
@@ -653,78 +664,76 @@ public final class HoopaEvent {
         return best;
     }
 
-    private static void joinAll(Event e, Boss boss) {
-        for (ServerPlayer player : present(e)) {
+    private static void joinAll(Event event, Boss boss) {
+        for (ServerPlayer player : present(event)) {
             if (boss.fighting(player) || !canBattle(player)) continue;
             boss.join(player, null);
         }
     }
 
-    /** At 80% and 40% HP. */
-    private static void call(Event e, int wave) {
-        e.wave = wave;
-        e.call = CALLS[wave];
-        enter(e, Stage.CALL);
-        e.ticks = -1;
+    private static void call(Event event, int wave) {
+        event.wave = wave;
+        event.call = CALLS[wave];
+        enter(event, Stage.CALL);
+        event.ticks = -1;
     }
 
-    private static void wave(Event e) {
-        Call call = e.call;
-        Boss boss = Bosses.of(e.hoopa);
+    private static void wave(Event event) {
+        Call call = event.call;
+        Boss boss = Bosses.of(event.hoopa);
         if (call == null || boss == null) {
-            fail(e, null);
+            fail(event, null);
             return;
         }
-        long now = e.now();
-        if (e.stage == Stage.CALL && e.ticks == 0) ringIn(e, call);
-        hoopaAway(e, call, now);
-        if (e.stage == Stage.CALL) {
-            if (e.hidden && !e.summons.isEmpty() && e.summons.stream().allMatch(HoopaSummon.Summoning::out)) {
-                e.fight = new LegendWave(boss, e.legends, Math.max(1, boss.battles().size()));
-                enter(e, Stage.WAVE);
+        long now = event.now();
+        if (event.stage == Stage.CALL && event.ticks == 0) ringIn(event, call);
+        hoopaAway(event, call, now);
+        if (event.stage == Stage.CALL) {
+            if (event.hidden && !event.summons.isEmpty() && event.summons.stream().allMatch(HoopaSummon.Summoning::out)) {
+                event.fight = new LegendWave(boss, event.legends, Math.max(1, boss.battles().size()));
+                enter(event, Stage.WAVE);
             }
             return;
         }
-        LegendWave fight = e.fight;
+        LegendWave fight = event.fight;
         fight.tick();
-        faceFoes(e, boss);
+        faceFoes(event, boss);
         if (fight.cleared()) {
-            if (!e.legends.isEmpty() && fight.settled()) {
+            if (!event.legends.isEmpty() && fight.settled()) {
                 fight.finish();
-                for (PokemonEntity legend : e.legends) vanish(e, legend);
-                e.legends.clear();
+                for (PokemonEntity legend : event.legends) vanish(event, legend);
+                event.legends.clear();
             }
-            if (e.legends.isEmpty() && e.hidden) comeBack(e);
+            if (event.legends.isEmpty() && event.hidden) comeBack(event);
             return;
         }
-        if (e.ticks % JOIN_EVERY == 0) joinAll(e, boss);
-        if (boss.battles().isEmpty() && present(e).stream().noneMatch(HoopaEvent::canBattle)) {
-            if (++e.failing >= FAIL_TICKS) fail(e, "Nobody left can battle.");
+        if (event.ticks % JOIN_EVERY == 0) joinAll(event, boss);
+        if (boss.battles().isEmpty() && present(event).stream().noneMatch(HoopaEvent::canBattle)) {
+            if (++event.failing >= FAIL_TICKS) fail(event, "Nobody left can battle.");
         } else {
-            e.failing = 0;
+            event.failing = 0;
         }
     }
 
-    /** Left to right as the players see it. */
-    private static void ringIn(Event e, Call call) {
-        PokemonEntity hoopa = e.hoopa;
-        face(hoopa, e.yaw);
-        HoopaFeed.send(hoopa, CLIPS + call.summon, e.yaw);
-        e.holdAt = e.now() + call.length - HOLD_EARLY;
-        e.catchAt = -1;
-        e.ascendAt = -1;
-        e.summons.clear();
-        e.legends.clear();
-        Vec3 ahead = new Vec3(e.toward.x - e.ground.x, 0, e.toward.z - e.ground.z).normalize();
+    private static void ringIn(Event event, Call call) {
+        PokemonEntity hoopa = event.hoopa;
+        face(hoopa, event.yaw);
+        HoopaFeed.send(hoopa, CLIPS + call.summon, event.yaw);
+        event.holdAt = event.now() + call.length - HOLD_EARLY;
+        event.catchAt = -1;
+        event.ascendAt = -1;
+        event.summons.clear();
+        event.legends.clear();
+        Vec3 ahead = new Vec3(event.toward.x - event.ground.x, 0, event.toward.z - event.ground.z).normalize();
         Vec3 viewersLeft = new Vec3(-ahead.z, 0, ahead.x);
-        e.callAt = e.now();
-        e.away = e.ground.subtract(ahead.scale(MOVE_BACK)).add(0, MOVE_UP, 0);
+        event.callAt = event.now();
+        event.away = event.ground.subtract(ahead.scale(MOVE_BACK)).add(0, MOVE_UP, 0);
         hoopa.setNoGravity(true);
         int n = call.legends.length;
         for (int i = 0; i < n; i++) {
             PokemonEntity legend;
             try {
-                legend = PokemonProperties.Companion.parse(call.legends[i] + " uncatchable").createEntity(e.level, null);
+                legend = PokemonProperties.Companion.parse(call.legends[i] + " uncatchable").createEntity(event.level, null);
             } catch (RuntimeException ex) {
                 Hyperspace.LOGGER.error("[hoopa] couldn't make {}", call.legends[i], ex);
                 continue;
@@ -736,25 +745,25 @@ public final class HoopaEvent {
             legend.addTag(WormholeDestinations.STAYS_PUT);
             legend.setDrops(new DropTable());
             ours.add(legend.getUUID());
-            double across = ((n - 1) / 2.0 - i) * (HoopaSummon.outsideFor(summonInside(e)) + RING_GAP);
-            Vec3 spot = e.ground.add(ahead.scale(LEGEND_FRONT)).add(viewersLeft.scale(across));
-            Vec3 ground = HoopaSummon.ground(e.level, spot.add(0, 4, 0));
+            double across = ((n - 1) / 2.0 - i) * (HoopaSummon.outsideFor(summonInside(event)) + RING_GAP);
+            Vec3 spot = event.ground.add(ahead.scale(LEGEND_FRONT)).add(viewersLeft.scale(across));
+            Vec3 ground = HoopaSummon.ground(event.level, spot.add(0, 4, 0));
             if (ground == null) ground = spot;
-            e.legends.add(legend);
-            e.summons.add(HoopaSummon.ringIn(hoopa, legend, ground, ground.add(ahead), call.at[i], call.off[i], call.on[i], THROWN_RING_PX, e.away,
-                    e.ground.y + HoopaSummon.aboveFor(summonHeight), summonInside(e)));
+            event.legends.add(legend);
+            event.summons.add(HoopaSummon.ringIn(hoopa, legend, ground, ground.add(ahead), call.at[i], call.off[i], call.on[i], THROWN_RING_PX, event.away,
+                    event.ground.y + HoopaSummon.aboveFor(summonHeight), summonInside(event)));
         }
         int land = 0;
-        for (HoopaSummon.Summoning summon : e.summons) land = Math.max(land, summon.landing());
-        for (HoopaSummon.Summoning summon : e.summons) summon.landAt(land);
-        e.landAt = Math.max(e.holdAt + 1, e.callAt + 1 + land);
+        for (HoopaSummon.Summoning summon : event.summons) land = Math.max(land, summon.landing());
+        for (HoopaSummon.Summoning summon : event.summons) summon.landAt(land);
+        event.landAt = Math.max(event.holdAt + 1, event.callAt + 1 + land);
     }
 
-    private static double summonInside(Event e) {
+    private static double summonInside(Event event) {
         if (summonInside > 0) return summonInside;
         for (Call call : CALLS) {
             for (String legend : call.legends) {
-                PokemonEntity sized = PokemonProperties.Companion.parse(legend).createEntity(e.level, null);
+                PokemonEntity sized = PokemonProperties.Companion.parse(legend).createEntity(event.level, null);
                 summonInside = Math.max(summonInside, HoopaSummon.insideFor(sized));
                 summonHeight = Math.max(summonHeight, sized.getBbHeight());
             }
@@ -762,32 +771,30 @@ public final class HoopaEvent {
         return summonInside;
     }
 
-    private static void hoopaAway(Event e, Call call, long now) {
-        PokemonEntity hoopa = e.hoopa;
-        if (!e.hidden) face(hoopa, e.yaw);
-        if (!e.hidden && e.ascendAt < 0 && now <= e.callAt + MOVE_TICKS) {
-            glide(hoopa, e.ground, e.away, (now - e.callAt) / (float) MOVE_TICKS);
-        } else if (!e.hidden && e.ascendAt >= 0) {
-            // back under the sky ring as it goes up, or it would fly past the edge
-            glide(hoopa, e.away, new Vec3(e.ground.x, e.away.y, e.ground.z), (now - e.ascendAt) / (float) MOVE_TICKS);
+    private static void hoopaAway(Event event, Call call, long now) {
+        PokemonEntity hoopa = event.hoopa;
+        if (!event.hidden) face(hoopa, event.yaw);
+        if (!event.hidden && event.ascendAt < 0 && now <= event.callAt + MOVE_TICKS) {
+            glide(hoopa, event.ground, event.away, (now - event.callAt) / (float) MOVE_TICKS);
+        } else if (!event.hidden && event.ascendAt >= 0) {
+            glide(hoopa, event.away, new Vec3(event.ground.x, event.away.y, event.ground.z), (now - event.ascendAt) / (float) MOVE_TICKS);
         }
-        if (now == e.holdAt) HoopaFeed.send(hoopa, CLIPS + call.hold, e.yaw);
-        if (e.catchAt < 0 && now > e.holdAt && now >= e.landAt - CATCH_POP) {
-            e.catchAt = now;
-            HoopaFeed.send(hoopa, CLIPS + call.grab, e.yaw);
+        if (now == event.holdAt) HoopaFeed.send(hoopa, CLIPS + call.hold, event.yaw);
+        if (event.catchAt < 0 && now > event.holdAt && now >= event.landAt - CATCH_POP) {
+            event.catchAt = now;
+            HoopaFeed.send(hoopa, CLIPS + call.grab, event.yaw);
         }
-        if (e.catchAt >= 0 && e.ascendAt < 0 && now >= e.catchAt + CATCH) {
-            e.ascendAt = now;
-            HoopaFeed.send(hoopa, CLIPS + "ascend", e.yaw);
-            e.level.playSound(null, hoopa.getX(), hoopa.getY(), hoopa.getZ(), SoundEvents.PHANTOM_FLAP, SoundSource.HOSTILE, 2f, 0.5f);
+        if (event.catchAt >= 0 && event.ascendAt < 0 && now >= event.catchAt + CATCH) {
+            event.ascendAt = now;
+            HoopaFeed.send(hoopa, CLIPS + "ascend", event.yaw);
+            event.level.playSound(null, hoopa.getX(), hoopa.getY(), hoopa.getZ(), SoundEvents.PHANTOM_FLAP, SoundSource.HOSTILE, 2f, 0.5f);
         }
-        // wait until the clip dips under the ring, as Hoopa's hair starts out above it
-        if (e.ascendAt >= 0 && now == e.ascendAt + ASCEND_CUT) HoopaSummon.sendClip(e.level, hoopa, e.ringAt, new Vec3(0, -1, 0), true);
-        if (e.ascendAt >= 0 && now == e.ascendAt + RING_TOSS) throwRing(e);
-        if (e.ascendAt >= 0 && !e.hidden && now >= e.ascendAt + ASCEND_HIDE) {
+        if (event.ascendAt >= 0 && now == event.ascendAt + ASCEND_CUT) HoopaSummon.sendClip(event.level, hoopa, event.ringAt, new Vec3(0, -1, 0), true);
+        if (event.ascendAt >= 0 && now == event.ascendAt + RING_TOSS) throwRing(event);
+        if (event.ascendAt >= 0 && !event.hidden && now >= event.ascendAt + ASCEND_HIDE) {
             hoopa.setInvisible(true);
-            hide(e);
-            e.hidden = true;
+            hide(event);
+            event.hidden = true;
         }
     }
 
@@ -798,56 +805,55 @@ public final class HoopaEvent {
         hoopa.setDeltaMovement(Vec3.ZERO);
     }
 
-    private static void comeBack(Event e) {
-        e.returning = true;
-        descend(e);
-        e.fight = null;
-        e.summons.clear();
-        enter(e, Stage.DESCEND);
+    private static void comeBack(Event event) {
+        event.returning = true;
+        descend(event);
+        event.fight = null;
+        event.summons.clear();
+        enter(event, Stage.DESCEND);
     }
 
-    private static void vanish(Event e, PokemonEntity legend) {
+    private static void vanish(Event event, PokemonEntity legend) {
         if (legend.isRemoved()) return;
         double h = legend.getBbHeight() / 2;
-        e.level.sendParticles(ParticleTypes.REVERSE_PORTAL, legend.getX(), legend.getY() + h, legend.getZ(), 60, 0.6, h, 0.6, 0.2);
-        e.level.sendParticles(HoopaSummon.dust(0xF3FF00, 1.4f), legend.getX(), legend.getY() + h, legend.getZ(), 20, 0.6, h, 0.6, 0);
-        e.level.playSound(null, legend.getX(), legend.getY(), legend.getZ(), SoundEvents.PORTAL_TRAVEL, SoundSource.HOSTILE, 0.3f, 1.8f);
+        event.level.sendParticles(ParticleTypes.REVERSE_PORTAL, legend.getX(), legend.getY() + h, legend.getZ(), 60, 0.6, h, 0.6, 0.2);
+        event.level.sendParticles(HoopaSummon.dust(0xF3FF00, 1.4f), legend.getX(), legend.getY() + h, legend.getZ(), 20, 0.6, h, 0.6, 0);
+        event.level.playSound(null, legend.getX(), legend.getY(), legend.getZ(), SoundEvents.PORTAL_TRAVEL, SoundSource.HOSTILE, 0.3f, 1.8f);
         ours.remove(legend.getUUID());
         legend.discard();
     }
 
-
-    private static void beaten(Event e, Boss boss) {
-        e.beaten = true;
-        List<ServerPlayer> here = present(e);
+    private static void beaten(Event event, Boss boss) {
+        event.beaten = true;
+        List<ServerPlayer> here = present(event);
         for (ServerPlayer player : here) {
             player.setData(Wormholes.HOOPA_BEATEN, true);
             HyperspaceAdvancements.hoopa(player);
         }
         for (ServerPlayer player : boss.players()) player.setData(Wormholes.HOOPA_BEATEN, true);
-        for (ServerPlayer player : boss.players()) dev.hyperspacewormholes.wormholes.modes.HwModes.beatHoopa(player);
-        placeBottles(e, here);
-        enter(e, Stage.CATCH);
+        for (ServerPlayer player : boss.players()) HwModes.beatHoopa(player);
+        placeBottles(event, here);
+        enter(event, Stage.CATCH);
     }
 
-    private static void catching(Event e) {
-        PokemonEntity hoopa = e.hoopa;
-        if (e.settled < 0) {
+    private static void catching(Event event) {
+        PokemonEntity hoopa = event.hoopa;
+        if (event.settled < 0) {
             Boss boss = Bosses.of(hoopa);
-            if (boss != null && !boss.battles().isEmpty() && e.ticks < SETTLE_LIMIT) return;
-            e.settled = e.ticks;
-            recall(e);
+            if (boss != null && !boss.battles().isEmpty() && event.ticks < SETTLE_LIMIT) return;
+            event.settled = event.ticks;
+            recall(event);
             if (hoopa != null) Bosses.release(hoopa);
         }
-        int since = e.ticks - e.settled;
+        int since = event.ticks - event.settled;
         if (hoopa != null && since == BOTTLE_AT) bottleEffect(hoopa);
-        if (hoopa != null && since == BOTTLE_AT + FORM_AT && GameplayConfig.get().bossCatches) prizes(e, hoopa);
+        if (hoopa != null && since == BOTTLE_AT + FORM_AT && GameplayConfig.get().bossCatches) prizes(event, hoopa);
         if (since <= BOTTLE_AT + FORM_AT) return;
-        for (Iterator<Map.Entry<PokemonEntity, UUID>> it = e.prizes.entrySet().iterator(); it.hasNext(); ) {
+        for (Iterator<Map.Entry<PokemonEntity, UUID>> it = event.prizes.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<PokemonEntity, UUID> prize = it.next();
             PokemonEntity copy = prize.getKey();
-            ServerPlayer owner = e.level.getServer().getPlayerList().getPlayer(prize.getValue());
-            if (!copy.isRemoved() && (owner == null || owner.level() != e.level)) copy.discard();
+            ServerPlayer owner = event.level.getServer().getPlayerList().getPlayer(prize.getValue());
+            if (!copy.isRemoved() && (owner == null || owner.level() != event.level)) copy.discard();
             if (copy.isRemoved()) {
                 NecrozmaFight.forgetPrize(copy);
                 it.remove();
@@ -855,11 +861,11 @@ public final class HoopaEvent {
                 turn(copy, owner.position(), FACE_STEP);
             }
         }
-        if (e.prizes.isEmpty() || e.ticks >= CATCH_LIMIT) open(e);
+        if (event.prizes.isEmpty() || event.ticks >= CATCH_LIMIT) open(event);
     }
 
-    private static void recall(Event e) {
-        for (ServerPlayer player : present(e)) {
+    private static void recall(Event event) {
+        for (ServerPlayer player : present(event)) {
             for (Pokemon pokemon : PlayerExtensionsKt.party(player)) {
                 PokemonEntity out = pokemon.getEntity();
                 if (out != null && !out.isRemoved()) out.recallWithAnimation();
@@ -867,7 +873,6 @@ public final class HoopaEvent {
         }
     }
 
-    /** Mega Showdown's own effect, by reflection so it isn't needed to build. */
     private static void bottleEffect(PokemonEntity hoopa) {
         try {
             Class<?> type = Class.forName(MSD_EFFECT);
@@ -875,23 +880,25 @@ public final class HoopaEvent {
             if (found == null) throw new IllegalStateException("no effect " + BOTTLE_EFFECT);
             type.getMethod("revertEffects", Pokemon.class, List.class, Optional.class, PokemonEntity.class)
                     .invoke(found, hoopa.getPokemon(), List.of("djinn_state=confined"), Optional.empty(), null);
-            Hyperspace.LOGGER.debug("[hoopa] Prison Bottle effect, on its entity {}: {}", hoopa.getPokemon().getEntity() == hoopa, hoopa.getPokemon().getAspects());
+            Hyperspace.LOGGER.debug("[hoopa] Prison Bottle effect, on its entity {}: {}", hoopa.getPokemon().getEntity() == hoopa,
+                    hoopa.getPokemon().getAspects());
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             Hyperspace.LOGGER.warn("[hoopa] couldn't play the Prison Bottle effect", ex);
         }
     }
 
-    private static void prizes(Event e, PokemonEntity hoopa) {
+    private static void prizes(Event event, PokemonEntity hoopa) {
         BossDef def = BossDefs.get(DEF);
-        String properties = (def != null && def.defeatedProperties != null ? def.defeatedProperties : "djinn_state=confined") + " uncatchable=false";
-        Vec3 at = HoopaSummon.ground(e.level, hoopa.position().add(0, 4, 0));
+        String form = def != null && def.defeatedProperties != null ? def.defeatedProperties : "djinn_state=confined";
+        String properties = form + " uncatchable=false";
+        Vec3 at = HoopaSummon.ground(event.level, hoopa.position().add(0, 4, 0));
         if (at == null) at = hoopa.position();
-        for (ServerPlayer player : present(e)) {
+        for (ServerPlayer player : present(event)) {
             try {
-                Pokemon pokemon = hoopa.getPokemon().clone(true, e.level.registryAccess());
+                Pokemon pokemon = hoopa.getPokemon().clone(true, event.level.registryAccess());
                 pokemon.getPersistentData().remove(Boss.DATA);
                 pokemon.heal();
-                PokemonEntity copy = new PokemonEntity(e.level, pokemon, CobblemonEntities.POKEMON);
+                PokemonEntity copy = new PokemonEntity(event.level, pokemon, CobblemonEntities.POKEMON);
                 copy.moveTo(at.x, at.y, at.z, hoopa.getYRot(), 0f);
                 copy.setNoAi(true);
                 copy.setInvulnerable(true);
@@ -901,90 +908,90 @@ public final class HoopaEvent {
                 PokemonProperties.Companion.parse(properties).apply(copy);
                 ours.add(copy.getUUID());
                 NecrozmaFight.prize(copy, player.getUUID());
-                e.prizes.put(copy, player.getUUID());
-                e.level.addFreshEntity(copy);
+                event.prizes.put(copy, player.getUUID());
+                event.level.addFreshEntity(copy);
                 Hyperspace.LOGGER.debug("[hoopa] little Hoopa for {}: {}", player.getName().getString(), copy.getUUID());
             } catch (RuntimeException ex) {
                 Hyperspace.LOGGER.error("[hoopa] couldn't make the Hoopa of {}", player.getName().getString(), ex);
             }
         }
         hoopa.setInvisible(true);
-        hide(e);
+        hide(event);
         NecrozmaFight.prize(hoopa, NOBODY);
     }
 
-    private static void forgetPrizes(Event e) {
-        if (e.hoopa != null) NecrozmaFight.forgetPrize(e.hoopa);
-        for (PokemonEntity copy : e.prizes.keySet()) {
+    private static void forgetPrizes(Event event) {
+        if (event.hoopa != null) NecrozmaFight.forgetPrize(event.hoopa);
+        for (PokemonEntity copy : event.prizes.keySet()) {
             NecrozmaFight.forgetPrize(copy);
             remove(copy);
         }
-        e.prizes.clear();
+        event.prizes.clear();
     }
 
-    private static void fail(Event e, @Nullable String why) {
-        if (e.stage == Stage.OPEN) return;
-        Hyperspace.LOGGER.debug("[hoopa] island {}: the event fails ({})", e.island, why);
-        open(e);
+    private static void fail(Event event, @Nullable String why) {
+        if (event.stage == Stage.OPEN) return;
+        Hyperspace.LOGGER.debug("[hoopa] island {}: the event fails ({})", event.island, why);
+        open(event);
     }
 
-    private static void open(Event e) {
-        float full = e.hoopa != null ? ringScale(e) : 1, hoop = e.hoopa != null ? wristScale(e) : 1;
-        if (e.fight != null) e.fight.close();
-        e.fight = null;
-        for (PokemonEntity legend : e.legends) vanish(e, legend);
-        e.legends.clear();
-        forgetPrizes(e);
-        if (e.hoopa != null) {
-            Bosses.release(e.hoopa);
-            if (!e.hoopa.isRemoved()) vanish(e, e.hoopa);
-            e.hoopa = null;
+    private static void open(Event event) {
+        float full = event.hoopa != null ? ringScale(event) : 1;
+        float hoop = event.hoopa != null ? wristScale(event) : 1;
+        if (event.fight != null) event.fight.close();
+        event.fight = null;
+        for (PokemonEntity legend : event.legends) vanish(event, legend);
+        event.legends.clear();
+        forgetPrizes(event);
+        if (event.hoopa != null) {
+            Bosses.release(event.hoopa);
+            if (!event.hoopa.isRemoved()) vanish(event, event.hoopa);
+            event.hoopa = null;
         }
-        if (e.ring != null) {
-            Display.ItemDisplay ring = e.ring;
+        if (event.ring != null) {
+            Display.ItemDisplay ring = event.ring;
             item(ring, ModItems.HOOPA_PORTAL_CLOSED.get());
             HoopaSummon.resize(ring, full, hoop, RING_CLOSE, false, HoopaSummon.FLAT);
-            e.ring = null;
-            later(e.level, RING_CLOSE, () -> remove(ring));
+            event.ring = null;
+            later(event.level, RING_CLOSE, () -> remove(ring));
         }
-        enter(e, Stage.OPEN);
+        enter(event, Stage.OPEN);
     }
 
-
-    /** One for each player here who never had one. */
-    private static void placeBottles(Event e, List<ServerPlayer> players) {
+    private static void placeBottles(Event event, List<ServerPlayer> players) {
         Item bottle = BuiltInRegistries.ITEM.get(BOTTLE);
         if (bottle == null || bottle == Items.AIR) {
             Hyperspace.LOGGER.warn("[hoopa] no {} item, so no Prison Bottles", BOTTLE);
             return;
         }
-        Vec3 ahead = new Vec3(e.toward.x - e.ground.x, 0, e.toward.z - e.ground.z).normalize();
+        Vec3 ahead = new Vec3(event.toward.x - event.ground.x, 0, event.toward.z - event.ground.z).normalize();
         Vec3 side = new Vec3(-ahead.z, 0, ahead.x);
-        int i = 0;
+        int placed = 0;
         for (ServerPlayer player : players) {
             if (player.getExistingData(Wormholes.PRISON_BOTTLE_TAKEN).orElse(false)) continue;
-            Vec3 spot = e.ground.add(ahead.scale(5)).add(side.scale((i++ - (players.size() - 1) / 2.0) * 1.5));
-            Vec3 ground = HoopaSummon.ground(e.level, spot.add(0, 4, 0));
+            Vec3 spot = event.ground.add(ahead.scale(5)).add(side.scale((placed - (players.size() - 1) / 2.0) * 1.5));
+            placed++;
+            Vec3 ground = HoopaSummon.ground(event.level, spot.add(0, 4, 0));
             if (ground == null) ground = spot;
-            ItemEntity item = new ItemEntity(e.level, ground.x, ground.y + 0.1, ground.z, new ItemStack(bottle));
+            ItemEntity item = new ItemEntity(event.level, ground.x, ground.y + 0.1, ground.z, new ItemStack(bottle));
             item.setDeltaMovement(Vec3.ZERO);
             item.setTarget(player.getUUID());
             item.setUnlimitedLifetime();
             item.setGlowingTag(true);
-            e.level.addFreshEntity(item);
-            e.bottles.put(player.getUUID(), item);
+            event.level.addFreshEntity(item);
+            event.bottles.put(player.getUUID(), item);
             Hyperspace.LOGGER.debug("[hoopa] a Prison Bottle for {}", player.getName().getString());
         }
     }
 
-    private static void bottles(Event e) {
-        if (e.bottles.isEmpty()) return;
+    private static void bottles(Event event) {
+        if (event.bottles.isEmpty()) return;
         Item bottle = BuiltInRegistries.ITEM.get(BOTTLE);
-        for (Iterator<Map.Entry<UUID, ItemEntity>> it = e.bottles.entrySet().iterator(); it.hasNext(); ) {
+        for (Iterator<Map.Entry<UUID, ItemEntity>> it = event.bottles.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, ItemEntity> entry = it.next();
             ItemEntity item = entry.getValue();
             if (item.isRemoved()) {
-                ServerPlayer player = e.level.getServer().getPlayerList().getPlayer(entry.getKey());
+                ServerPlayer player = event.level.getServer().getPlayerList().getPlayer(entry.getKey());
                 if (player != null && player.getInventory().hasAnyMatching(stack -> stack.is(bottle))) {
                     player.setData(Wormholes.PRISON_BOTTLE_TAKEN, true);
                     Hyperspace.LOGGER.debug("[hoopa] {} took their Prison Bottle", player.getName().getString());
@@ -992,13 +999,12 @@ public final class HoopaEvent {
                 it.remove();
                 continue;
             }
-            if (e.ticks % SPARKLE_EVERY == 0) {
-                e.level.sendParticles(e.ticks % (SPARKLE_EVERY * 2) == 0 ? ParticleTypes.WAX_ON : ParticleTypes.END_ROD,
+            if (event.ticks % SPARKLE_EVERY == 0) {
+                event.level.sendParticles(event.ticks % (SPARKLE_EVERY * 2) == 0 ? ParticleTypes.WAX_ON : ParticleTypes.END_ROD,
                         item.getX(), item.getY() + 0.4, item.getZ(), 2, 0.2, 0.25, 0.2, 0.01);
             }
         }
     }
-
 
     private static BossDef def() {
         BossDef def = BossDefs.get(DEF);
@@ -1009,20 +1015,22 @@ public final class HoopaEvent {
         return def;
     }
 
-    private static List<ServerPlayer> present(Event e) {
-        Map<UUID, WorldData.Trip> trips = WorldData.get(e.level.getServer()).trips;
+    private static List<ServerPlayer> present(Event event) {
+        Map<UUID, WorldData.Trip> trips = WorldData.get(event.level.getServer()).trips;
         List<ServerPlayer> out = new ArrayList<>();
-        for (ServerPlayer player : e.level.players()) {
+        for (ServerPlayer player : event.level.players()) {
             WorldData.Trip trip = trips.get(player.getUUID());
-            if (trip != null && trip.island == e.island && player.isAlive() && !player.isSpectator()) out.add(player);
+            if (trip != null && trip.island == event.island && player.isAlive() && !player.isSpectator()) out.add(player);
         }
         return out;
     }
 
-    private static @Nullable ServerPlayer nearest(Event e) {
+    private static @Nullable ServerPlayer nearest(Event event) {
         ServerPlayer near = null;
-        Vec3 from = e.hoopa != null ? e.hoopa.position() : e.ground;
-        for (ServerPlayer player : present(e)) if (near == null || player.position().distanceToSqr(from) < near.position().distanceToSqr(from)) near = player;
+        Vec3 from = event.hoopa != null ? event.hoopa.position() : event.ground;
+        for (ServerPlayer player : present(event)) {
+            if (near == null || player.position().distanceToSqr(from) < near.position().distanceToSqr(from)) near = player;
+        }
         return near;
     }
 
@@ -1032,8 +1040,8 @@ public final class HoopaEvent {
         return false;
     }
 
-    private static void tell(Event e, Component line) {
-        for (ServerPlayer player : present(e)) player.sendSystemMessage(line);
+    private static void tell(Event event, Component line) {
+        for (ServerPlayer player : present(event)) player.sendSystemMessage(line);
     }
 
     private static void face(PokemonEntity entity, float yaw) {
@@ -1063,47 +1071,33 @@ public final class HoopaEvent {
     }
 
     private static void later(ServerLevel level, int ticks, Runnable run) {
-        long at = level.getGameTime() + ticks;
-        LATER.add(new Later(level, at, run));
+        delayed.add(new Delayed(level, level.getGameTime() + ticks, run));
     }
 
-    private record Later(ServerLevel level, long at, Runnable run) {
-    }
-
-    private static final List<Later> LATER = new ArrayList<>();
-
-    static {
-        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> LATER.removeIf(l -> {
-            if (l.level.getGameTime() < l.at) return false;
-            l.run.run();
-            return true;
-        }));
-    }
-
-    private static void clear(Event e) {
-        if (e.fight != null) e.fight.close();
-        for (PokemonEntity legend : e.legends) remove(legend);
-        forgetPrizes(e);
-        if (e.hoopa != null) {
-            Bosses.release(e.hoopa);
-            remove(e.hoopa);
+    private static void clear(Event event) {
+        if (event.fight != null) event.fight.close();
+        for (PokemonEntity legend : event.legends) remove(legend);
+        forgetPrizes(event);
+        if (event.hoopa != null) {
+            Bosses.release(event.hoopa);
+            remove(event.hoopa);
         }
-        remove(e.ring);
-        for (ItemEntity item : e.bottles.values()) item.discard();
-        e.bottles.clear();
+        remove(event.ring);
+        for (ItemEntity item : event.bottles.values()) item.discard();
+        event.bottles.clear();
     }
 
     private static final class Rules implements Boss.Rules {
-        private final Event e;
+        private final Event event;
 
-        Rules(Event e) {
-            this.e = e;
+        Rules(Event event) {
+            this.event = event;
         }
 
         @Override
         public boolean defeated(Boss boss) {
             for (ServerPlayer player : boss.players()) player.setData(Wormholes.HOOPA_BEATEN, true);
-            for (ServerPlayer player : boss.players()) dev.hyperspacewormholes.wormholes.modes.HwModes.beatHoopa(player);
+            for (ServerPlayer player : boss.players()) HwModes.beatHoopa(player);
             boss.endAllAsWins();
             return true;
         }
@@ -1121,8 +1115,8 @@ public final class HoopaEvent {
         @Override
         public boolean formChange(Boss boss, BossDef.Form form) {
             int wave = def().forms.indexOf(form);
-            if (e.stage != Stage.FIGHT || wave < 0 || wave >= CALLS.length) return false;
-            call(e, wave);
+            if (event.stage != Stage.FIGHT || wave < 0 || wave >= CALLS.length) return false;
+            call(event, wave);
             return true;
         }
 
@@ -1138,7 +1132,7 @@ public final class HoopaEvent {
 
         @Override
         public int trainerSlots(ServerPlayer player) {
-            return e.entered.size() == 1 && e.entered.contains(player.getUUID()) ? 2 : 1;
+            return event.entered.size() == 1 && event.entered.contains(player.getUUID()) ? 2 : 1;
         }
 
         @Override

@@ -14,12 +14,8 @@ import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConf
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * For shapes bigger than a feature may write. They're laid out one per cell from the world seed, and each chunk
- * builds its own slice.
- */
+/** Base class for features that place large shapes in a grid of cells. */
 public abstract class CellFeature extends Feature<NoneFeatureConfiguration> {
-
     public record Ground(ChunkGenerator generator, LevelHeightAccessor level, RandomState randomState, long seed) {
         static Ground of(WorldGenLevel level, ChunkGenerator chunkGenerator) {
             return new Ground(chunkGenerator, level, level.getLevel().getChunkSource().randomState(), level.getSeed());
@@ -30,11 +26,12 @@ public abstract class CellFeature extends Feature<NoneFeatureConfiguration> {
         }
 
         public int lowest(int x, int z, int reach) {
-            int h = reach / 2, low = at(x, z);
-            for (int[] d : new int[][]{{-h, -h}, {h, -h}, {-h, h}, {h, h}, {0, -h}, {0, h}, {-h, 0}, {h, 0}}) {
-                low = Math.min(low, at(x + d[0], z + d[1]));
+            int r = reach / 2;
+            int lowest = at(x, z);
+            for (int[] offset : new int[][]{{-r, -r}, {r, -r}, {-r, r}, {r, r}, {0, -r}, {0, r}, {-r, 0}, {r, 0}}) {
+                lowest = Math.min(lowest, at(x + offset[0], z + offset[1]));
             }
-            return low;
+            return lowest;
         }
     }
 
@@ -80,7 +77,6 @@ public abstract class CellFeature extends Feature<NoneFeatureConfiguration> {
         return h ^ (h >>> 33);
     }
 
-    /** The hash's top 24 bits, as a number in [0, 1). */
     static double unit(long h) {
         return (h >>> 40) / (double) (1L << 24);
     }

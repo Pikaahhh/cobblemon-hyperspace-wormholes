@@ -14,10 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * Looks for flat, dry ground to land on, a few spots a tick while the screen is white. After 10 seconds it takes
- * the best so far.
- */
+/** Searches for flat, dry ground to land on, a few spots each tick. */
 final class FlatLandingSearch {
     private static final int SHIFT = 8192;
     private static final int MAX_SHIFTS = 32;
@@ -77,7 +74,8 @@ final class FlatLandingSearch {
 
     @Nullable BlockPos result() {
         if (found != null) return found;
-        return bestFlat != null ? bestFlat : shifts >= MAX_SHIFTS ? bestRough : null;
+        if (bestFlat != null) return bestFlat;
+        return shifts >= MAX_SHIFTS ? bestRough : null;
     }
 
     boolean step() {

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Sprinting in the Ultra Deep Sea runs along the floor instead of swimming. */
+/** Stops sprinting players from swimming in the Ultra Deep Sea. */
 @Mixin(Entity.class)
 public abstract class DeepSeaSwimMixin {
     @Inject(method = "updateSwimming", at = @At("TAIL"))

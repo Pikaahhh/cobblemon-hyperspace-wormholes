@@ -16,7 +16,7 @@ import org.joml.Vector3f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-/** Where a posed model's bones are in the world, for effects that come out of a mouth. */
+/** Finds where a posed model's bones are in the world. */
 public final class Bones {
     private Bones() {}
 
@@ -24,9 +24,9 @@ public final class Bones {
         ModelPart part = model.getRelevantPartsByName().get(name);
         MatrixWrapper root = state.getLocatorStates().get("root");
         if (part == null || root == null) return null;
-        Vector3f at = origin(model.getRootPart(), part, root.getMatrix());
-        if (at == null) return null;
-        return entity.getPosition(state.getPartialTicks()).add(at.x, at.y, at.z);
+        Vector3f offset = origin(model.getRootPart(), part, root.getMatrix());
+        if (offset == null) return null;
+        return entity.getPosition(state.getPartialTicks()).add(offset.x, offset.y, offset.z);
     }
 
     private static @Nullable Vector3f origin(Bone root, ModelPart target, Matrix4f rootLocator) {

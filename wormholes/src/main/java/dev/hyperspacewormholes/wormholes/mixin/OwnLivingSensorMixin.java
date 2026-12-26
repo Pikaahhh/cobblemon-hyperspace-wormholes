@@ -10,11 +10,12 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.List;
 
+/** Leaves another player's own Pokemon out of what mobs sense nearby. */
 @Mixin(NearestLivingEntitySensor.class)
 public abstract class OwnLivingSensorMixin {
     @ModifyExpressionValue(method = "doTick", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/server/level/ServerLevel;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;"))
     private List<LivingEntity> hyperspace_wormholes$without(List<LivingEntity> found, @Local(argsOnly = true) LivingEntity body) {
-        return OwnEncounters.without(body, found);
+        return OwnEncounters.filterHidden(body, found);
     }
 }

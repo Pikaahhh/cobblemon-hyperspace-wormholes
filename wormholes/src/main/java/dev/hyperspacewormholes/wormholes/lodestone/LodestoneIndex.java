@@ -17,7 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Every named lodestone, so they can be listed without loading their chunks. */
+/** Saves the name and position of every named lodestone. */
 public class LodestoneIndex extends SavedData {
     record Entry(GlobalPos at, String name) {
         static final Codec<Entry> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -60,7 +60,6 @@ public class LodestoneIndex extends SavedData {
         if (names.remove(at) != null) setDirty();
     }
 
-    /** Drops any whose chunk is loaded but no longer has them. */
     List<Entry> existing(MinecraftServer server) {
         for (Entry entry : entries()) {
             ServerLevel level = server.getLevel(entry.at().dimension());

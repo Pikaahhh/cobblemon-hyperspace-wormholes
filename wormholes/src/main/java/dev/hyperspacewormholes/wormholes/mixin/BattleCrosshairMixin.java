@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** No crosshair while the battle camera is on. */
+/** Hides the crosshair while the battle camera is on. */
 @Mixin(Gui.class)
 public abstract class BattleCrosshairMixin {
     @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true, require = 0)

@@ -13,10 +13,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/**
- * Loot function hyperspace_wormholes:hoopa_stars_count. Scales item counts by your trip's stars, from a fifth at
- * 1 star to the full amount at 5.
- */
+/** Loot function that scales item counts by your trip's stars. */
 public record HoopaStarsCount() implements LootItemFunction {
     public static final MapCodec<HoopaStarsCount> CODEC = MapCodec.unit(new HoopaStarsCount());
     private static final DeferredRegister<LootItemFunctionType<?>> FUNCTIONS = DeferredRegister.create(Registries.LOOT_FUNCTION_TYPE, Hyperspace.MOD_ID);
@@ -40,7 +37,8 @@ public record HoopaStarsCount() implements LootItemFunction {
     public ItemStack apply(ItemStack stack, LootContext context) {
         Entity entity = context.getParamOrNull(LootContextParams.THIS_ENTITY);
         float scaled = stack.getCount() * factor(HoopaStars.of(entity instanceof ServerPlayer player ? player : null));
-        int count = Mth.floor(scaled) + (context.getRandom().nextFloat() < scaled - Mth.floor(scaled) ? 1 : 0);
+        int count = Mth.floor(scaled);
+        if (context.getRandom().nextFloat() < scaled - count) count++;
         stack.setCount(Math.max(1, count));
         return stack;
     }

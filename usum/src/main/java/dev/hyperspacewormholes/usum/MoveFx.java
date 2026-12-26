@@ -17,10 +17,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Extra steps for Cobblemon's move animations: camera shakes, waiting for a projectile to land, moving the
- * user's or target's model, and extra sounds. They're sent to players within {@value #RANGE} blocks.
- */
+/** Registers our extra steps for Cobblemon's move animations. */
 public final class MoveFx {
     public static final String MOD_ID = "hyperspace_wormholes";
     public static final String NAMESPACE = "horizons_movefx";

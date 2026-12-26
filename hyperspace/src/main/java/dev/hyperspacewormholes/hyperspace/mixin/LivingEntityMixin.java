@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Other players' hidden bosses can't be clicked. */
+/** Stops players from clicking other players' hidden bosses. */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {
     @Inject(method = "isPickable", at = @At("HEAD"), cancellable = true)

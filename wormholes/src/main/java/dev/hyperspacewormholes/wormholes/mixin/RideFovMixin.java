@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** The ride has its own field of view. The hand's is left alone. */
+/** Sets the field of view during a ride. */
 @Mixin(GameRenderer.class)
 public abstract class RideFovMixin {
     @Inject(method = "getFov", at = @At("HEAD"), cancellable = true)

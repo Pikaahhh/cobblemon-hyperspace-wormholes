@@ -27,11 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * An in-memory pack with the assets we build from the player's own Mega Showdown files. If a source is missing
- * or has changed, its whole piece is skipped, and the resolver that needed it is blanked, as Cobblemon won't
- * start with one whose model doesn't load.
- */
+/** An in-memory pack with the assets we build from the player's own Mega Showdown files. */
 public final class MsdDerivedPack implements PackResources {
     private static final Logger LOGGER = LoggerFactory.getLogger("hyperspace_wormholes");
     private static final Set<String> LOGGED = ConcurrentHashMap.newKeySet();

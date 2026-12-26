@@ -15,16 +15,16 @@ import kotlin.Unit;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.minecraft.ChatFormatting;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.Resource;
-import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.world.item.Item;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.io.Reader;
@@ -36,7 +36,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-/** Only the player who summoned a Hyperspace boss can fight or catch it. A caught one goes back to its normal form. */
+/** Lets only the player who summoned a Hyperspace boss fight or catch it. */
 public class HyperspaceLegendaries {
     private static final String STONES = "mega_showdown/mega";
     private static final String MEGA_REVERT = "mega_evolution=none";
@@ -100,14 +100,15 @@ public class HyperspaceLegendaries {
             try (Reader reader = entry.getValue().openAsReader()) {
                 JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
                 boolean named = false;
-                for (JsonElement name : json.getAsJsonArray("pokemons")) named |= name.getAsString().equalsIgnoreCase(species);
+                for (JsonElement element : json.getAsJsonArray("pokemons")) named |= element.getAsString().equalsIgnoreCase(species);
                 if (!named) continue;
                 JsonArray applies = json.getAsJsonObject("aspect_conditions").getAsJsonObject("apply").getAsJsonArray("aspects");
                 boolean matches = false;
                 for (JsonElement apply : applies) matches |= apply.getAsString().equals("mega_evolution=" + aspect);
                 if (!matches) continue;
                 String path = entry.getKey().getPath();
-                ResourceLocation id = ResourceLocation.fromNamespaceAndPath(entry.getKey().getNamespace(), path.substring(STONES.length() + 1, path.length() - 5));
+                String name = path.substring(STONES.length() + 1, path.length() - 5);
+                ResourceLocation id = ResourceLocation.fromNamespaceAndPath(entry.getKey().getNamespace(), name);
                 if (BuiltInRegistries.ITEM.containsKey(id)) return BuiltInRegistries.ITEM.get(id);
             } catch (Exception e) {
                 Hyperspace.LOGGER.warn("Couldn't read mega stone file {}", entry.getKey(), e);
@@ -133,7 +134,8 @@ public class HyperspaceLegendaries {
             data.remove(Spawns.BOSS);
             data.remove(Spawns.OWNER);
             data.remove(Spawns.REVERT);
-            pokemon.setScaleModifier(1f);
+            if (!data.contains(Spawns.OWN_SIZE)) pokemon.setScaleModifier(1f);
+            data.remove(Spawns.OWN_SIZE);
             pokemon.setCurrentHealth(Math.min(pokemon.getCurrentHealth(), pokemon.getMaxHealth()));
         }
     }

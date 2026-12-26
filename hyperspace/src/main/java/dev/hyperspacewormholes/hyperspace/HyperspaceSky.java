@@ -16,6 +16,7 @@ import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
+/** Draws the slowly turning sky in Hyperspace. */
 public class HyperspaceSky {
     public static final ResourceLocation TEXTURE = Hyperspace.id("textures/environment/hyperspace_sky.png");
     private static final int COLUMNS = 48;
@@ -27,7 +28,6 @@ public class HyperspaceSky {
     }
 
     public static void register(IEventBus modBus) {
-        // dimension_type/hyperspace.json uses these effects
         modBus.addListener((RegisterDimensionSpecialEffectsEvent event) -> event.register(Hyperspace.HYPERSPACE.location(),
                 new DimensionSpecialEffects.EndEffects() {
                     @Override

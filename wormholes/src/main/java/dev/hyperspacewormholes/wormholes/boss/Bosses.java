@@ -5,20 +5,23 @@ import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle;
 import com.cobblemon.mod.common.api.battles.model.actor.BattleActor;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
-import com.cobblemon.mod.common.battles.ActiveBattlePokemon;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
+import com.cobblemon.mod.common.battles.ActiveBattlePokemon;
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.net.messages.client.battle.BattleHealthChangePacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.network.BossCameraCopyPayload;
+import dev.hyperspacewormholes.wormholes.network.BossCameraPayload;
 import kotlin.Unit;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -44,7 +47,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Every boss on the server. A catch takes a copy of the boss, so the real one stays for everyone else. */
+/** Keeps track of every boss on the server and hooks them into Cobblemon. */
 public final class Bosses {
     private static final Map<UUID, Boss> BOSSES = new LinkedHashMap<>();
     private static final Map<Pokemon, Boss> POKEMON = Collections.synchronizedMap(new WeakHashMap<>());
@@ -52,6 +55,13 @@ public final class Bosses {
     private static final Map<UUID, Entity> LINKS = new ConcurrentHashMap<>();
     private static final Map<PokemonBattle, Boss> BATTLES = new IdentityHashMap<>();
     private static final String TURN_LINE = "cobblemon.battle.turn";
+    private static final Map<String, String> TYPE_BOOSTERS = Map.ofEntries(
+            Map.entry("normal", "silk_scarf"), Map.entry("fire", "charcoal_stick"), Map.entry("water", "mystic_water"),
+            Map.entry("grass", "miracle_seed"), Map.entry("electric", "magnet"), Map.entry("ice", "never_melt_ice"),
+            Map.entry("fighting", "black_belt"), Map.entry("poison", "poison_barb"), Map.entry("ground", "soft_sand"),
+            Map.entry("flying", "sharp_beak"), Map.entry("psychic", "twisted_spoon"), Map.entry("bug", "silver_powder"),
+            Map.entry("rock", "hard_stone"), Map.entry("ghost", "spell_tag"), Map.entry("dragon", "dragon_fang"),
+            Map.entry("dark", "black_glasses"), Map.entry("steel", "metal_coat"), Map.entry("fairy", "fairy_feather"));
     private static boolean quiet, ownHealth;
     private static volatile int tracked;
 
@@ -61,10 +71,15 @@ public final class Bosses {
         BossConfig.load();
         BossDefs.register();
         Packets.toClient(BossLinkPayload.TYPE, BossLinkPayload.CODEC);
+        Packets.toClient(BossCameraPayload.TYPE, BossCameraPayload.CODEC);
+        Packets.toClient(BossCameraCopyPayload.TYPE, BossCameraCopyPayload.CODEC);
         Packets.toClient(BossWaitPayload.TYPE, BossWaitPayload.CODEC);
         Packets.toClient(BossSlotsPayload.TYPE, BossSlotsPayload.CODEC);
         Packets.toClient(BossBanPayload.TYPE, BossBanPayload.CODEC);
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
+            for (Boss boss : BOSSES.values()) {
+                if (boss.camera() != null) send((ServerPlayer) event.getEntity(), new BossCameraPayload(boss.entity.getId(), boss.camera()));
+            }
             for (Map.Entry<UUID, Entity> link : LINKS.entrySet()) {
                 send((ServerPlayer) event.getEntity(), new BossLinkPayload(link.getKey(), link.getValue().getId()));
             }
@@ -129,12 +144,14 @@ public final class Bosses {
     static void forget(Pokemon pokemon) {
         POKEMON.remove(pokemon);
         tracked = POKEMON.size();
-        Entity was = LINKS.remove(pokemon.getUuid());
-        if (was != null) sendAll(was, new BossLinkPayload(pokemon.getUuid(), -1));
+        Entity linked = LINKS.remove(pokemon.getUuid());
+        if (linked != null) sendAll(linked, new BossLinkPayload(pokemon.getUuid(), -1));
     }
 
     static void link(Pokemon copy, Entity entity) {
         LINKS.put(copy.getUuid(), entity);
+        Boss boss = of(entity);
+        if (boss != null) sendCamera(boss);
         sendAll(entity, new BossLinkPayload(copy.getUuid(), entity.getId()));
     }
 
@@ -146,31 +163,29 @@ public final class Bosses {
         BATTLES.remove(battle);
     }
 
-    /** Marks our own HP packets, which healthChange leaves alone. */
     static void ownHealth(Runnable send) {
-        boolean was = ownHealth;
+        boolean before = ownHealth;
         ownHealth = true;
         try {
             send.run();
         } finally {
-            ownHealth = was;
+            ownHealth = before;
         }
     }
 
-    /** Cobblemon has played a hit on the boss, so that trainer's bar can drop. */
     public static void healthChange(PokemonBattle battle, BattleActor source, Object allyPacket, Object opponentPacket) {
         if (ownHealth || BATTLES.isEmpty() || !(allyPacket instanceof BattleHealthChangePacket)) return;
         Boss boss = BATTLES.get(battle);
         if (boss != null) boss.healthShown(battle, source, allyPacket, opponentPacket);
     }
 
-    static void quietly(Runnable run) {
-        boolean was = quiet;
+    static void quietly(Runnable action) {
+        boolean before = quiet;
         quiet = true;
         try {
-            run.run();
+            action.run();
         } finally {
-            quiet = was;
+            quiet = before;
         }
     }
 
@@ -190,19 +205,25 @@ public final class Bosses {
     public static @Nullable Vec3 sendOutAt(ActiveBattlePokemon active) {
         if (BOSSES.isEmpty()) return null;
         for (Boss boss : BOSSES.values()) {
-            Vec3 at = boss.sendOutAt(active.getBattle(), active.getActor(), Math.max(0, active.getActor().getActivePokemon().indexOf(active)));
+            int slot = Math.max(0, active.getActor().getActivePokemon().indexOf(active));
+            Vec3 at = boss.sendOutAt(active.getBattle(), active.getActor(), slot);
             if (at != null) return at;
         }
         return null;
     }
 
-    private static void sendAll(Entity entity, BossLinkPayload payload) {
+    static void sendCamera(Boss boss) {
+        if (boss.camera() == null) return;
+        sendAll(boss.entity, new BossCameraPayload(boss.entity.getId(), boss.camera()));
+    }
+
+    private static void sendAll(Entity entity, CustomPacketPayload payload) {
         if (!(entity.level() instanceof ServerLevel level)) return;
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) send(player, payload);
     }
 
-    private static void send(ServerPlayer player, BossLinkPayload payload) {
-        if (player.connection.hasChannel(BossLinkPayload.TYPE)) PacketDistributor.sendToPlayer(player, payload);
+    private static void send(ServerPlayer player, CustomPacketPayload payload) {
+        if (player.connection.hasChannel(payload.type())) PacketDistributor.sendToPlayer(player, payload);
     }
 
     public static @Nullable Integer maxHealth(Pokemon pokemon) {
@@ -223,7 +244,8 @@ public final class Bosses {
         try {
             PokemonEntity entity = PokemonProperties.Companion.parse(properties).createEntity(level, null);
             Pokemon pokemon = entity.getPokemon();
-            pokemon.setScaleModifier(scale);
+            Float ownScale = def.scale > 0 ? null : PokemonProperties.Companion.parse(properties).getScaleModifier();
+            pokemon.setScaleModifier(ownScale != null ? ownScale : scale);
             PokemonProperties.Companion.parse("uncatchable").apply(entity);
             entity.moveTo(at.x, at.y, at.z, yaw, 0f);
             entity.setYHeadRot(yaw);
@@ -243,6 +265,14 @@ public final class Bosses {
         }
     }
 
+    public static @Nullable PokemonEntity spawn(ServerLevel level, BossDef def, Vec3 at, float yaw) {
+        List<BossDef.Variant> variants = new ArrayList<>(def.variants.values());
+        String variant = variants.isEmpty() ? "" : variants.get(level.getRandom().nextInt(variants.size())).properties();
+        String properties = String.join(" ", def.spawnSpecies, def.properties, variant).trim();
+        return spawn(level, def, properties, at, yaw, def.hpPerTrainer > 0 ? def.hpPerTrainer : BossConfig.get().hpPerTrainer,
+                def.scale > 0 ? def.scale : BossConfig.get().scale, null);
+    }
+
     public static Boss adopt(PokemonEntity entity, BossDef def, @Nullable String variant, Boss.Rules rules) {
         Boss boss = BOSSES.get(entity.getUUID());
         if (boss != null) return boss;
@@ -252,16 +282,6 @@ public final class Bosses {
         return boss;
     }
 
-    /** For hard mode. */
-    private static final Map<String, String> TYPE_BOOSTERS = Map.ofEntries(
-            Map.entry("normal", "silk_scarf"), Map.entry("fire", "charcoal_stick"), Map.entry("water", "mystic_water"),
-            Map.entry("grass", "miracle_seed"), Map.entry("electric", "magnet"), Map.entry("ice", "never_melt_ice"),
-            Map.entry("fighting", "black_belt"), Map.entry("poison", "poison_barb"), Map.entry("ground", "soft_sand"),
-            Map.entry("flying", "sharp_beak"), Map.entry("psychic", "twisted_spoon"), Map.entry("bug", "silver_powder"),
-            Map.entry("rock", "hard_stone"), Map.entry("ghost", "spell_tag"), Map.entry("dragon", "dragon_fang"),
-            Map.entry("dark", "black_glasses"), Map.entry("steel", "metal_coat"), Map.entry("fairy", "fairy_feather"));
-
-    /** Raises its level to at least 100 and gives it its type's item. Call this before anyone joins. */
     public static void harden(Boss boss) {
         Pokemon pokemon = boss.entity().getPokemon();
         if (pokemon.getLevel() < 100) pokemon.setLevel(100);
@@ -289,10 +309,12 @@ public final class Bosses {
     }
 
     private static void onLoad(Entity entity, ServerLevel level) {
-        if (!(entity instanceof PokemonEntity pokemon) || !entity.getTags().contains(Boss.TAG) || BOSSES.containsKey(entity.getUUID())) return;
+        if (!(entity instanceof PokemonEntity pokemon) || !entity.getTags().contains(Boss.TAG)) return;
+        if (BOSSES.containsKey(entity.getUUID())) return;
         CompoundTag data = pokemon.getPokemon().getPersistentData().getCompound(Boss.DATA);
         if (data.isEmpty() || data.getBoolean("catching")) {
-            Wormholes.LOGGER.debug("[boss] removing {} that was being caught when the server stopped", pokemon.getPokemon().getSpecies().getName());
+            Wormholes.LOGGER.debug("[boss] removing {} that was being caught when the server stopped",
+                    pokemon.getPokemon().getSpecies().getName());
             entity.discard();
             return;
         }
@@ -319,13 +341,13 @@ public final class Bosses {
             Pokemon prize = entity.getPokemon().clone(true, entity.registryAccess());
             prize.getPersistentData().remove(Boss.DATA);
             prize.setScaleModifier(1f);
-            PokemonEntity stand = new PokemonEntity(entity.level(), prize, CobblemonEntities.POKEMON);
-            PokemonProperties.Companion.parse("uncatchable=false").apply(stand);
+            PokemonEntity caught = new PokemonEntity(entity.level(), prize, CobblemonEntities.POKEMON);
+            PokemonProperties.Companion.parse("uncatchable=false").apply(caught);
             prize.heal();
-            stand.moveTo(entity.getX(), entity.getY(), entity.getZ(), entity.getYRot(), 0f);
+            caught.moveTo(entity.getX(), entity.getY(), entity.getZ(), entity.getYRot(), 0f);
             Wormholes.LOGGER.debug("[boss] a catch of {}: the trainer gets a copy with {}/{} HP", boss.name().getString(),
                     prize.getCurrentHealth(), prize.getMaxHealth());
-            return stand;
+            return caught;
         } catch (RuntimeException e) {
             Wormholes.LOGGER.error("Couldn't make the caught copy of a boss", e);
             return null;
@@ -335,8 +357,9 @@ public final class Bosses {
     private static void tick() {
         BALLS.entrySet().removeIf(ball -> {
             if (!ball.getKey().isRemoved()) return false;
-            ball.getValue().entity.getBusyLocks().remove(ball.getKey());
-            if (ball.getValue().entity.isInvisible()) ball.getValue().restoreLook();
+            Boss boss = ball.getValue();
+            boss.entity.getBusyLocks().remove(ball.getKey());
+            if (boss.entity.isInvisible()) boss.restoreLook();
             return true;
         });
         for (Boss boss : new ArrayList<>(BOSSES.values())) {

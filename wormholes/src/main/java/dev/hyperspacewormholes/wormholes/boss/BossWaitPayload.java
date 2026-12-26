@@ -6,7 +6,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** Whether a trainer's locked menu is waiting for the others to pick. */
+/** Tells a trainer whether they're waiting for the others to pick a move. */
 public record BossWaitPayload(int state) implements CustomPacketPayload {
     public static final int NONE = 0, PICKS = 1;
     public static final Type<BossWaitPayload> TYPE = new Type<>(Wormholes.id("boss_wait"));

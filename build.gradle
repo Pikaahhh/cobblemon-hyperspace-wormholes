@@ -1,3 +1,4 @@
+// Builds the NeoForge jar for Hyperspace & Wormholes.
 plugins {
     id 'java-library'
     id 'maven-publish'
@@ -22,14 +23,12 @@ repositories {
     }
 }
 
-// hyperspace and wormholes are the mod's two halves, and usum has the signature move animations.
 sourceSets {
     main {
         java.srcDirs = ['src/main/java', 'hyperspace/src/main/java', 'wormholes/src/main/java', 'usum/src/main/java']
         resources.srcDirs = ['src/main/resources', 'hyperspace/src/main/resources', 'wormholes/src/main/resources',
                              'usum/src/main/resources']
     }
-    // Compile-time stand-ins for Jade's API, for JadePlugin. Not packaged.
     jadeApi {
         java.srcDirs = ['wormholes/src/jadeApi/java']
         resources.srcDirs = []
@@ -61,7 +60,6 @@ dependencies {
     compileOnly("maven.modrinth:cobblemon-pokenav:qbUwxhni") { transitive = false }  // CobbleNav 2.4.1
     compileOnly "org.jetbrains.kotlin:kotlin-stdlib:${project.kotlin_stdlib_version}"
     compileOnly sourceSets.jadeApi.output
-    // Radical Cobblemon Trainers API, for the Ultra world trainers. Uses a jar in libs/ if there is one.
     def rctapiJar = file("libs/rctapi-neoforge-${project.rctapi_version}.jar")
     if (rctapiJar.exists()) {
         compileOnly files(rctapiJar)
@@ -80,7 +78,6 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
-// Files taken from Ultra Sun, for local testing. They only go into the jar with -PwithUsum.
 def withUsum = project.hasProperty('withUsum')
 processResources {
     inputs.property 'withUsum', withUsum

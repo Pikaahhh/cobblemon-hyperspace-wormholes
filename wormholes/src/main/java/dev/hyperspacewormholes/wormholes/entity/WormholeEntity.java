@@ -4,10 +4,10 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.ride.HomePoint;
 import dev.hyperspacewormholes.wormholes.ride.Mounts;
 import dev.hyperspacewormholes.wormholes.ride.RideLegend;
-import dev.hyperspacewormholes.wormholes.ride.WaysHome;
-import dev.hyperspacewormholes.wormholes.ride.WarpTunnel;
 import dev.hyperspacewormholes.wormholes.ride.UltraDimensions;
 import dev.hyperspacewormholes.wormholes.ride.UltraWarpRide;
+import dev.hyperspacewormholes.wormholes.ride.WarpTunnel;
+import dev.hyperspacewormholes.wormholes.ride.WaysHome;
 import dev.hyperspacewormholes.wormholes.ride.WormholeDestinations;
 import dev.hyperspacewormholes.wormholes.ride.WormholeOrder;
 import dev.hyperspacewormholes.wormholes.ride.WormholeType;
@@ -36,7 +36,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** A wormhole, either the start of a ride or a way home. One from /wormhole create lets anyone in. */
+/** The wormhole entity, which starts a ride or leads back home. */
 public class WormholeEntity extends Entity {
     public static final float SIZE = 7f;
     public static final float RADIUS = 2.6f;
@@ -95,12 +95,10 @@ public class WormholeEntity extends Entity {
         return closingFor >= 0;
     }
 
-    /** In ticks, or negative if it isn't closing. */
     public float closingFor(float partialTick) {
         return closingFor < 0 ? -1f : closingFor + partialTick;
     }
 
-    /** The legend that went in, if one did. */
     public RideLegend enteredBy() {
         return RideLegend.byId(entityData.get(ENTERED_BY));
     }
@@ -179,10 +177,6 @@ public class WormholeEntity extends Entity {
         return decorative;
     }
 
-    public void setReturnTo(@Nullable HomePoint returnTo) {
-        this.returnTo = returnTo;
-    }
-
     @Override
     public boolean shouldBeSaved() {
         return returnTo == null && !decorative && !isClosing() && super.shouldBeSaved();
@@ -240,7 +234,7 @@ public class WormholeEntity extends Entity {
                         && inMouth(vehicle != null ? vehicle : player)) {
                     WaysHome.send(player, returns.getOrDefault(player.getUUID(), returnTo));
                     if (closesOnUse() && !WaysHome.othersStay(this, player)) {
-                        enteredOn(vehicle);
+                        setEnteredBy(vehicle);
                         close();
                         return;
                     }
@@ -256,21 +250,21 @@ public class WormholeEntity extends Entity {
             Vec3 returnPos = new Vec3(getX(), from.y, getZ()).add(away.scale(SIZE / 2 + 5));
             float yaw = (float) (Mth.atan2(away.z, away.x) * Mth.RAD_TO_DEG) - 90f;
 
-            Vec3 c = center();
-            level().playSound(null, c.x, c.y, c.z, SoundEvents.BEACON_ACTIVATE, SoundSource.NEUTRAL, 2f, 1.6f);
-            level().playSound(null, c.x, c.y, c.z, SoundEvents.PORTAL_TRAVEL, SoundSource.NEUTRAL, 0.35f, 1.8f);
+            Vec3 center = center();
+            level().playSound(null, center.x, center.y, center.z, SoundEvents.BEACON_ACTIVATE, SoundSource.NEUTRAL, 2f, 1.6f);
+            level().playSound(null, center.x, center.y, center.z, SoundEvents.PORTAL_TRAVEL, SoundSource.NEUTRAL, 0.35f, 1.8f);
             UltraWarpRide.entering(player);
             if (order != null && !order.ride()) {
                 WormholeDestinations.visit(player, order, new HomePoint(level().dimension(), returnPos, yaw));
                 if (singleUse || closesOnUse()) {
-                    enteredOn(vehicle);
+                    setEnteredBy(vehicle);
                     close();
                     return;
                 }
             } else {
                 UltraWarpRide.enter(player, returnPos, yaw, order, commanded);
                 if (singleUse || closesOnUse()) {
-                    enteredOn(vehicle);
+                    setEnteredBy(vehicle);
                     closesAt = tickCount + UltraWarpRide.ENTRY_DELAY_TICKS;
                     return;
                 }
@@ -278,7 +272,7 @@ public class WormholeEntity extends Entity {
         }
     }
 
-    private void enteredOn(@Nullable Entity vehicle) {
+    private void setEnteredBy(@Nullable Entity vehicle) {
         RideLegend legend = vehicle instanceof PokemonEntity ridden ? Mounts.kindOf(ridden.getPokemon()) : RideLegend.NONE;
         entityData.set(ENTERED_BY, legend.ordinal());
     }
@@ -287,7 +281,6 @@ public class WormholeEntity extends Entity {
         return !UltraDimensions.isUltra(level());
     }
 
-    /** Skips the animation if nobody is near enough to see it. */
     public void close() {
         if (isClosing() || isRemoved()) return;
         boolean seen = level().hasNearbyAlivePlayer(getX(), getY(), getZ(), CLOSE_SEEN_FROM);
@@ -301,13 +294,13 @@ public class WormholeEntity extends Entity {
     }
 
     private void playClosed() {
-        Vec3 c = center();
-        level().playSound(null, c.x, c.y, c.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.NEUTRAL, 1.5f, 1.4f);
+        Vec3 center = center();
+        level().playSound(null, center.x, center.y, center.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.NEUTRAL, 1.5f, 1.4f);
     }
 
     private void spawnSwirlParticles() {
         RandomSource random = level().random;
-        Vec3 c = center();
+        Vec3 center = center();
         WormholeType type = getWormholeType();
         Vector3f colour = new Vector3f(type.r, type.g, type.b);
         if (isRainbow()) {
@@ -321,16 +314,16 @@ public class WormholeEntity extends Entity {
             if (random.nextFloat() > scale * scale) continue;
             double theta = random.nextDouble() * Math.PI * 2;
             double phi = Math.acos(random.nextDouble() * 2 - 1);
-            double r = reach + random.nextDouble() * 1.5 * scale;
-            double x = Math.sin(phi) * Math.cos(theta) * r;
-            double y = Math.cos(phi) * r;
-            double z = Math.sin(phi) * Math.sin(theta) * r;
+            double radius = reach + random.nextDouble() * 1.5 * scale;
+            double x = Math.sin(phi) * Math.cos(theta) * radius;
+            double y = Math.cos(phi) * radius;
+            double z = Math.sin(phi) * Math.sin(theta) * radius;
             level().addParticle(i == 0 ? ParticleTypes.END_ROD : dust,
-                    c.x + x, c.y + y, c.z + z, x * -0.07 - z * 0.06, y * -0.07, z * -0.07 + x * 0.06);
+                    center.x + x, center.y + y, center.z + z, x * -0.07 - z * 0.06, y * -0.07, z * -0.07 + x * 0.06);
         }
         if (random.nextInt(6) == 0 && random.nextFloat() <= scale) {
-            level().addParticle(ParticleTypes.ELECTRIC_SPARK, c.x + random.triangle(0, 2 * scale),
-                    c.y + random.triangle(0, 2 * scale), c.z + random.triangle(0, 2 * scale), 0, 0, 0);
+            level().addParticle(ParticleTypes.ELECTRIC_SPARK, center.x + random.triangle(0, 2 * scale),
+                    center.y + random.triangle(0, 2 * scale), center.z + random.triangle(0, 2 * scale), 0, 0, 0);
         }
     }
 

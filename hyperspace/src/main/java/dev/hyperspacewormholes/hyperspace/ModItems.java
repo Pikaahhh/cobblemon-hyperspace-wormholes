@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 
+/** Registers the Hyperspace items and their creative tab. */
 public class ModItems {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(Hyperspace.MOD_ID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Hyperspace.MOD_ID);

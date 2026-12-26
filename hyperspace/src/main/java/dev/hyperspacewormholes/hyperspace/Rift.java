@@ -20,17 +20,13 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/**
- * A spatial distortion or portal on a wall. It isn't saved; the distortion is, and puts its rift back when the
- * chunk loads.
- */
+/** The entity for a spatial distortion or portal on a wall. */
 public class Rift extends Entity {
     public static final int SPLICE_HEAD_START = 30;
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(Registries.ENTITY_TYPE, Hyperspace.MOD_ID);
     public static final DeferredHolder<EntityType<?>, EntityType<Rift>> TYPE = register("rift", EntityType.Builder.<Rift>of(Rift::new, MobCategory.MISC)
             .sized(0.5f, 0.5f).fireImmune().noSave().noSummon().clientTrackingRange(10).updateInterval(20));
     public static final double HEIGHT = 1.5;
-    public static final int APPEAR = 67;
     public static final int FADE = 100;
     public static final int OPENING = 61;
     public static final int GATE = 45;
@@ -72,7 +68,6 @@ public class Rift extends Entity {
         return spawn(level, base, normal, true, level.getGameTime() - (unstable ? SPLICE_HEAD_START : 0), unstable, Component.empty());
     }
 
-    /** Already fully open, for the one you've just stepped out of. */
     public static Rift opened(ServerLevel level, Vec3 base, Vec3 normal, boolean unstable) {
         return spawn(level, base, normal, true, level.getGameTime() - OPENING, unstable, Component.empty());
     }
@@ -101,7 +96,6 @@ public class Rift extends Entity {
         builder.define(LABEL, Component.empty());
     }
 
-    /** Never goes backwards, as a server stall lets the client's clock run ahead and then pulls it back. */
     float steady(float time) {
         if (since() != shownSince) {
             shownSince = since();

@@ -49,21 +49,17 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Ultra Necrozma's Z-Move, as a keyframe in Cobblemon's move animation. It hits the whole group once, after Mega
- * Showdown's Z-power activation. In a boss fight only the first battle has the Z-Power line, so the others wait
- * as long as an activation takes.
- */
+/** Ultra Necrozma's Z-Move, Light That Burns the Sky, as a Cobblemon move animation. */
 public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
     public static final String TYPE = "hyperspace_wormholes:light_that_burns_the_sky";
 
     public static final double HEAD_HEIGHT = 0.79;
     public static final double MOUTH_REACH = 0.35;
+    public static final int Z_ACTIVATION = 160;
     private static final double VIEW_RANGE = 192;
     private static final int MAX_TICKS = 800;
     private static final float SOUND_RANGE = 120;
     private static final double FLEE_MARGIN = 4;
-    public static final int Z_ACTIVATION = 160;
 
     private record Cue(int at, String sound, float pitch) {}
 
@@ -77,11 +73,7 @@ public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
             cue(785, "c039f", 1f), cue(807, "c03d6", 1f), cue(837, "c0396", 1f), cue(850, "c03d7", 1f),
             cue(863, "c039c", 1f)};
 
-    private static Cue cue(float frame, String sound, float pitch) {
-        return new Cue(BurnsSkyTimeline.at(frame), sound, pitch);
-    }
-
-    private static final double[][] WAYS = {{1, 1}, {0.75, 1}, {0.5, 1}, {0.25, 1}, {0, 1}, {0.75, 0.75}, {0.5, 0.5}, {0.25, 0.25}};
+    private static final double[][] RETREATS = {{1, 1}, {0.75, 1}, {0.5, 1}, {0.25, 1}, {0, 1}, {0.75, 0.75}, {0.5, 0.5}, {0.25, 0.25}};
     private static final List<Run> RUNS = new ArrayList<>();
     private static final Map<UUID, Long> ZPOWER = new HashMap<>();
 
@@ -122,6 +114,10 @@ public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
         }
     }
 
+    private static Cue cue(float frame, String sound, float pitch) {
+        return new Cue(BurnsSkyTimeline.at(frame), sound, pitch);
+    }
+
     public static void register() {
         ActionEffectKeyframe.Companion.getTypes().put(TYPE, LightThatBurnsTheSky.class);
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> tick());
@@ -138,7 +134,7 @@ public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
         });
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> {
             for (Run run : RUNS) {
-                done(run);
+                finish(run);
                 run.future.complete(Unit.INSTANCE);
             }
             RUNS.clear();
@@ -311,7 +307,7 @@ public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
         double rise = BurnsSkyTimeline.retreatRise(user.getBbHeight());
         List<Entity> trainers = trainers(battles);
         double reach = fleeReach(battles);
-        for (double[] way : WAYS) {
+        for (double[] way : RETREATS) {
             boolean clear = true;
             for (int i = 1; i <= 16 && clear; i++) {
                 double age = BurnsSkyTimeline.RETREAT_FROM + (BurnsSkyTimeline.RETREAT_TO - BurnsSkyTimeline.RETREAT_FROM) * i / 16.0;
@@ -327,7 +323,7 @@ public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
         return new double[]{0, 0};
     }
 
-    private static void drive(Run run) {
+    private static void moveUser(Run run) {
         if (!run.moving) return;
         if (run.user.isRemoved() || run.user.position().distanceToSqr(run.placed) > 0.25) {
             run.moving = false;
@@ -349,13 +345,13 @@ public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
         run.user.setYBodyRot(yaw);
     }
 
-    private static void done(Run run) {
+    private static void finish(Run run) {
         clearLight(run);
-        home(run);
+        returnHome(run);
         run.user.getBusyLocks().remove(run);
     }
 
-    private static void home(Run run) {
+    private static void returnHome(Run run) {
         if (!run.moving) return;
         run.moving = false;
         if (run.user.isRemoved()) return;
@@ -392,38 +388,45 @@ public final class LightThatBurnsTheSky implements ActionEffectKeyframe {
             Run run = it.next();
             run.age++;
             if (run.age < BurnsSkyTimeline.HIT && (run.user.isRemoved() || run.age > MAX_TICKS)) {
-                done(run);
+                finish(run);
                 send(run, new BurnsSkyStopPayload(run.user.getId()));
                 run.future.complete(Unit.INSTANCE);
                 it.remove();
                 continue;
             }
             if (run.age == 0) start(run);
-            drive(run);
+            moveUser(run);
             if (run.age == BurnsSkyTimeline.THROW && !run.user.isRemoved()) {
                 run.release = held(run);
             }
             if (run.age < BurnsSkyTimeline.END || run.moving) face(run);
-            sounds(run);
+            playSounds(run);
             moveLight(run);
             if (run.age >= BurnsSkyTimeline.END) {
                 clearLight(run);
                 run.future.complete(Unit.INSTANCE);
             }
-            if (run.age >= BurnsSkyTimeline.RETURN_TO || run.age > MAX_TICKS || run.age >= BurnsSkyTimeline.END && !run.moving) {
-                done(run);
+            boolean endedInPlace = run.age >= BurnsSkyTimeline.END && !run.moving;
+            if (run.age >= BurnsSkyTimeline.RETURN_TO || run.age > MAX_TICKS || endedInPlace) {
+                finish(run);
                 run.future.complete(Unit.INSTANCE);
                 it.remove();
             }
         }
     }
 
-    private static void sounds(Run run) {
+    private static void playSounds(Run run) {
         for (Cue cue : SOUNDS) {
             if (cue.at() != run.age) continue;
-            Vec3 at = run.age < BurnsSkyTimeline.BALL ? run.user.position()
-                    : run.age < BurnsSkyTimeline.HIT ? ball(run) : run.targetFeet;
-            OwnEncounters.only(run.level.getEntity(run.targetId), () -> run.level.playSound(null, at.x, at.y, at.z,
+            Vec3 at;
+            if (run.age < BurnsSkyTimeline.BALL) {
+                at = run.user.position();
+            } else if (run.age < BurnsSkyTimeline.HIT) {
+                at = ball(run);
+            } else {
+                at = run.targetFeet;
+            }
+            OwnEncounters.runForOwner(run.level.getEntity(run.targetId), () -> run.level.playSound(null, at.x, at.y, at.z,
                     SoundEvent.createFixedRangeEvent(Wormholes.id("usum.se." + cue.sound()), SOUND_RANGE), SoundSource.NEUTRAL,
                     1f, cue.pitch()));
         }

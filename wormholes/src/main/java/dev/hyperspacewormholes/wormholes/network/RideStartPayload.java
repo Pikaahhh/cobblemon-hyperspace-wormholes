@@ -8,10 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import java.util.List;
 
-/**
- * Everything a client needs to make the same tunnel as the server. On a ride to one destination every wormhole
- * has the same type (-1 otherwise) and rings.
- */
+/** Starts a ride with what the client needs to build the same tunnel. */
 public record RideStartPayload(long seed, int mount, List<WaystoneHole> waystones, boolean passenger,
                                boolean gameColours, boolean legendaries, int only, int onlyRings) implements CustomPacketPayload {
     public static final Type<RideStartPayload> TYPE = new Type<>(Wormholes.id("ride_start"));
@@ -38,8 +35,8 @@ public record RideStartPayload(long seed, int mount, List<WaystoneHole> waystone
         ByteBufCodecs.VAR_INT.encode(buf, p.only());
         ByteBufCodecs.VAR_INT.encode(buf, p.onlyRings());
     }, buf -> new RideStartPayload(ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), HOLES.decode(buf),
-            ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.VAR_INT.decode(buf),
-            ByteBufCodecs.VAR_INT.decode(buf)));
+            ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.BOOL.decode(buf),
+            ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf)));
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

@@ -20,16 +20,17 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
-/** The boss HP bars, in the style of Cobblemon's battle tiles. They replace vanilla's boss bars while they show. */
+/** Draws the boss HP bars, in the style of Cobblemon's battle tiles. */
 public final class BossHud {
     private static final int BAR_WIDTH = 182, BAR_HEIGHT = 8, BAR_TOP = 13, NAME_TOP = 3, LEVEL_GAP = 4, SIDE_ROOM = 156;
     private static final int GLYPH_HEIGHT = 7, MIN_WIDTH = 80;
@@ -42,7 +43,6 @@ public final class BossHud {
     private static final String[] STAT_LABELS = {"ATK", "DEF", "SPA", "SPD", "SPE", "ACC", "EVA"};
     private static final Style LARGE = Style.EMPTY
             .withFont(CobblemonResources.INSTANCE.getDEFAULT_LARGE()).withBold(true);
-
     private static final int STACK_GAP = -2;
 
     private static final class Bar {
@@ -94,22 +94,8 @@ public final class BossHud {
         if (bars.isEmpty()) return false;
         Minecraft mc = Minecraft.getInstance();
         float dt = mc.isPaused() ? 0f : delta.getRealtimeDeltaTicks() / 20f;
-        boolean battle = CobblemonClient.INSTANCE.getBattle() != null;
-        boolean any = false;
-        for (Iterator<Bar> it = bars.values().iterator(); it.hasNext(); ) {
-            Bar bar = it.next();
-            bar.visibility = Mth.clamp(bar.visibility + (bar.shown && battle ? dt : -dt) * FADE_SPEED, 0f, 1f);
-            float target = Mth.clamp(bar.payload.hp(), 0f, 1f);
-            float gap = target - bar.display;
-            float step = Math.max(MIN_SPEED, Math.abs(gap) * EASE_RATE) * dt;
-            bar.display = Math.abs(gap) <= step ? target : bar.display + Math.signum(gap) * step;
-            if (bar.visibility <= 0f) {
-                if (!bar.shown) it.remove();
-                continue;
-            }
-            any = true;
-        }
-        if (!any) return false;
+        boolean inBattle = CobblemonClient.INSTANCE.getBattle() != null;
+        if (!animate(dt, inBattle)) return false;
         if (mc.options.hideGui || BossTransition.hidesUi() || UltraBurstCinematic.isShowing() || Cinematics.isShowing()) {
             return true;
         }
@@ -122,19 +108,19 @@ public final class BossHud {
         int top = 0;
         for (Bar bar : bars.values()) {
             if (bar.visibility <= 0f) continue;
-            BossHudPayload p = bar.payload;
-            int bottom = stagesBottom(mc.font, p, width + slant);
+            BossHudPayload payload = bar.payload;
+            int bottom = stagesBottom(mc.font, payload, width + slant);
             if (bar.visibility >= MIN_ALPHA) {
                 int alpha = Math.round(bar.visibility * 255f) << 24;
                 g.pose().pushPose();
                 g.pose().translate(0, top, 0);
                 g.pose().pushPose();
                 g.pose().scale(1f / scale, 1f / scale, 1f);
-                bar(g, scale, left, width, alpha, p.hp() > 0f, bar.display);
-                percentage(g, mc.font, scale, centre, alpha, p.hp() > 0f, bar.display);
+                drawBar(g, scale, left, width, alpha, payload.hp() > 0f, bar.display);
+                drawPercentage(g, mc.font, scale, centre, alpha, payload.hp() > 0f, bar.display);
                 g.pose().popPose();
-                title(g, mc.font, scale, p, centre, alpha);
-                stages(g, mc.font, p, centre, width + slant, alpha);
+                drawTitle(g, mc.font, scale, payload, centre, alpha);
+                drawStages(g, mc.font, payload, centre, width + slant, alpha);
                 g.pose().popPose();
             }
             top += bottom + STACK_GAP;
@@ -142,18 +128,36 @@ public final class BossHud {
         return true;
     }
 
-    private static void bar(GuiGraphics g, int s, int left, int width, int alpha, boolean alive, float display) {
+    private static boolean animate(float dt, boolean inBattle) {
+        boolean anyVisible = false;
+        for (Iterator<Bar> it = bars.values().iterator(); it.hasNext(); ) {
+            Bar bar = it.next();
+            bar.visibility = Mth.clamp(bar.visibility + (bar.shown && inBattle ? dt : -dt) * FADE_SPEED, 0f, 1f);
+            float target = Mth.clamp(bar.payload.hp(), 0f, 1f);
+            float gap = target - bar.display;
+            float step = Math.max(MIN_SPEED, Math.abs(gap) * EASE_RATE) * dt;
+            bar.display = Math.abs(gap) <= step ? target : bar.display + Math.signum(gap) * step;
+            if (bar.visibility <= 0f) {
+                if (!bar.shown) it.remove();
+                continue;
+            }
+            anyVisible = true;
+        }
+        return anyVisible;
+    }
+
+    private static void drawBar(GuiGraphics g, int scale, int left, int width, int alpha, boolean alive, float display) {
         Pair<Float, Float> redGreen = RenderHelperKt.getDepletableRedGreen(display, 0.5f, 0.2f);
         int hp = alpha | channel(redGreen.getFirst() * 0.8f) << 16 | channel(redGreen.getSecond() * 0.8f) << 8 | channel(0.27f);
         int outline = alpha | OUTLINE, empty = alpha | EMPTY;
         for (int row = 0; row < BAR_HEIGHT; row++) {
-            int x0 = (left + shift(row)) * s, x1 = x0 + width * s;
-            int y0 = (BAR_TOP + row) * s, y1 = y0 + s;
+            int x0 = (left + slantOffset(row)) * scale, x1 = x0 + width * scale;
+            int y0 = (BAR_TOP + row) * scale, y1 = y0 + scale;
             if (row == 0 || row == BAR_HEIGHT - 1) {
                 g.fill(x0, y0, x1, y1, outline);
                 continue;
             }
-            int inner0 = x0 + s, inner1 = x1 - s;
+            int inner0 = x0 + scale, inner1 = x1 - scale;
             int filled = Math.round(display * (inner1 - inner0));
             if (alive) filled = Math.max(filled, 1);
             int split = inner0 + filled;
@@ -164,60 +168,65 @@ public final class BossHud {
         }
     }
 
-    private static void percentage(GuiGraphics g, Font font, int s, float centre, int alpha, boolean alive, float display) {
+    private static void drawPercentage(GuiGraphics g, Font font, int scale, float centre, int alpha, boolean alive, float display) {
         int percent = Mth.clamp(Mth.ceil(display * 100f - 0.001f), 0, 100);
         if (alive) percent = Math.max(percent, 1);
         String text = percent + "%";
-        int inside = (BAR_HEIGHT - 2) * s;
-        int k = Math.max(1, Math.min(s - 1, inside / GLYPH_HEIGHT));
-        int x = Math.round(centre * s / k - font.width(text) / 2f);
-        int y = Math.round(((BAR_TOP + 1) * s + (inside - GLYPH_HEIGHT * k) / 2f) / k);
+        int inside = (BAR_HEIGHT - 2) * scale;
+        int textScale = Math.max(1, Math.min(scale - 1, inside / GLYPH_HEIGHT));
+        int x = Math.round(centre * scale / textScale - font.width(text) / 2f);
+        int y = Math.round(((BAR_TOP + 1) * scale + (inside - GLYPH_HEIGHT * textScale) / 2f) / textScale);
         g.pose().pushPose();
-        g.pose().scale(k, k, 1f);
+        g.pose().scale(textScale, textScale, 1f);
         g.drawString(font, text, x, y, alpha | TEXT, true);
         g.pose().popPose();
     }
 
-    private static void title(GuiGraphics g, Font font, int s, BossHudPayload p, float centre, int alpha) {
-        Component name = (Language.getInstance().has(p.name()) ? Component.translatable(p.name()) : Component.literal(p.name()))
-                .withStyle(LARGE);
-        Component level = Component.translatable("cobblemon.ui.lv").append(String.valueOf(p.level()));
-        String major = null;
-        for (String part : (p.status() == null ? "" : p.status()).toLowerCase(Locale.ROOT).split(",")) {
-            String id = part.trim();
-            if (major == null && STATUSES.contains(id)) major = id;
-        }
-        int k = Math.max(1, s / 2);
-        float small = k / (float) s;
+    private static void drawTitle(GuiGraphics g, Font font, int scale, BossHudPayload payload, float centre, int alpha) {
+        MutableComponent name = Language.getInstance().has(payload.name())
+                ? Component.translatable(payload.name()) : Component.literal(payload.name());
+        name.withStyle(LARGE);
+        Component level = Component.translatable("cobblemon.ui.lv").append(String.valueOf(payload.level()));
+        String status = majorStatus(payload.status());
+        int levelScale = Math.max(1, scale / 2);
         int nameWidth = font.width(name);
-        float levelWidth = font.width(level) * small;
-        float badgeWidth = major != null ? STATUS_GAP + STATUS_SHOWN : 0;
+        float levelWidth = font.width(level) * (levelScale / (float) scale);
+        float badgeWidth = status != null ? STATUS_GAP + STATUS_SHOWN : 0;
         float total = nameWidth + LEVEL_GAP + levelWidth + badgeWidth;
         int x = Math.round(centre - total / 2f);
         g.drawString(font, name, x, NAME_TOP, alpha | TEXT, true);
-        float levelX = (x + nameWidth + LEVEL_GAP) * s / (float) k;
-        float levelY = (NAME_TOP + NAME_BASELINE) * s / (float) k - GLYPH_HEIGHT;
+        float levelX = (x + nameWidth + LEVEL_GAP) * scale / (float) levelScale;
+        float levelY = (NAME_TOP + NAME_BASELINE) * scale / (float) levelScale - GLYPH_HEIGHT;
         g.pose().pushPose();
-        g.pose().scale(1f / s, 1f / s, 1f);
-        g.pose().scale(k, k, 1f);
+        g.pose().scale(1f / scale, 1f / scale, 1f);
+        g.pose().scale(levelScale, levelScale, 1f);
         g.drawString(font, level, Math.round(levelX), Math.round(levelY), alpha | TEXT, true);
         g.pose().popPose();
-        if (major == null) return;
+        if (status == null) return;
         int badgeX = Mth.ceil(x + nameWidth + LEVEL_GAP + levelWidth) + STATUS_GAP;
-        ResourceLocation texture = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/gui/battle/battle_status_" + major + ".png");
+        ResourceLocation texture = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/gui/battle/battle_status_" + status + ".png");
         RenderSystem.enableBlend();
         g.setColor(1f, 1f, 1f, (alpha >>> 24) / 255f);
         g.blit(texture, badgeX, NAME_TOP + 1, STATUS_WIDTH, 0, STATUS_WIDTH, STATUS_HEIGHT, STATUS_WIDTH * 2, STATUS_HEIGHT);
         g.setColor(1f, 1f, 1f, 1f);
         RenderSystem.disableBlend();
-        g.drawString(font, Component.translatable("cobblemon.ui.status." + major).withStyle(LARGE), badgeX + 3, NAME_TOP,
+        g.drawString(font, Component.translatable("cobblemon.ui.status." + status).withStyle(LARGE), badgeX + 3, NAME_TOP,
                 alpha | TEXT, false);
     }
 
-    private static List<Component> boxes(BossHudPayload p) {
+    private static @Nullable String majorStatus(@Nullable String statuses) {
+        if (statuses == null) return null;
+        for (String part : statuses.toLowerCase(Locale.ROOT).split(",")) {
+            String status = part.trim();
+            if (STATUSES.contains(status)) return status;
+        }
+        return null;
+    }
+
+    private static List<Component> boxes(BossHudPayload payload) {
         List<Component> boxes = new ArrayList<>();
         for (int i = 0; i < STATS.length; i++) {
-            Integer stage = p.stages().get(STATS[i]);
+            Integer stage = payload.stages().get(STATS[i]);
             if (stage == null || stage == 0) continue;
             Component label = Component.translatableWithFallback("gui.battle.mega_showdown.stat." + STATS[i], STAT_LABELS[i]);
             MutableComponent text = Component.translatableWithFallback("gui.battle.mega_showdown.stat", "%s %s", label,
@@ -227,8 +236,8 @@ public final class BossHud {
         return boxes;
     }
 
-    private static int stagesBottom(Font font, BossHudPayload p, int room) {
-        List<Component> boxes = boxes(p);
+    private static int stagesBottom(Font font, BossHudPayload payload, int room) {
+        List<Component> boxes = boxes(payload);
         int y = BAR_TOP + BAR_HEIGHT, from = 0;
         if (!boxes.isEmpty()) y += BOX_GAP + 1;
         while (from < boxes.size()) {
@@ -243,8 +252,8 @@ public final class BossHud {
         return y;
     }
 
-    private static void stages(GuiGraphics g, Font font, BossHudPayload p, float centre, int room, int alpha) {
-        List<Component> boxes = boxes(p);
+    private static void drawStages(GuiGraphics g, Font font, BossHudPayload payload, float centre, int room, int alpha) {
+        List<Component> boxes = boxes(payload);
         int y = BAR_TOP + BAR_HEIGHT + BOX_GAP;
         int from = 0;
         while (from < boxes.size()) {
@@ -254,7 +263,7 @@ public final class BossHud {
                 to++;
             }
             int x = Math.round(centre - rowWidth / 2f);
-            for (int i = from; i < to; i++) x += box(g, font, boxes.get(i), x, y, alpha) - 1;
+            for (int i = from; i < to; i++) x += drawBox(g, font, boxes.get(i), x, y, alpha) - 1;
             from = to;
             y += BOX_HEIGHT - 1;
         }
@@ -264,7 +273,7 @@ public final class BossHud {
         return font.width(text) + 5;
     }
 
-    private static int box(GuiGraphics g, Font font, Component text, int x, int y, int alpha) {
+    private static int drawBox(GuiGraphics g, Font font, Component text, int x, int y, int alpha) {
         int width = boxWidth(font, text);
         g.fill(x, y, x + width, y + BOX_HEIGHT, alpha | BOX_EDGE);
         g.fill(x + 2, y + 2, x + width - 2, y + BOX_HEIGHT - 2, alpha | BOX_FILL);
@@ -273,7 +282,7 @@ public final class BossHud {
         return width;
     }
 
-    private static int shift(int row) {
+    private static int slantOffset(int row) {
         return (BAR_HEIGHT - 1 - row) / 2;
     }
 

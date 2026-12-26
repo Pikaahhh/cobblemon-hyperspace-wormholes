@@ -24,10 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-/**
- * Keeps a beaten Necrozma lying in its weakened pose until it's caught. This goes by the synced aspects, as the
- * client's copy of the Pokemon still has the ones it was sent out with.
- */
+/** Keeps a beaten Necrozma lying in its weakened pose until it's caught. */
 public final class NecrozmaWeakened {
     private static final double RANGE = 96;
     private static final String MOTIONS = "necrozma_ultraburst", WEAKENED = "weakened", DOWN_POSE = "defeat_down";
@@ -107,9 +104,9 @@ public final class NecrozmaWeakened {
             return;
         }
         for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(RANGE))) {
-            if (!(entity instanceof PokemonEntity pokemon) || pokemon.getOwner() != null
-                    || !pokemon.getPokemon().getSpecies().getName().equalsIgnoreCase("necrozma")
-                    || fused(pokemon) || !(pokemon.getDelegate() instanceof PosableState state)) continue;
+            if (!(entity instanceof PokemonEntity pokemon) || pokemon.getOwner() != null) continue;
+            if (!pokemon.getPokemon().getSpecies().getName().equalsIgnoreCase("necrozma") || fused(pokemon)) continue;
+            if (!(pokemon.getDelegate() instanceof PosableState state)) continue;
             LYING.computeIfAbsent(pokemon.getId(), id -> floorUnder(mc, pokemon));
             float yaw = FACING.computeIfAbsent(pokemon.getId(), id -> {
                 Wormholes.LOGGER.debug("[necrozma] weakened facing for {}: yRot {} body {} head {}", id, pokemon.getYRot(),
@@ -163,19 +160,22 @@ public final class NecrozmaWeakened {
         Set<String> aspects = pokemon.getEntityData().get(PokemonEntity.getASPECTS());
         if (!aspects.contains(DIM_ASPECT)) {
             Set<String> next = new HashSet<>();
-            for (String a : aspects) if (!a.startsWith("ultra-dim-")) next.add(a);
+            for (String aspect : aspects) {
+                if (!aspect.startsWith("ultra-dim-")) next.add(aspect);
+            }
             next.add(DIM_ASPECT);
             pokemon.getEntityData().set(PokemonEntity.getASPECTS(), next);
         }
     }
 
     private static void play(PosableState state, String name, boolean blend) {
-        PrimaryAnimation mine = PLAYING.get(state);
-        if (mine != null && state.getPrimaryAnimation() == mine && mine.getAnimation() instanceof BedrockActiveAnimation a
-                && a.getAnimation().getName().endsWith("." + name)) return;
-        BedrockAnimation animation = BedrockAnimationRepository.INSTANCE.getAnimationOrNull(MOTIONS, "animation." + MOTIONS + "." + name);
+        PrimaryAnimation playing = PLAYING.get(state);
+        if (playing != null && state.getPrimaryAnimation() == playing && playing.getAnimation() instanceof BedrockActiveAnimation active
+                && active.getAnimation().getName().endsWith("." + name)) return;
+        BedrockAnimation animation = BedrockAnimationRepository.INSTANCE
+                .getAnimationOrNull(MOTIONS, "animation." + MOTIONS + "." + name);
         if (animation == null) return;
-        PrimaryAnimation primary = new PrimaryAnimation(new BedrockActiveAnimation(animation), t -> 1f, Set.of(), blend && mine == null);
+        PrimaryAnimation primary = new PrimaryAnimation(new BedrockActiveAnimation(animation), t -> 1f, Set.of(), blend && playing == null);
         state.addPrimaryAnimation(primary);
         PLAYING.put(state, primary);
     }

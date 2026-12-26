@@ -10,10 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Runs HitCheck before an effect is placed. handle is the first method of that name (the other is its bridge),
- * so the bare name works in dev and in the intermediary jar.
- */
+/** Runs HitCheck before an effect is placed on a Pokemon. */
 @Mixin(value = SpawnSnowstormEntityParticleHandler.class, remap = false)
 public abstract class LocatorFallbackMixin {
     @Inject(method = "handle", at = @At("HEAD"), require = 0)

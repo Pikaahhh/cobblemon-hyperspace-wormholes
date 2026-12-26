@@ -13,13 +13,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.Reader;
 import java.util.Optional;
 
-/**
- * A cutscene camera from the game, in assets/hyperspace_wormholes/cinematics/. A frame is its place in game
- * units, yaw, pitch, roll and vertical field of view, then the Pokemon's facing and place, and sometimes how
- * high it hovers.
- * <p>Everything is relative to the Pokemon's floor spot (+Z its facing) or the player's feet (+Z towards the
- * Pokemon).
- */
+/** A cutscene's camera path, loaded from the cinematics folder. */
 public final class CinematicScene {
     public final int frames;
     public final float playerDistance;

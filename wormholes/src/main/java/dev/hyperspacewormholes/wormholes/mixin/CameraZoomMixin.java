@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Objects;
 
+/** Sets the camera for Necrozma riders, wormhole rides and coming out of a wormhole. */
 @Mixin(Camera.class)
 public abstract class CameraZoomMixin {
     @Shadow

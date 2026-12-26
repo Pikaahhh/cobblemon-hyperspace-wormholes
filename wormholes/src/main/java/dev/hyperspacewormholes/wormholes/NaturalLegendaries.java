@@ -13,15 +13,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
-/**
- * Stops wild legendaries from other mods' spawn files. Hoopa, Cosmog and Necrozma never spawn from one; the rest
- * depend on the disableNaturalLegendaries gamerule. Only Cobblemon's spawners fire SpawnEvent, so fossils,
- * items, commands and eggs still work.
- */
+/** Stops legendaries from spawning naturally through other mods' spawn files. */
 public final class NaturalLegendaries {
     private static final Set<String> ONLY_THROUGH_HW = Set.of("hoopa", "cosmog", "necrozma");
     private static final Set<String> LEGENDARY = Set.of("legendary", "mythical");
-    /** Mega Showdown's Zygarde Cube recognises a Core by this aspect. */
     private static final String ZYGARDE_CORE = "core-percent";
 
     private NaturalLegendaries() {}
@@ -35,22 +30,25 @@ public final class NaturalLegendaries {
 
     private static void check(SpawnEvent<PokemonEntity> event) {
         if (event.isCanceled()) return;
-        PokemonEntity entity = event.getEntity();
-        Species species = entity.getPokemon().getSpecies();
-        if (ONLY_THROUGH_HW.contains(species.getResourceIdentifier().getPath())
-                || wild(event) && species.getLabels().stream().anyMatch(LEGENDARY::contains)
-                && !entity.getPokemon().getAspects().contains(ZYGARDE_CORE) && disabled(entity.level().getServer())) {
+        Species species = event.getEntity().getPokemon().getSpecies();
+        if (shouldStop(event, species)) {
             event.cancel();
             Wormholes.LOGGER.debug("Stopped a natural {} spawn", species.getName());
         }
     }
 
-    /** From the spawner around a player, which /spawnpokemonfrompool uses too, or from fishing. */
-    private static boolean wild(SpawnEvent<PokemonEntity> event) {
+    private static boolean shouldStop(SpawnEvent<PokemonEntity> event, Species species) {
+        if (ONLY_THROUGH_HW.contains(species.getResourceIdentifier().getPath())) return true;
+        if (!isNatural(event) || species.getLabels().stream().noneMatch(LEGENDARY::contains)) return false;
+        PokemonEntity entity = event.getEntity();
+        return !entity.getPokemon().getAspects().contains(ZYGARDE_CORE) && legendariesDisabled(entity.level().getServer());
+    }
+
+    private static boolean isNatural(SpawnEvent<PokemonEntity> event) {
         return event.getSpawner() instanceof PlayerSpawner || event.getCause() instanceof FishingSpawnCause;
     }
 
-    private static boolean disabled(@Nullable MinecraftServer server) {
+    private static boolean legendariesDisabled(@Nullable MinecraftServer server) {
         return server != null && server.getGameRules().getBoolean(Wormholes.DISABLE_NATURAL_LEGENDARIES);
     }
 }

@@ -8,10 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Gives a boss and its copies the shared pool's max HP. HP also stays at 1 or more, as a copy's entity is the
- * real boss and 0 would kill it.
- */
+/** Gives a boss and its copies the shared max HP and keeps them above 0. */
 @Mixin(Pokemon.class)
 public abstract class BossMaxHealthMixin {
     @Inject(method = "getMaxHealth", at = @At("HEAD"), cancellable = true, remap = false)

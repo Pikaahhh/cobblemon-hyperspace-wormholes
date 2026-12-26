@@ -17,10 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Map;
 
-/**
- * Adds our body locators after Cobblemon updates its own. Running particle effects hold on to a locator's
- * MatrixWrapper, so each one is reused.
- */
+/** Adds our body locators after Cobblemon updates its own. */
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class BodyLocatorMixin {
     @Inject(method = "updateLocators", at = @At("RETURN"), require = 0)

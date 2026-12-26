@@ -10,10 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Cobblemon's target picker sizes both rows by the chooser's side, which piles a wave's legendaries onto one
- * tile. This uses the bigger side and leaves out the fainted ones.
- */
+/** Fits the target picker to a wave of legendaries. */
 @Mixin(value = BattleTargetSelection.class, remap = false)
 public abstract class WaveTargetsMixin {
     @ModifyExpressionValue(method = "<init>", at = @At(value = "INVOKE", target = "Lkotlin/collections/CollectionsKt;count(Ljava/lang/Iterable;)I"))

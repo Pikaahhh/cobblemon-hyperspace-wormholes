@@ -7,10 +7,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import java.util.List;
 
-/**
- * keys is a flat list of {@value #STRIDE} numbers a key, in the same order as ModelMotionKeyframe. The server
- * has already added reach to forward.
- */
+/** Tells a client how to move a battling Pokemon's model. */
 public record ModelMotionPayload(int entity, float delay, List<Float> keys) implements CustomPacketPayload {
     public static final int STRIDE = 10;
     public static final Type<ModelMotionPayload> TYPE = new Type<>(MoveFx.id("model_motion"));

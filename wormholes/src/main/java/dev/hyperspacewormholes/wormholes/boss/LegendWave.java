@@ -27,12 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Legendaries taking the boss's place without ending the battles. A normal Showdown switch would recall the real
- * entities, so ShowdownPool swaps them in behind its back.
- */
+/** The wave of legendaries that takes a boss's place in the middle of its fight. */
 public final class LegendWave {
-    /** In ticks: how long the last faints get to play, and the most to wait for them. */
     private static final int END_AFTER = 60, END_LIMIT = 900, AI_SKILL = 5;
 
     private final Boss boss;
@@ -43,7 +39,6 @@ public final class LegendWave {
     private boolean closed;
     private int clearedTicks;
 
-    /** shown is the HP fraction each bar is at, or -1 until set. */
     private static final class Fighter {
         final Boss.Trainer trainer;
         final List<Pokemon> copies;
@@ -77,12 +72,13 @@ public final class LegendWave {
         return legends;
     }
 
-    private void callIn(Boss.Trainer t) {
-        if (closed || fighters.containsKey(t.player) || !t.live() || !t.battle.getStarted() || t.battle.getTurn() < 1 || Boss.busy(t)) return;
-        ServerPlayer player = boss.online(t);
+    private void callIn(Boss.Trainer trainer) {
+        if (closed || fighters.containsKey(trainer.player) || !trainer.live()) return;
+        if (!trainer.battle.getStarted() || trainer.battle.getTurn() < 1 || Boss.busy(trainer)) return;
+        ServerPlayer player = boss.online(trainer);
         if (player == null) return;
-        String held = t.battle.getBattleId().toString();
-        if (ShowdownPool.switching(held) || ShowdownPool.flush(held) > 0) return;
+        String battleId = trainer.battle.getBattleId().toString();
+        if (ShowdownPool.switching(battleId) || ShowdownPool.flush(battleId) > 0) return;
         List<Pokemon> copies = new ArrayList<>();
         List<BattlePokemon> wild = new ArrayList<>();
         Map<UUID, Integer> legendOf = new HashMap<>();
@@ -100,11 +96,10 @@ public final class LegendWave {
             wild.add(new BattlePokemon(copy, copy, new ArrayList<>(), new ArrayList<>()));
         }
         if (wild.isEmpty()) return;
-        String battleId = t.battle.getBattleId().toString();
-        Fighter fighter = new Fighter(t, copies, legends.size());
+        Fighter fighter = new Fighter(trainer, copies, legends.size());
         fighter.legendOf.putAll(legendOf);
-        fighters.put(t.player, fighter);
-        BossActor actor = t.actor;
+        fighters.put(trainer.player, fighter);
+        BossActor actor = trainer.actor;
         actor.waveAi = new StrongBattleAI(AI_SKILL);
         actor.wave = true;
         actor.getPokemonList().clear();
@@ -115,19 +110,19 @@ public final class LegendWave {
         Boss.send(player, new BossSlotsPayload(wild.size()));
         for (int i = 0; i < wild.size(); i++) {
             wild.get(i).setActor(actor);
-            place(t, slots.get(i), wild.get(i));
+            place(trainer, slots.get(i), wild.get(i));
         }
         String layout = ShowdownPool.callIn(battleId, BattleRegistry.INSTANCE.packTeam(wild));
         String error = ShowdownPool.error(battleId);
         if (!error.isEmpty()) Wormholes.LOGGER.error("[wave] Showdown couldn't bring the legendaries in: {}", error);
-        Wormholes.LOGGER.debug("[wave] {} battles {} legendaries (slots {}v{}, Showdown {}), battle {}", t.name, wild.size(),
-                t.side.getActivePokemon().size(), slots.size(), layout, battleId);
+        Wormholes.LOGGER.debug("[wave] {} battles {} legendaries (slots {}v{}, Showdown {}), battle {}", trainer.name, wild.size(),
+                trainer.side.getActivePokemon().size(), slots.size(), layout, battleId);
     }
 
-    private static void place(Boss.Trainer t, ActiveBattlePokemon slot, BattlePokemon pokemon) {
+    private static void place(Boss.Trainer trainer, ActiveBattlePokemon slot, BattlePokemon pokemon) {
         slot.setBattlePokemon(pokemon);
         String pnx = slot.getPNX();
-        t.battle.sendSidedUpdate(t.actor, new BattleSwitchPokemonPacket(pnx, pokemon, true, null),
+        trainer.battle.sendSidedUpdate(trainer.actor, new BattleSwitchPokemonPacket(pnx, pokemon, true, null),
                 new BattleSwitchPokemonPacket(pnx, pokemon, false, null), false);
     }
 
@@ -152,40 +147,41 @@ public final class LegendWave {
         }
     }
 
-    private void bars(Fighter f) {
-        boolean playing = f.trainer.live() && Boss.busy(f.trainer);
+    private void bars(Fighter fighter) {
+        boolean playing = fighter.trainer.live() && Boss.busy(fighter.trainer);
         for (int i = 0; i < legends.size(); i++) {
             float target = fraction(i);
-            if (f.bar[i] < 0) {
-                f.bar[i] = target;
-            } else if (f.bar[i] == target || playing) {
-                f.calm[i] = 0;
-            } else if (++f.calm[i] >= Boss.CALM_TICKS) {
-                f.bar[i] = target;
-                f.calm[i] = 0;
+            if (fighter.bar[i] < 0) {
+                fighter.bar[i] = target;
+            } else if (fighter.bar[i] == target || playing) {
+                fighter.calm[i] = 0;
+            } else if (++fighter.calm[i] >= Boss.CALM_TICKS) {
+                fighter.bar[i] = target;
+                fighter.calm[i] = 0;
             }
         }
     }
 
-    void healthShown(Boss.Trainer t, Object allyPacket, Object opponentPacket) {
-        Fighter f = fighters.get(t.player);
-        if (f == null || !(allyPacket instanceof BattleHealthChangePacket ally)) return;
-        for (ActiveBattlePokemon slot : t.actor.getActivePokemon()) {
+    void healthShown(Boss.Trainer trainer, Object allyPacket, Object opponentPacket) {
+        Fighter fighter = fighters.get(trainer.player);
+        if (fighter == null || !(allyPacket instanceof BattleHealthChangePacket ally)) return;
+        for (ActiveBattlePokemon slot : trainer.actor.getActivePokemon()) {
             BattlePokemon pokemon = slot.getBattlePokemon();
             if (pokemon == null || !ally.getPnx().equals(slot.getPNX())) continue;
-            Integer i = f.legendOf.get(pokemon.getEffectedPokemon().getUuid());
+            Integer i = fighter.legendOf.get(pokemon.getEffectedPokemon().getUuid());
             if (i == null) return;
             float fraction;
             if (opponentPacket instanceof BattleHealthChangePacket opponent && opponent.getNewMaxHealth() == null) {
                 fraction = opponent.getNewHealth();
             } else {
-                Float of = ally.getNewMaxHealth();
+                Float newMax = ally.getNewMaxHealth();
                 ShowdownPool.State state = ShowdownPool.read(pools.get(i));
-                float max = of != null && of > 0 ? of : state != null ? Math.max(1, state.max()) : 1;
+                float max = state != null ? Math.max(1, state.max()) : 1;
+                if (newMax != null && newMax > 0) max = newMax;
                 fraction = ally.getNewHealth() / max;
             }
-            f.bar[i] = Mth.clamp(fraction, 0f, 1f);
-            f.calm[i] = 0;
+            fighter.bar[i] = Mth.clamp(fraction, 0f, 1f);
+            fighter.calm[i] = 0;
             return;
         }
     }
@@ -195,7 +191,6 @@ public final class LegendWave {
         return state == null ? 0f : state.hp() / (float) Math.max(1, state.max());
     }
 
-    /** For /boss setHP. 0 beats them. */
     void setHpFraction(double fraction) {
         for (String id : pools) {
             ShowdownPool.State state = ShowdownPool.read(id);
@@ -211,13 +206,15 @@ public final class LegendWave {
         return true;
     }
 
-    /** Every battle has to have shown it too. */
     public boolean settled() {
         if (!cleared() || clearedTicks < END_AFTER) return false;
-        // a replacement still to be chosen would be lost, and nobody can take the next turn without one
-        for (Fighter f : fighters.values()) if (f.trainer.live() && ShowdownPool.switching(f.trainer.battle.getBattleId().toString())) return false;
+        for (Fighter f : fighters.values()) {
+            if (f.trainer.live() && ShowdownPool.switching(f.trainer.battle.getBattleId().toString())) return false;
+        }
         if (clearedTicks >= END_LIMIT) return true;
-        for (Fighter f : fighters.values()) if (f.trainer.live() && Boss.busy(f.trainer)) return false;
+        for (Fighter f : fighters.values()) {
+            if (f.trainer.live() && Boss.busy(f.trainer)) return false;
+        }
         return true;
     }
 
@@ -227,7 +224,6 @@ public final class LegendWave {
             if (!t.live()) continue;
             BossActor actor = t.actor;
             actor.wave = false;
-            // an answer that never went out would be read against one slot next turn, and throw
             actor.getResponses().clear();
             BattlePokemon own = actor.getPokemon();
             actor.getPokemonList().clear();
@@ -254,28 +250,27 @@ public final class LegendWave {
         boss.away(null);
     }
 
-    private BossHudPayload hud(int i, boolean shown) {
-        return hud(i, shown, -1f);
-    }
-
     private BossHudPayload hud(int i, boolean shown, float bar) {
         PokemonEntity legend = legends.get(i);
         ShowdownPool.State state = ShowdownPool.read(pools.get(i));
         Map<String, Integer> stages = new HashMap<>();
         if (state != null) {
             int[] now = state.stages();
-            for (int s = 0; s < now.length && s < BossDef.STATS.size(); s++) if (now[s] != 0) stages.put(BossDef.STATS.get(s), now[s]);
+            for (int s = 0; s < now.length && s < BossDef.STATS.size(); s++) {
+                if (now[s] != 0) stages.put(BossDef.STATS.get(s), now[s]);
+            }
         }
-        float hp = bar >= 0 ? bar : state == null ? 0f : state.hp() / (float) Math.max(1, state.max());
+        float hp = state == null ? 0f : state.hp() / (float) Math.max(1, state.max());
+        if (bar >= 0) hp = bar;
         Component species = legend.getPokemon().getSpecies().getTranslatedName();
         String name = species.getContents() instanceof TranslatableContents translatable ? translatable.getKey() : species.getString();
         return new BossHudPayload(legend.getId(), name, legend.getPokemon().getLevel(), hp, stages, shown, "");
     }
 
-    private void showHud(Fighter f, ServerPlayer player) {
+    private void showHud(Fighter fighter, ServerPlayer player) {
         List<BossHudPayload> last = huds.computeIfAbsent(player.getUUID(), id -> new ArrayList<>());
         for (int i = 0; i < legends.size(); i++) {
-            BossHudPayload now = hud(i, true, f.bar[i]);
+            BossHudPayload now = hud(i, true, fighter.bar[i]);
             if (i < last.size() && now.equals(last.get(i))) continue;
             PacketDistributor.sendToPlayer(player, now);
             if (i < last.size()) last.set(i, now);
@@ -285,7 +280,7 @@ public final class LegendWave {
 
     private void hideHud(ServerPlayer player) {
         if (huds.remove(player.getUUID()) == null) return;
-        for (int i = 0; i < legends.size(); i++) PacketDistributor.sendToPlayer(player, hud(i, false));
+        for (int i = 0; i < legends.size(); i++) PacketDistributor.sendToPlayer(player, hud(i, false, -1f));
     }
 
     private static void forget(Pokemon copy) {

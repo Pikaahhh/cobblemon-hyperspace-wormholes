@@ -12,7 +12,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.function.Function;
 
-/** The Ultra Desert's blocks. They have no items; they come from world generation and /setblock. */
+/** Registers the Ultra Desert's blocks. */
 public final class DesertBlocks {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Wormholes.MOD_ID);
     public static final DeferredBlock<Block> WHITE_SAND = block("white_sand", p -> new ColoredFallingBlock(new ColorRGBA(0xE4DFD3), p),

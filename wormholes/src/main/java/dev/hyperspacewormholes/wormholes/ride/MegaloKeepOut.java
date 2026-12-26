@@ -15,10 +15,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Keeps players off the round floor under the Megalo Tower's summit stage, by putting them back where they last
- * stood outside it.
- */
+/** Keeps players off the round floor under the Megalo Tower's summit stage. */
 public final class MegaloKeepOut {
     private static final double RADIUS = 12.5, FLOOR = 11.25, UNDERSIDE = 3;
     private static final Map<UUID, UltraZones.Stood> LAST_OUTSIDE = new HashMap<>();

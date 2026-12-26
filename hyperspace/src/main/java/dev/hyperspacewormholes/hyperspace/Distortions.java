@@ -39,27 +39,23 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Spatial distortions, as in Legends Z-A: they form against walls near players in the Overworld, and Hoopa or a
- * Distortion Splicer can open one into Hyperspace. They're saved with the world but place no blocks.
- */
+/** Spatial distortions that form against walls in the Overworld and open into Hyperspace. */
 public class Distortions {
     public static final int REACH = 8;
-    private static final int TAKES_TURNS = 8;
+    private static final int AREA_SHIFT = 8;
     private static final int MIN_DISTANCE = 64;
     private static final int MAX_DISTANCE = 160;
-    private static final int AROUND = 192;
+    private static final int NEARBY = 192;
     private static final int SPACING = 48;
     private static final int KEEP_CLEAR = 32;
-    private static final long LIVED_IN = 60 * 60 * 20;
+    private static final long LIVED_IN_TICKS = 60 * 60 * 20;
     private static final int TRIES = 8;
     private static final int WALL_SEARCH = 16;
-    private static final int SURROUND = 24;
-    private static final int SUNK = 8;
+    private static final int SURFACE_RADIUS = 24;
+    private static final int SURFACE_DEPTH = 8;
     private static final int WALL_HEIGHT = 3;
     private static final double PLACE_REACH = 6;
     private static final double WALL_GAP = 0.3;
-    /** For distortions saved without a born time. */
     private static final long OLD_LIFETIME = 60 * 60 * 20;
     private static final int FADE = 100;
     private static final int[] TYPE_COUNT_WEIGHTS = {40, 40, 20};
@@ -77,7 +73,6 @@ public class Distortions {
         UUID rift, label;
         boolean fading, hoopa;
         String legendary, mega;
-        /** Picks the wild Pokemon behind it. Set when it forms, so the maps can show them. */
         long poolSeed;
         private List<String> pokemon;
         private int pokemonLoad;
@@ -94,11 +89,14 @@ public class Distortions {
             return Math.sqrt(Mth.square(entity.getX() - x - 0.5) + Mth.square(entity.getZ() - z - 0.5));
         }
 
-        /** Common to rare, with "" for a Legendary, Mega or Hoopa, which the maps don't name. */
         List<String> pokemon() {
             if (pokemon != null && pokemonLoad == Spawns.loads()) return pokemon;
             List<String> found = new ArrayList<>();
-            if (!hoopa) Spawns.roll(stars, types, poolSeed).forEach(bucket -> bucket.forEach(listed -> found.add(listed.shown())));
+            if (!hoopa) {
+                for (List<Spawns.Listed> bucket : Spawns.roll(stars, types, poolSeed)) {
+                    for (Spawns.Listed listed : bucket) found.add(listed.shown());
+                }
+            }
             if (hoopa || legendary != null || mega != null) found.add("");
             pokemon = List.copyOf(found);
             pokemonLoad = Spawns.loads();
@@ -106,43 +104,42 @@ public class Distortions {
         }
 
         CompoundTag save() {
-            CompoundTag t = new CompoundTag();
-            t.putInt("x", x);
-            t.putInt("y", y);
-            t.putInt("z", z);
-            t.putInt("stars", stars);
-            if (facing != null) t.putString("facing", facing.getSerializedName());
-            t.putLong("born", born);
-            t.putLong("ends", ends);
+            CompoundTag tag = new CompoundTag();
+            tag.putInt("x", x);
+            tag.putInt("y", y);
+            tag.putInt("z", z);
+            tag.putInt("stars", stars);
+            if (facing != null) tag.putString("facing", facing.getSerializedName());
+            tag.putLong("born", born);
+            tag.putLong("ends", ends);
             ListTag list = new ListTag();
             for (String type : types) list.add(StringTag.valueOf(type));
-            t.put("types", list);
-            if (rift != null) t.putUUID("rift", rift);
-            if (hoopa) t.putBoolean("hoopa", true);
-            if (legendary != null) t.putString("legendary", legendary);
-            if (mega != null) t.putString("mega", mega);
-            t.putLong("poolSeed", poolSeed);
-            return t;
+            tag.put("types", list);
+            if (rift != null) tag.putUUID("rift", rift);
+            if (hoopa) tag.putBoolean("hoopa", true);
+            if (legendary != null) tag.putString("legendary", legendary);
+            if (mega != null) tag.putString("mega", mega);
+            tag.putLong("poolSeed", poolSeed);
+            return tag;
         }
 
-        static Distortion load(CompoundTag t) {
+        static Distortion load(CompoundTag tag) {
             Distortion distortion = new Distortion();
-            distortion.x = t.getInt("x");
-            distortion.y = t.getInt("y");
-            distortion.z = t.getInt("z");
-            distortion.stars = t.contains("stars") ? t.getInt("stars") : 1;
-            distortion.facing = Direction.byName(t.getString("facing"));
-            distortion.ends = t.getLong("ends");
-            distortion.born = t.contains("born") ? t.getLong("born") : distortion.ends - OLD_LIFETIME;
-            ListTag list = t.getList("types", Tag.TAG_STRING);
+            distortion.x = tag.getInt("x");
+            distortion.y = tag.getInt("y");
+            distortion.z = tag.getInt("z");
+            distortion.stars = tag.contains("stars") ? tag.getInt("stars") : 1;
+            distortion.facing = Direction.byName(tag.getString("facing"));
+            distortion.ends = tag.getLong("ends");
+            distortion.born = tag.contains("born") ? tag.getLong("born") : distortion.ends - OLD_LIFETIME;
+            ListTag list = tag.getList("types", Tag.TAG_STRING);
             for (int i = 0; i < list.size(); i++) distortion.types.add(list.getString(i));
-            distortion.rift = t.hasUUID("rift") ? t.getUUID("rift") : null;
-            distortion.label = t.hasUUID("label") ? t.getUUID("label") : null;
-            distortion.hoopa = t.getBoolean("hoopa");
-            distortion.legendary = t.contains("legendary") ? t.getString("legendary") : null;
-            distortion.mega = t.contains("mega") ? t.getString("mega") : null;
-            // older saves have no seed, so work out one that stays the same
-            distortion.poolSeed = t.contains("poolSeed") ? t.getLong("poolSeed")
+            distortion.rift = tag.hasUUID("rift") ? tag.getUUID("rift") : null;
+            distortion.label = tag.hasUUID("label") ? tag.getUUID("label") : null;
+            distortion.hoopa = tag.getBoolean("hoopa");
+            distortion.legendary = tag.contains("legendary") ? tag.getString("legendary") : null;
+            distortion.mega = tag.contains("mega") ? tag.getString("mega") : null;
+            distortion.poolSeed = tag.contains("poolSeed") ? tag.getLong("poolSeed")
                     : RandomSource.create(new BlockPos(distortion.x, distortion.y, distortion.z).asLong() ^ distortion.born).nextLong();
             return distortion;
         }
@@ -194,19 +191,19 @@ public class Distortions {
     }
 
     private static boolean watched(Distortion distortion, List<ServerPlayer> players) {
-        for (ServerPlayer player : players) if (distortion.distance(player) < AROUND) return true;
+        for (ServerPlayer player : players) if (distortion.distance(player) < NEARBY) return true;
         return false;
     }
 
-    /** One or two, by a checkerboard of the map. */
     private static int wanted(ServerPlayer player) {
         int most = player.server.getGameRules().getInt(Wormholes.MAX_DISTORTIONS_PER_PLAYER);
-        return ((player.getBlockX() >> TAKES_TURNS) + (player.getBlockZ() >> TAKES_TURNS) & 1) == 0 ? (most + 1) / 2 : most;
+        int areaX = player.getBlockX() >> AREA_SHIFT, areaZ = player.getBlockZ() >> AREA_SHIFT;
+        return (areaX + areaZ) % 2 == 0 ? (most + 1) / 2 : most;
     }
 
     private static void refill(ServerLevel level, WorldData data, ServerPlayer player, List<ServerPlayer> players) {
         int around = 0;
-        for (Distortion distortion : data.distortions) if (distortion.distance(player) < AROUND) around++;
+        for (Distortion distortion : data.distortions) if (distortion.distance(player) < NEARBY) around++;
         if (around >= wanted(player)) return;
         RandomSource random = level.getRandom();
         for (int i = 0; i < TRIES; i++) {
@@ -214,7 +211,8 @@ public class Distortions {
             double distance = MIN_DISTANCE + random.nextDouble() * (MAX_DISTANCE - MIN_DISTANCE);
             Wall wall = findWall(level, Mth.floor(player.getX() + Math.cos(angle) * distance),
                     Mth.floor(player.getZ() + Math.sin(angle) * distance), random);
-            if (wall == null || !onSurface(level, wall.spot()) || crowded(data, wall.spot(), players) || nearBase(level, wall.spot())) continue;
+            if (wall == null || !onSurface(level, wall.spot())) continue;
+            if (crowded(data, wall.spot(), players) || nearBase(level, wall.spot())) continue;
             add(level, wall, rollStars(player, random), rollTypes(level, wall.spot(), random));
             return;
         }
@@ -242,22 +240,20 @@ public class Distortions {
         return null;
     }
 
-    /**
-     * Not down a ravine or quarry: the island is copied from the spot's height, so one far below the land around
-     * it would be a pillar down to the bottom of the world.
-     */
     private static boolean onSurface(ServerLevel level, BlockPos spot) {
         if (spot.getY() < level.getSeaLevel()) return false;
         List<Integer> heights = new ArrayList<>();
         for (int k = 0; k < 16; k++) {
             double angle = k * Math.PI / 8;
-            int reach = k % 2 == 0 ? SURROUND : SURROUND / 2;
-            Integer height = surface(level, spot.getX() + Mth.floor(Math.cos(angle) * reach), spot.getZ() + Mth.floor(Math.sin(angle) * reach));
+            int reach = k % 2 == 0 ? SURFACE_RADIUS : SURFACE_RADIUS / 2;
+            int x = spot.getX() + Mth.floor(Math.cos(angle) * reach);
+            int z = spot.getZ() + Mth.floor(Math.sin(angle) * reach);
+            Integer height = surface(level, x, z);
             if (height == null) return false;
             heights.add(height);
         }
         heights.sort(null);
-        return spot.getY() >= heights.get(heights.size() / 2) - SUNK;
+        return spot.getY() >= heights.get(heights.size() / 2) - SURFACE_DEPTH;
     }
 
     private static Integer surface(ServerLevel level, int x, int z) {
@@ -285,21 +281,20 @@ public class Distortions {
         for (Distortion other : data.distortions) {
             if (Mth.square(other.x - spot.getX()) + Mth.square(other.z - spot.getZ()) < SPACING * SPACING) return true;
         }
+        for (LostItems.Door door : data.lost) {
+            if (door.dim == Level.OVERWORLD && door.base.distanceToSqr(Vec3.atBottomCenterOf(spot)) < SPACING * SPACING) return true;
+        }
         for (ServerPlayer player : players) {
             if (player.distanceToSqr(Vec3.atBottomCenterOf(spot)) < KEEP_CLEAR * KEEP_CLEAR) return true;
         }
         return false;
     }
 
-    /**
-     * For the distortionAvoidBases gamerule: near an online player's respawn point, or in a chunk players have
-     * spent an hour around.
-     */
     private static boolean nearBase(ServerLevel level, BlockPos spot) {
         GameRules rules = level.getServer().getGameRules();
         if (!rules.getBoolean(Wormholes.DISTORTION_AVOID_BASES)) return false;
         int distance = rules.getInt(Wormholes.DISTORTION_BASE_DISTANCE);
-        if (level.getChunk(spot).getInhabitedTime() >= LIVED_IN) return true;
+        if (level.getChunk(spot).getInhabitedTime() >= LIVED_IN_TICKS) return true;
         for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
             BlockPos home = player.getRespawnPosition();
             if (home == null || player.getRespawnDimension() != level.dimension()) continue;
@@ -354,7 +349,6 @@ public class Distortions {
         return distortion;
     }
 
-    /** Where the player is looking, for /hyperspace createDistortion. */
     public static Distortion place(ServerPlayer player, int stars, List<String> types, String legendary, String mega, boolean hoopa) {
         ServerLevel level = player.serverLevel();
         if (!(player.pick(PLACE_REACH, 1f, false) instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
@@ -363,7 +357,11 @@ public class Distortions {
         }
         Direction facing = hit.getDirection();
         BlockPos spot = hit.getBlockPos().relative(facing);
-        for (int i = 0; i < 4 && !level.getBlockState(spot.below()).isFaceSturdy(level, spot.below(), Direction.UP); i++) spot = spot.below();
+        for (int i = 0; i < 4; i++) {
+            BlockPos below = spot.below();
+            if (level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)) break;
+            spot = below;
+        }
         if (!isWall(level, spot, facing)) return null;
         Wall wall = new Wall(spot, facing);
         WorldData data = WorldData.get(level.getServer());
@@ -373,7 +371,9 @@ public class Distortions {
             return true;
         });
         RandomSource random = level.getRandom();
-        Distortion placed = add(level, wall, stars > 0 ? stars : rollStars(player, random), types.isEmpty() ? rollTypes(level, wall.spot(), random) : types);
+        if (stars <= 0) stars = rollStars(player, random);
+        if (types.isEmpty()) types = rollTypes(level, wall.spot(), random);
+        Distortion placed = add(level, wall, stars, types);
         placed.legendary = legendary;
         placed.mega = mega;
         placed.hoopa = hoopa;
@@ -384,7 +384,6 @@ public class Distortions {
         return WorldData.get(server).distortions;
     }
 
-    /** Returns how many went. */
     public static int clear(ServerLevel level, Vec3 from, int radius) {
         WorldData data = WorldData.get(level.getServer());
         int before = data.distortions.size();
@@ -438,8 +437,9 @@ public class Distortions {
         Distortion best = null;
         double bestDistance = REACH;
         for (Distortion distortion : WorldData.get(player.server).distortions) {
+            if (distortion.fading || distortion.facing == null) continue;
             double distance = distortion.distance(player);
-            if (distortion.fading || distortion.facing == null || distance > bestDistance || Math.abs(player.getY() - distortion.y) > 6) continue;
+            if (distance > bestDistance || Math.abs(player.getY() - distortion.y) > 6) continue;
             best = distortion;
             bestDistance = distance;
         }
@@ -449,7 +449,8 @@ public class Distortions {
     static Distortion nearest(ServerPlayer player) {
         Distortion best = null;
         for (Distortion distortion : WorldData.get(player.server).distortions) {
-            if (!distortion.fading && distortion.facing != null && (best == null || distortion.distance(player) < best.distance(player))) best = distortion;
+            if (distortion.fading || distortion.facing == null) continue;
+            if (best == null || distortion.distance(player) < best.distance(player)) best = distortion;
         }
         return best;
     }
@@ -478,19 +479,19 @@ public class Distortions {
         Vec3 normal = distortion.normal();
         if (!Portals.grounded(level, base)) return fail(player, "ground");
         if (!Portals.fits(level, base, normal)) return fail(player, "room");
-        boolean hoopa = distortion.legendary == null && distortion.mega == null && DistortionSplicer.rollHoopa(player, forceHoopa || distortion.hoopa);
+        boolean hoopa = distortion.legendary == null && distortion.mega == null
+                && DistortionSplicer.rollHoopa(player, forceHoopa || distortion.hoopa);
         int seconds = DistortionSplicer.seconds(player.getRandom());
         if (!Portals.splice(player, base, normal, distortion.stars, distortion.types, seconds, hoopa, distortion.legendary, distortion.mega)) {
             return fail(player, "full");
         }
 
-        DistortionSplicer.counted(player, hoopa);
+        DistortionSplicer.countSplice(player, hoopa);
         used(level, distortion);
         level.playSound(null, base.x, base.y + RIFT_HEIGHT, base.z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 1f, 0.6f);
         return true;
     }
 
-    /** The seed of the distortion a portal opens from, or a new one if there isn't one. */
     static long poolSeed(ServerLevel level, Vec3 base, RandomSource random) {
         if (level.dimension() == Level.OVERWORLD) {
             for (Distortion distortion : WorldData.get(level.getServer()).distortions) {
@@ -514,7 +515,6 @@ public class Distortions {
         return false;
     }
 
-    /** Always the same message, so it never gives away where a distortion is. */
     public static void noneNearby(ServerPlayer player) {
         player.sendSystemMessage(Component.translatable("distortion.hyperspace_wormholes.none_nearby").withStyle(ChatFormatting.RED));
     }
@@ -538,9 +538,13 @@ public class Distortions {
 
     public static String describe(Distortion distortion, ServerPlayer player, long now) {
         long minutes = (distortion.ends - now) / 1200;
-        return DonutBoosts.starText(distortion.stars) + " " + String.join(" / ", distortion.types) + " at " + distortion.x + " "
-                + distortion.y + " " + distortion.z + (player == null ? "" : ", " + Math.round(distortion.distance(player)) + " blocks away")
-                + ", " + minutes + "m left" + (distortion.legendary != null ? ", legendary " + distortion.legendary : "")
-                + (distortion.mega != null ? ", Mega " + distortion.mega : "") + (distortion.hoopa ? ", Hoopa Unbound" : "");
+        String text = DonutBoosts.starText(distortion.stars) + " " + String.join(" / ", distortion.types)
+                + " at " + distortion.x + " " + distortion.y + " " + distortion.z;
+        if (player != null) text += ", " + Math.round(distortion.distance(player)) + " blocks away";
+        text += ", " + minutes + "m left";
+        if (distortion.legendary != null) text += ", legendary " + distortion.legendary;
+        if (distortion.mega != null) text += ", Mega " + distortion.mega;
+        if (distortion.hoopa) text += ", Hoopa Unbound";
+        return text;
     }
 }

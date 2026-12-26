@@ -5,23 +5,20 @@ import dev.hyperspacewormholes.wormholes.mixin.SoundManagerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SoundInstance;
 
-/**
- * Turns the world's sounds down as a ride whites the screen out. Never down to 0, because the game won't start a
- * sound that has no volume.
- */
+/** Turns the world's sounds down as a ride fades to white. */
 public final class RideHush {
-    private static final float LEAST = 0.0005f;
-    private static float others = 1f;
-    private static boolean ride;
+    private static final float MIN_VOLUME = 0.0005f;
+    private static float worldVolume = 1f;
+    private static boolean rideMusic;
 
     private RideHush() {}
 
     static void set(Minecraft mc, float quiet) {
-        if (UltraWormholeMusic.isPlaying()) ride = true;
-        else if (quiet <= 0) ride = false;
-        float now = Math.max(LEAST, 1 - quiet);
-        if (now == others) return;
-        others = now;
+        if (UltraWormholeMusic.isPlaying()) rideMusic = true;
+        else if (quiet <= 0) rideMusic = false;
+        float target = Math.max(MIN_VOLUME, 1 - quiet);
+        if (target == worldVolume) return;
+        worldVolume = target;
         var engine = (SoundEngineAccessor) ((SoundManagerAccessor) mc.getSoundManager()).hyperspace_wormholes$getSoundEngine();
         if (!engine.hyperspace_wormholes$isLoaded()) return;
         engine.hyperspace_wormholes$getInstanceToChannel().forEach((sound, handle) -> {
@@ -30,8 +27,7 @@ public final class RideHush {
         });
     }
 
-    /** From 0 to 1. */
-    public static float of(SoundInstance sound) {
-        return sound instanceof UltraWormholeMusic || ride && sound instanceof UltraWorldMusic ? 1f : others;
+    public static float volumeFor(SoundInstance sound) {
+        return sound instanceof UltraWormholeMusic || rideMusic && sound instanceof UltraWorldMusic ? 1f : worldVolume;
     }
 }

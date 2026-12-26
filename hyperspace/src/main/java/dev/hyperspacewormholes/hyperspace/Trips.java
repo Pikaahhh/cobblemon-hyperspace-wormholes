@@ -1,11 +1,13 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.minecraft.core.BlockPos;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
@@ -15,6 +17,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
@@ -25,22 +28,29 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Starts and ends Hyperspace trips. A trip, with the spot you went in at, is kept until it really ends, even if
- * a /tp takes you to another dimension. If the way home is gone you go to your respawn point.
- */
+/** Starts, times and ends Hyperspace trips. */
 public class Trips {
     public static final double STEP_IN = 0.35;
     private static final int REMNANT = 30;
 
     private static final Map<UUID, Vec3> doors = new HashMap<>();
+    private static final Map<UUID, LostItems.Door> dying = new HashMap<>();
     private static final Set<UUID> fresh = new HashSet<>();
     private static final Map<Rift, Integer> remnants = new HashMap<>();
 
     public static void register() {
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> tick(event.getServer()));
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, (LivingDeathEvent event) -> {
-            if (event.getEntity() instanceof ServerPlayer player) leave(player, false);
+            if (!(event.getEntity() instanceof ServerPlayer player)) return;
+            dying.put(player.getUUID(), wayBack(player));
+            leave(player, false);
+        });
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, (LivingDropsEvent event) -> {
+            if (!(event.getEntity() instanceof ServerPlayer player)) return;
+            LostItems.Door door = dying.remove(player.getUUID());
+            if (door == null) return;
+            LostItems.keep(player, door, event.getDrops().stream().map(ItemEntity::getItem).toList());
+            event.getDrops().clear();
         });
     }
 
@@ -60,7 +70,6 @@ public class Trips {
                 if (player.tickCount > 20) leave(player, inside);
                 continue;
             }
-            // the Hoopa event has no time limit past its first glitch
             boolean held = HoopaEvent.held(trip.island);
             if (!held || HoopaEvent.counting(trip.island)) trip.ticksLeft--;
             if (trip.ticksLeft <= 0) {
@@ -138,7 +147,8 @@ public class Trips {
         trip.island = portal.island;
         trip.splice = portal.splice;
         trip.hoopa = portal.hoopa;
-        trip.megaPending = !portal.hoopa && (portal.mega != null || player.getRandom().nextFloat() < DonutBoosts.megaChance(trip.stars));
+        trip.megaPending = !portal.hoopa
+                && (portal.mega != null || player.getRandom().nextFloat() < DonutBoosts.megaChance(trip.stars));
         trip.megaSpecies = portal.mega == null || DonutBoosts.RANDOM.equals(portal.mega) ? null : portal.mega;
         trip.legendaryPending = portal.legendary != null;
         trip.legendarySpecies = DonutBoosts.RANDOM.equals(portal.legendary) ? null : portal.legendary;
@@ -154,8 +164,7 @@ public class Trips {
         Spawns.sweep(portal.island);
         Tasks.arrive(player, trip);
         if (trip.hoopa) HoopaEvent.enter(player, trip.island);
-        // in Progression this waits until the legendary really comes (Spawns.spawnLegendary)
-        if (trip.legendaryPending && !dev.hyperspacewormholes.wormholes.modes.HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
+        if (trip.legendaryPending && !HwModes.playsProgression(player)) HyperspaceAdvancements.legendary(player);
         if (trip.megaPending) HyperspaceAdvancements.mega(player);
         notifySound(player, SoundEvents.PORTAL_TRAVEL, 0.4f, 1.4f);
         return true;
@@ -177,16 +186,31 @@ public class Trips {
                 ended(server, trip.island);
                 return;
             }
-            double yaw = Math.toRadians(trip.yaw);
-            if (normal == null) normal = new Vec3(Math.sin(yaw), 0, -Math.cos(yaw));
-            Vec3 base = new Vec3(trip.x, trip.y, trip.z), at = base.add(normal.scale(STEP_IN));
+            if (normal == null) normal = facing(trip);
+            Vec3 base = new Vec3(trip.x, trip.y, trip.z);
+            Vec3 at = base.add(normal.scale(STEP_IN));
             Recall.sentOut(player);
             player.teleportTo(level, at.x, at.y, at.z, Set.of(), (float) Math.toDegrees(Math.atan2(-normal.x, normal.z)), 0f);
-            if (!Portals.openAt(level, base)) remnants.put(Rift.opened(level, base, normal, trip.splice), REMNANT);
+            if (!Portals.openAt(level, base) && !LostItems.openAt(level, base)) {
+                remnants.put(Rift.opened(level, base, normal, trip.splice), REMNANT);
+            }
             notifySound(player, SoundEvents.PORTAL_TRAVEL, 0.4f, 1.4f);
         }
         Tasks.left(player);
         ended(server, trip.island);
+    }
+
+    private static Vec3 facing(WorldData.Trip trip) {
+        double yaw = Math.toRadians(trip.yaw);
+        return new Vec3(Math.sin(yaw), 0, -Math.cos(yaw));
+    }
+
+    private static LostItems.Door wayBack(ServerPlayer player) {
+        WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
+        if (trip == null || !Hyperspace.inHyperspace(player)) return null;
+        Vec3 normal = doors.get(player.getUUID());
+        if (normal == null) normal = facing(trip);
+        return new LostItems.Door(trip.dim, new Vec3(trip.x, trip.y, trip.z), normal, trip.splice);
     }
 
     private static void home(ServerPlayer player) {

@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Holds you on your landing spot while clients show you gliding out. */
+/** Holds riders on their landing spot while clients show them gliding out. */
 public final class RiderArrival {
     private static final int EMERGE_TICKS = 80;
     private static final int SETTLE_TICKS = 15;
@@ -75,7 +75,9 @@ public final class RiderArrival {
         List<ServerPlayer> viewers = new ArrayList<>(rider.level.players().stream()
                 .filter(p -> p.distanceToSqr(landing) <= VIEW_RANGE * VIEW_RANGE).toList());
         if (!viewers.contains(player)) viewers.add(player);
-        for (ServerPlayer p : rider.passengers) if (!viewers.contains(p)) viewers.add(p);
+        for (ServerPlayer p : rider.passengers) {
+            if (!viewers.contains(p)) viewers.add(p);
+        }
         for (ServerPlayer viewer : viewers) PacketDistributor.sendToPlayer(viewer, payload);
     }
 
@@ -90,7 +92,7 @@ public final class RiderArrival {
 
     public static void tick(MinecraftServer server) {
         ticks++;
-        guard();
+        keepSeated();
         if (ACTIVE.isEmpty()) return;
         List<Rider> done = new ArrayList<>();
         for (Rider rider : ACTIVE.values()) {
@@ -123,8 +125,9 @@ public final class RiderArrival {
         rider.passengers.forEach(UltraWarpRules::release);
         if (rider.mount != null) UltraWarpRules.release(rider.mount);
         if (rider.airborne) {
-            if (rider.mount != null && !rider.mount.isRemoved() && rider.player.getVehicle() == rider.mount) remindSeated(rider);
-            if (rider.mount != null && !rider.mount.isRemoved()) GUARDS.add(new Guard(rider.player, rider.mount, ticks + GUARD_TICKS));
+            if (rider.mount == null || rider.mount.isRemoved()) return;
+            if (rider.player.getVehicle() == rider.mount) remindSeated(rider);
+            GUARDS.add(new Guard(rider.player, rider.mount, ticks + GUARD_TICKS));
             return;
         }
         if (rider.mount != null && rider.player.getVehicle() == rider.mount) Mounts.dismount(rider.player);
@@ -158,7 +161,7 @@ public final class RiderArrival {
         if (rider != null) release(rider, false);
     }
 
-    private static void guard() {
+    private static void keepSeated() {
         if (GUARDS.isEmpty()) return;
         GUARDS.removeIf(g -> ticks > g.until() || g.player().isRemoved() || !g.player().isAlive() || g.mount().isRemoved()
                 || g.player().level() != g.mount().level() || g.player().isShiftKeyDown());

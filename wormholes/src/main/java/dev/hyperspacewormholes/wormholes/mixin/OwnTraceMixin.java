@@ -17,6 +17,6 @@ public abstract class OwnTraceMixin {
     @ModifyExpressionValue(method = "traceEntityCollision*", at = @At(value = "INVOKE", remap = true,
             target = "Lnet/minecraft/world/level/Level;getEntities(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;"))
     private static List<Entity> hyperspace_wormholes$without(List<Entity> found, @Local(argsOnly = true) LivingEntity viewer) {
-        return OwnEncounters.without(viewer, found);
+        return OwnEncounters.filterHidden(viewer, found);
     }
 }

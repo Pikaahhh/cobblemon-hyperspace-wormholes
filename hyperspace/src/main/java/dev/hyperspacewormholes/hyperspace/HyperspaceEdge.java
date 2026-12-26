@@ -26,9 +26,10 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -45,7 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** The curtain of sky and the rainbow strip along an island's edge. */
+/** Draws the curtain of sky and the rainbow strip along an island's edge. */
 public class HyperspaceEdge {
     private static final int HALF = 52;
     private static final int SIZE = HALF * 2 + 1;
@@ -55,7 +56,6 @@ public class HyperspaceEdge {
     private static final float NO_LINE = 4095f;
     private static final float CREEP = 0.5f;
     private static final float CREEP_SECONDS = 7f;
-    private static final int GAP = 24;
     private static final int STEP = 2;
     private static final int RUN = 32;
     private static final float[][] BANDS = {
@@ -126,13 +126,15 @@ public class HyperspaceEdge {
         int slot = (int) Math.round(cam.x / Zones.SPACING);
         if (Math.abs(cam.z - Zones.ROW_Z) <= 160 && slot >= 0 && slot < Zones.SLOTS) {
             edge = edges.get(Zones.BASE + slot);
-            if (edge == null ? missed != changes || missedSlot != slot : level.getGameTime() - edge.built > 40) {
+            boolean due = edge != null ? level.getGameTime() - edge.built > 40 : missed != changes || missedSlot != slot;
+            if (due) {
                 if (edge != null && edge.seen == changes) {
                     edge.built = level.getGameTime();
                 } else {
                     Edge fresh = build(level, Zones.centre(slot), edge);
                     if (fresh != null) {
-                        edges.put(Zones.BASE + slot, edge = fresh);
+                        edge = fresh;
+                        edges.put(Zones.BASE + slot, edge);
                     } else if (edge == null) {
                         missed = changes;
                         missedSlot = slot;
@@ -365,11 +367,17 @@ public class HyperspaceEdge {
     private static void scan(ClientLevel level, Edge edge, int x, int z, int floor, BlockPos.MutableBlockPos pos) {
         int wx = edge.x0 + x, wz = edge.z0 + z;
         List<Integer> found = new ArrayList<>();
-        int lowest = Integer.MAX_VALUE, gap = 0;
+        int lowest = Integer.MAX_VALUE;
         boolean above = false;
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, wx, wz);
         edge.snow[x][z] = snow(level.getBlockState(pos.set(wx, top, wz)));
+        LevelChunk chunk = level.getChunk(wx >> 4, wz >> 4);
         for (int y = top - 1; y >= floor; y--) {
+            if ((y & 15) == 15 && chunk.getSection(chunk.getSectionIndex(y)).hasOnlyAir()) {
+                y -= 15;
+                above = false;
+                continue;
+            }
             BlockState state = level.getBlockState(pos.set(wx, y, wz));
             if (state.is(Blocks.SNOW) && lowest == Integer.MAX_VALUE) {
                 edge.snow[x][z] = snow(state);
@@ -380,9 +388,6 @@ public class HyperspaceEdge {
             if (here) {
                 if (!above) found.add(y + 1);
                 lowest = y;
-                gap = 0;
-            } else if (lowest != Integer.MAX_VALUE && ++gap > GAP) {
-                break;
             }
             above = here;
         }
@@ -397,7 +402,6 @@ public class HyperspaceEdge {
         return state.is(Blocks.SNOW) ? state.getValue(SnowLayerBlock.LAYERS) / 8f : 0;
     }
 
-    /** The strip sits on top of snow, or a thin layer hides it. */
     private static float snowAt(Edge edge, int cx, int cz, int h) {
         float most = 0;
         for (int x = Math.max(cx - 1, 0); x <= Math.min(cx, SIZE - 1); x++) {
@@ -572,10 +576,10 @@ public class HyperspaceEdge {
     private static float[][] finish(Edge edge, float[][] points, boolean closed) {
         int n = points.length;
         float[][] out = new float[n][];
-        float s = 0, lastX = 0, lastZ = 0;
+        float travelled = 0, lastX = 0, lastZ = 0;
         for (int i = 0; i < n; i++) {
             float[] p = points[i], before = away(points, i, -1, closed), after = away(points, i, 1, closed);
-            if (i > 0) s += (float) Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]);
+            if (i > 0) travelled += (float) Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]);
             float tx = after[0] - before[0], tz = after[1] - before[1];
             float len = (float) Math.hypot(tx, tz);
             float nx = len == 0 ? lastX : tz / len, nz = len == 0 ? lastZ : -tx / len;
@@ -586,7 +590,7 @@ public class HyperspaceEdge {
             }
             lastX = nx;
             lastZ = nz;
-            out[i] = new float[]{p[0], p[1], p[2], nx, nz, s, phase(edge, p[0], p[1])};
+            out[i] = new float[]{p[0], p[1], p[2], nx, nz, travelled, phase(edge, p[0], p[1])};
         }
         return out;
     }

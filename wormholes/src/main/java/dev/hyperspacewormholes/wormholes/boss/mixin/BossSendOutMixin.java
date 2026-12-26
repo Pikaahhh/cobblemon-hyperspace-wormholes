@@ -10,10 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Sends a trainer's Pokemon out on their own spot in a boss fight. In a lopsided one Cobblemon's lookup for the
- * Pokemon opposite throws inside the send-out's future, which leaves the battle waiting forever.
- */
+/** Sends a trainer's Pokemon out on their own spot in a boss fight. */
 @Mixin(value = ActiveBattlePokemon.class, remap = false)
 public abstract class BossSendOutMixin {
     @Inject(method = "getSendOutPosition", at = @At("HEAD"), cancellable = true)

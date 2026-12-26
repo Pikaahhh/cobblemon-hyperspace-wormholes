@@ -17,10 +17,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-/**
- * The shadow on the ground where Cliff World's circling Pokemon will land. It gets smaller and darker as the
- * Pokemon comes down.
- */
+/** Draws the shadow on the ground where Cliff World's flying Pokemon will land. */
 public final class LandingShadow {
     private static final RenderType SHADOW = RenderType.entityShadow(ResourceLocation.withDefaultNamespace("textures/misc/shadow.png"));
     private static final double FADE_HEIGHT = 48;
@@ -60,7 +57,6 @@ public final class LandingShadow {
         corner(buffer, pose, x + radius, y, z + radius, 1, 1, alpha);
         corner(buffer, pose, x + radius, y, z - radius, 1, 0, alpha);
         buffers.endBatch(SHADOW);
-
     }
 
     private static void corner(VertexConsumer buffer, PoseStack.Pose pose, float x, float y, float z, float u, float v, float alpha) {

@@ -8,10 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * This has to run between Cobblemon making the slots and Showdown starting: the battle's opening runs inside
- * startBattle, so it's too late afterwards.
- */
+/** Sets how many slots each side has before a boss battle starts. */
 @Mixin(value = BattleRegistry.class, remap = false)
 public abstract class WaveSlotsMixin {
     @Inject(method = "startShowdown", at = @At(value = "INVOKE",

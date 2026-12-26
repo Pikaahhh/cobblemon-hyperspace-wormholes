@@ -19,12 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Plays a sound from the {@value UsumSounds#NAMESPACE} namespace at every battler matching entityCondition, if
- * the jar has those sounds.
- * {"type": "horizons_movefx:usum_sound", "sound": "se.c003b", "delay": 0.2,
- *   "volume": 1.0, "pitch": 1.76, "entityCondition": "q.entity.is_user == false"}
- */
+/** A move animation step that plays one of the extra move sounds. */
 public class UsumSoundKeyframe implements ActionEffectKeyframe, EntityConditionalActionEffectKeyframe {
     public static final String TYPE = "horizons_movefx:usum_sound";
     private static final float HEARING = 48;
@@ -46,33 +41,34 @@ public class UsumSoundKeyframe implements ActionEffectKeyframe, EntityConditiona
     @Override
     public CompletableFuture<Unit> play(ActionEffectContext context) {
         if (!UsumSounds.events().contains(sound)) return CompletableFuture.completedFuture(Unit.INSTANCE);
-        List<Entity> at = new ArrayList<>();
+        List<Entity> sources = new ArrayList<>();
         for (Object provider : context.getProviders()) {
             if (!(provider instanceof EntityProvider entities)) continue;
             boolean user = provider instanceof UsersProvider;
             for (Entity entity : entities.getEntities()) {
-                if (!at.contains(entity) && test(context, entity, user)) at.add(entity);
+                if (!sources.contains(entity) && test(context, entity, user)) sources.add(entity);
             }
         }
-        if (at.isEmpty()) return CompletableFuture.completedFuture(Unit.INSTANCE);
-        SoundEvent event = SoundEvent.createFixedRangeEvent(ResourceLocation.fromNamespaceAndPath(UsumSounds.NAMESPACE, sound), HEARING);
-        float vol = Mth.clamp(volume, 0, 4);
-        float pit = Mth.clamp(pitch, 0.5f, 2f);
-        Runnable playIt = () -> {
-            for (Entity entity : at) {
+        if (sources.isEmpty()) return CompletableFuture.completedFuture(Unit.INSTANCE);
+        SoundEvent event = SoundEvent.createFixedRangeEvent(ResourceLocation.fromNamespaceAndPath(UsumSounds.NAMESPACE, sound),
+                HEARING);
+        float clampedVolume = Mth.clamp(volume, 0, 4);
+        float clampedPitch = Mth.clamp(pitch, 0.5f, 2f);
+        Runnable playSounds = () -> {
+            for (Entity entity : sources) {
                 if (entity.isRemoved() || !(entity.level() instanceof ServerLevel level)) continue;
                 if (level.players().stream().anyMatch(p -> p != entity && !entity.broadcastToPlayer(p))) {
-                    level.playSound(null, entity, event, entity.getSoundSource(), vol, pit);
+                    level.playSound(null, entity, event, entity.getSoundSource(), clampedVolume, clampedPitch);
                     continue;
                 }
                 level.playSound(null, entity.getX(), entity.getY() + entity.getBbHeight() / 2, entity.getZ(), event,
-                        entity.getSoundSource(), vol, pit);
+                        entity.getSoundSource(), clampedVolume, clampedPitch);
             }
         };
         if (delay > 0) {
-            SchedulingFunctionsKt.delayedFuture(delay).thenRun(playIt);
+            SchedulingFunctionsKt.delayedFuture(delay).thenRun(playSounds);
         } else {
-            playIt.run();
+            playSounds.run();
         }
         return CompletableFuture.completedFuture(Unit.INSTANCE);
     }

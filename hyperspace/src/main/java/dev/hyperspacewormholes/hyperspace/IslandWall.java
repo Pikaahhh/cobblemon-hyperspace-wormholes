@@ -11,10 +11,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Finds a wall on the island for the way back, the same way spatial distortions pick theirs. If there isn't one
- * it raises a small earth bank.
- */
+/** Finds or builds a wall on the island for the portal back. */
 public class IslandWall {
     private static final int HEIGHT = 3;
     private static final int INSET = 4;
@@ -54,14 +51,14 @@ public class IslandWall {
             for (int dz = -REACH; dz <= REACH; dz++) {
                 if (!onIsland(centre, slot, dx, dz, INSET)) continue;
                 int x = centre.getX() + dx, z = centre.getZ() + dz;
-                double near = (x + 0.5 - nearX) * (x + 0.5 - nearX) + (z + 0.5 - nearZ) * (z + 0.5 - nearZ);
+                double distance = (x + 0.5 - nearX) * (x + 0.5 - nearX) + (z + 0.5 - nearZ) * (z + 0.5 - nearZ);
                 int ground = surface(level, x, z);
                 for (Direction facing : Direction.Plane.HORIZONTAL) {
                     if (surface(level, x - facing.getStepX(), z - facing.getStepZ()) < ground + HEIGHT) continue;
                     BlockPos spot = new BlockPos(x, ground, z);
                     if (!isWall(level, spot, facing)) continue;
-                    int floor = ahead(level, centre, slot, spot, facing);
-                    double score = (floor >= ROOMY ? 0 : 1.0E9) - floor * 1.0E5 + near;
+                    int clear = clearAhead(level, centre, slot, spot, facing);
+                    double score = (clear >= ROOMY ? 0 : 1.0E9) - clear * 1.0E5 + distance;
                     if (score >= bestScore) continue;
                     best = new Wall(spot, facing);
                     bestScore = score;
@@ -71,7 +68,7 @@ public class IslandWall {
         return best;
     }
 
-    private static int ahead(ServerLevel level, BlockPos centre, int slot, BlockPos spot, Direction facing) {
+    private static int clearAhead(ServerLevel level, BlockPos centre, int slot, BlockPos spot, Direction facing) {
         Direction side = facing.getClockWise();
         int columns = 0;
         for (int out = 1; out <= AHEAD; out++) {
@@ -97,7 +94,10 @@ public class IslandWall {
         for (int ahead = 0; ahead <= 1; ahead++) {
             BlockPos below = spot.relative(facing, ahead).below();
             BlockState floor = level.getBlockState(below);
-            if (!floor.getFluidState().isEmpty() || floor.is(BlockTags.LEAVES) || !floor.isFaceSturdy(level, below, Direction.UP)) return false;
+            if (!floor.getFluidState().isEmpty() || floor.is(BlockTags.LEAVES)
+                    || !floor.isFaceSturdy(level, below, Direction.UP)) {
+                return false;
+            }
         }
         for (int across = -1; across <= 1; across++) {
             for (int up = 0; up < HEIGHT; up++) {
@@ -106,10 +106,10 @@ public class IslandWall {
                 if (block.is(BlockTags.LEAVES) || !block.isFaceSturdy(level, back, facing)) return false;
             }
         }
-        return roomy(level, spot, facing);
+        return hasRoom(level, spot, facing);
     }
 
-    private static boolean roomy(ServerLevel level, BlockPos spot, Direction facing) {
+    private static boolean hasRoom(ServerLevel level, BlockPos spot, Direction facing) {
         Direction side = facing.getClockWise();
         AABB room = AABB.encapsulatingFullBlocks(spot.relative(side, -1),
                 spot.relative(side, 1).relative(facing).above(HEIGHT - 1)).deflate(1.0E-3);
@@ -119,12 +119,13 @@ public class IslandWall {
     private static Wall raise(ServerLevel level, Zones.Zone zone) {
         Direction facing = Direction.getNearest(zone.nx, 0, zone.nz);
         BlockPos spot = BlockPos.containing(zone.rx, zone.ry, zone.rz);
-        BlockState top = natural(level, spot.below()), fill = natural(level, spot.below(2));
+        BlockState top = natural(level, spot.below());
+        BlockState fill = natural(level, spot.below(2));
         if (top == null) top = fill;
         if (fill == null) fill = top;
         if (top == null) return null;
         BlockState floor = level.getBlockState(spot.below());
-        if (!floor.isFaceSturdy(level, spot.below(), Direction.UP) || !roomy(level, spot, facing)) return null;
+        if (!floor.isFaceSturdy(level, spot.below(), Direction.UP) || !hasRoom(level, spot, facing)) return null;
         Direction side = facing.getClockWise();
         for (int across = -1; across <= 1; across++) {
             for (int back = 1; back <= 2; back++) {

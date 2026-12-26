@@ -25,15 +25,12 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 
-/**
- * An Ultra Beast that waits down in its world and leaps up to the zone's spot when a player comes close. Its
- * animations are sent at full strength from the first frame, as Cobblemon's fade-in hides the landing.
- */
+/** An Ultra Beast that hides below its spot and leaps up when a player comes close. */
 public final class ZoneLeaps {
     private static final String TAG = "hyperspace_wormholes.leap";
     private static final Set<ResourceKey<Level>> WORLDS = Set.of(Wormholes.ULTRA_JUNGLE);
-    private static final double OUT = 24;
-    private static final double REVEAL = 7;
+    private static final double START_DISTANCE = 24;
+    private static final double REVEAL_RANGE = 7;
     private static final String GROUP = "_leap", JUMP = "jump", AIR = "air", LAND = "land";
     private static final int RUMBLE_TICKS = 60;
     private static final int CROUCH_TICKS = 14;
@@ -41,7 +38,7 @@ public final class ZoneLeaps {
     private static final int AIR_EVERY = 24;
     private static final int JUMP_LEAD = 13;
     private static final int ARMS_SEARCH = 12;
-    private static final double BACK = 2;
+    private static final double LAND_SHORT = 2;
     private static final int TAKE_OFF = RUMBLE_TICKS + CROUCH_TICKS;
 
     private static final class Leap {
@@ -49,7 +46,7 @@ public final class ZoneLeaps {
         final PokemonEntity entity;
         Vec3 spot;
         Vec3 from;
-        int leap = -1;
+        int ticks = -1;
 
         Leap(ServerLevel level, PokemonEntity entity, Vec3 spot) {
             this.level = level;
@@ -80,8 +77,8 @@ public final class ZoneLeaps {
         int x = Mth.floor(spot.x), z = Mth.floor(spot.z);
         for (int step = 0; step < 12; step++) {
             double angle = base + Math.toRadians(30 * ((step + 1) / 2) * (step % 2 == 0 ? 1 : -1));
-            x = Mth.floor(spot.x + Math.cos(angle) * OUT);
-            z = Mth.floor(spot.z + Math.sin(angle) * OUT);
+            x = Mth.floor(spot.x + Math.cos(angle) * START_DISTANCE);
+            z = Mth.floor(spot.z + Math.sin(angle) * START_DISTANCE);
             if (!zone.holdsAtOrBelow(x, level.getMaxBuildHeight(), z)) break;
         }
         level.getChunk(x >> 4, z >> 4);
@@ -93,12 +90,12 @@ public final class ZoneLeaps {
         entity.setNoAi(true);
         entity.addTag(TAG);
         level.addFreshEntity(entity);
-        if (WAITING.stream().noneMatch(l -> l.entity == entity)) WAITING.add(new Leap(level, entity, spot));
+        if (WAITING.stream().noneMatch(leap -> leap.entity == entity)) WAITING.add(new Leap(level, entity, spot));
     }
 
     private static void onLoad(Entity entity, ServerLevel level) {
         if (!(entity instanceof PokemonEntity pokemon) || !pokemon.getTags().contains(TAG)
-                || WAITING.stream().anyMatch(l -> l.entity == pokemon)) return;
+                || WAITING.stream().anyMatch(leap -> leap.entity == pokemon)) return;
         Zone zone = UltraZones.of(level);
         if (zone == null || !waits(level)) {
             pokemon.removeTag(TAG);
@@ -110,27 +107,27 @@ public final class ZoneLeaps {
 
     private static void tick(MinecraftServer server) {
         for (Iterator<Leap> it = WAITING.iterator(); it.hasNext(); ) {
-            Leap l = it.next();
-            if (l.entity.isRemoved() || l.entity.level() != l.level) {
+            Leap leap = it.next();
+            if (leap.entity.isRemoved() || leap.entity.level() != leap.level) {
                 it.remove();
                 continue;
             }
-            if (l.leap < 0) {
-                Player near = OwnEncounters.nearest(l.entity, l.level, l.spot, REVEAL);
+            if (leap.ticks < 0) {
+                Player near = OwnEncounters.nearest(leap.entity, leap.level, leap.spot, REVEAL_RANGE);
                 if (near == null) continue;
-                l.leap = 0;
-                l.from = l.entity.position();
-                l.spot = landing(l.level, l.spot, l.from);
-                OwnEncounters.only(l.entity, () -> WormholeSounds.rumble(l.level, l.from));
+                leap.ticks = 0;
+                leap.from = leap.entity.position();
+                leap.spot = landing(leap.level, leap.spot, leap.from);
+                OwnEncounters.runForOwner(leap.entity, () -> WormholeSounds.rumble(leap.level, leap.from));
             }
-            l.leap++;
-            if (l.leap == RUMBLE_TICKS) WormholeSounds.cry(l.entity);
-            if (l.leap == TAKE_OFF + 1 - JUMP_LEAD) animate(l.entity, JUMP);
-            if (l.leap <= TAKE_OFF) continue;
-            if (l.leap == TAKE_OFF + 1) l.entity.setNoGravity(true);
-            if ((l.leap - TAKE_OFF - 1) % AIR_EVERY == 0) animate(l.entity, AIR);
-            if (move(l, l.leap - TAKE_OFF)) {
-                land(l);
+            leap.ticks++;
+            if (leap.ticks == RUMBLE_TICKS) WormholeSounds.cry(leap.entity);
+            if (leap.ticks == TAKE_OFF + 1 - JUMP_LEAD) animate(leap.entity, JUMP);
+            if (leap.ticks <= TAKE_OFF) continue;
+            if (leap.ticks == TAKE_OFF + 1) leap.entity.setNoGravity(true);
+            if ((leap.ticks - TAKE_OFF - 1) % AIR_EVERY == 0) animate(leap.entity, AIR);
+            if (move(leap, leap.ticks - TAKE_OFF)) {
+                land(leap);
                 it.remove();
             }
         }
@@ -146,7 +143,8 @@ public final class ZoneLeaps {
             if (high == null && blocked(level, alongX ? x : x + d, y, alongX ? z + d : z)) high = (alongX ? z : x) + d;
         }
         double across = low != null && high != null ? (low + 1 + high) / 2.0 : (alongX ? spot.z : spot.x);
-        Vec3 at = alongX ? new Vec3(spot.x - forward * BACK, spot.y, across) : new Vec3(across, spot.y, spot.z - forward * BACK);
+        Vec3 at = alongX ? new Vec3(spot.x - forward * LAND_SHORT, spot.y, across)
+                : new Vec3(across, spot.y, spot.z - forward * LAND_SHORT);
         BlockPos under = BlockPos.containing(at.x, at.y - 0.5, at.z);
         if (level.getBlockState(under).getCollisionShape(level, under).isEmpty()
                 || blocked(level, Mth.floor(at.x), y, Mth.floor(at.z))) return spot;
@@ -161,24 +159,28 @@ public final class ZoneLeaps {
         return false;
     }
 
-    private static boolean move(Leap l, int ticks) {
-        int length = Math.max(1, (int) Math.ceil(l.from.distanceTo(l.spot) / LEAP_SPEED));
+    private static boolean move(Leap leap, int ticks) {
+        int length = Math.max(1, (int) Math.ceil(leap.from.distanceTo(leap.spot) / LEAP_SPEED));
         double t = Math.min(1, ticks / (double) length);
-        double arc = Math.max(4, 0.3 * (l.spot.y - l.from.y) + 6);
-        WildsShadows.place(l.entity, l.from.lerp(l.spot, t).add(0, arc * 4 * t * (1 - t), 0), WildsShadows.facing(l.from, l.spot));
+        double arc = Math.max(4, 0.3 * (leap.spot.y - leap.from.y) + 6);
+        Vec3 at = leap.from.lerp(leap.spot, t).add(0, arc * 4 * t * (1 - t), 0);
+        WildsShadows.place(leap.entity, at, WildsShadows.facing(leap.from, leap.spot));
         return t >= 1;
     }
 
-    private static void land(Leap l) {
-        OwnEncounters.only(l.entity, () -> {
-            l.level.playSound(null, l.spot.x, l.spot.y, l.spot.z, SoundEvents.GENERIC_BIG_FALL, SoundSource.NEUTRAL, 2f, 0.7f);
-            l.level.sendParticles(ParticleTypes.POOF, l.spot.x, l.spot.y + 0.2, l.spot.z, 24, 0.9, 0.1, 0.9, 0.06);
+    private static void land(Leap leap) {
+        OwnEncounters.runForOwner(leap.entity, () -> {
+            leap.level.playSound(null, leap.spot.x, leap.spot.y, leap.spot.z, SoundEvents.GENERIC_BIG_FALL,
+                    SoundSource.NEUTRAL, 2f, 0.7f);
+            leap.level.sendParticles(ParticleTypes.POOF, leap.spot.x, leap.spot.y + 0.2, leap.spot.z,
+                    24, 0.9, 0.1, 0.9, 0.06);
         });
-        Player look = OwnEncounters.nearest(l.entity, l.level, l.spot, -1);
-        WildsShadows.place(l.entity, l.spot, look != null ? WildsShadows.facing(l.spot, look.position()) : l.entity.getYRot());
-        l.entity.setNoGravity(false);
-        l.entity.removeTag(TAG);
-        animate(l.entity, LAND);
+        Player look = OwnEncounters.nearest(leap.entity, leap.level, leap.spot, -1);
+        float yaw = look != null ? WildsShadows.facing(leap.spot, look.position()) : leap.entity.getYRot();
+        WildsShadows.place(leap.entity, leap.spot, yaw);
+        leap.entity.setNoGravity(false);
+        leap.entity.removeTag(TAG);
+        animate(leap.entity, LAND);
     }
 
     private static void animate(PokemonEntity entity, String animation) {

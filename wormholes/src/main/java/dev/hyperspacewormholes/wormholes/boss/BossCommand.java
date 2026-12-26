@@ -1,10 +1,15 @@
 package dev.hyperspacewormholes.wormholes.boss;
 
+import com.cobblemon.mod.common.Cobblemon;
+import com.cobblemon.mod.common.api.moves.MoveTemplate;
+import com.cobblemon.mod.common.api.moves.Moves;
 import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
+import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -12,6 +17,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.network.BossCameraCopyPayload;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -20,6 +26,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -29,12 +36,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
-/** The /boss commands. Some are only there with Wormholes.TEST_COMMANDS. */
+/** The /boss commands for spawning, changing and removing bosses. */
 public final class BossCommand {
     private BossCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("boss").requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("boss")
+                .requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("spawn")
                         .executes(ctx -> fail(ctx, "A boss name is required."))
                         .then(Commands.argument("bossName", StringArgumentType.greedyString())
@@ -47,7 +55,8 @@ public final class BossCommand {
                         .executes(ctx -> fail(ctx, "A boss is required."))
                         .then(Commands.argument("selector", EntityArgument.entities())
                                 .executes(ctx -> fail(ctx, "A percentage is required."))
-                                .then(Commands.argument("percentage", DoubleArgumentType.doubleArg()).executes(BossCommand::setHp))));
+                                .then(Commands.argument("percentage", DoubleArgumentType.doubleArg()).executes(BossCommand::setHp))))
+                .then(Commands.literal("camera").executes(BossCommand::camera));
         if (Wormholes.TEST_COMMANDS) {
             root.then(Commands.literal("spawnProperties").then(Commands.argument("properties", StringArgumentType.greedyString())
                             .executes(BossCommand::spawn)))
@@ -67,7 +76,7 @@ public final class BossCommand {
                                     .executes(ctx -> autoplay(ctx, EntityArgument.getPlayer(ctx, "except"))))))
                     .then(Commands.literal("ohkotest").then(Commands.argument("on", BoolArgumentType.bool())
                             .executes(BossCommand::ohkoTest)))
-                    .then(Commands.literal("moves").then(Commands.argument("slot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 6))
+                    .then(Commands.literal("moves").then(Commands.argument("slot", IntegerArgumentType.integer(1, 6))
                             .then(Commands.argument("moves", StringArgumentType.greedyString()).executes(BossCommand::moves))));
         }
         dispatcher.register(root);
@@ -88,11 +97,7 @@ public final class BossCommand {
         if (player == null) return fail(ctx, "This command can only be run by a player.");
         BossDef def = BossDefs.find(StringArgumentType.getString(ctx, "bossName").trim().toLowerCase(Locale.ROOT));
         if (def == null) return fail(ctx, "Could not find a boss that fit that title.");
-        double perTrainer = def.hpPerTrainer > 0 ? def.hpPerTrainer : BossConfig.get().hpPerTrainer;
-        List<BossDef.Variant> variants = new ArrayList<>(def.variants.values());
-        String variant = variants.isEmpty() ? "" : variants.get(player.getRandom().nextInt(variants.size())).properties();
-        String properties = String.join(" ", def.spawnSpecies, def.properties, variant).trim();
-        return place(ctx, player, def, properties, perTrainer, def.scale > 0 ? def.scale : BossConfig.get().scale);
+        return spawned(ctx, Bosses.spawn(player.serverLevel(), def, ahead(player), player.getYRot() + 180f));
     }
 
     private static @Nullable Entity selected(CommandContext<CommandSourceStack> ctx, String name) throws CommandSyntaxException {
@@ -129,24 +134,28 @@ public final class BossCommand {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         List<String> words = new ArrayList<>(Arrays.asList(StringArgumentType.getString(ctx, "properties").trim().split("\\s+")));
         List<Double> numbers = new ArrayList<>();
-        while (words.size() > 1 && numbers.size() < 2 && isNumber(words.getLast())) numbers.addFirst(Double.parseDouble(words.removeLast()));
+        while (words.size() > 1 && numbers.size() < 2 && isNumber(words.getLast())) {
+            numbers.addFirst(Double.parseDouble(words.removeLast()));
+        }
         BossDef def = words.size() == 1 ? BossDefs.find(words.getFirst()) : null;
         String properties = def != null ? null : String.join(" ", words);
         if (def == null) def = BossDef.empty(Wormholes.id("custom"));
-        double perTrainer = !numbers.isEmpty() ? numbers.getFirst() : def.hpPerTrainer > 0 ? def.hpPerTrainer : BossConfig.get().hpPerTrainer;
-        float scale = numbers.size() >= 2 ? numbers.get(1).floatValue() : def.scale > 0 ? def.scale : BossConfig.get().scale;
+        double perTrainer = def.hpPerTrainer > 0 ? def.hpPerTrainer : BossConfig.get().hpPerTrainer;
+        if (!numbers.isEmpty()) perTrainer = numbers.getFirst();
+        float scale = def.scale > 0 ? def.scale : BossConfig.get().scale;
+        if (numbers.size() >= 2) scale = numbers.get(1).floatValue();
         if (perTrainer <= 0 || scale <= 0) {
             return fail(ctx, "The HP multiplier and scale must be above 0.");
         }
-        return place(ctx, player, def, properties, perTrainer, scale);
+        return spawned(ctx, Bosses.spawn(player.serverLevel(), def, properties, ahead(player), player.getYRot() + 180f,
+                perTrainer, scale, null));
     }
 
-    private static int place(CommandContext<CommandSourceStack> ctx, ServerPlayer player, BossDef def, @Nullable String properties,
-                             double perTrainer, float scale) {
-        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
-        Vec3 at = player.position().add(look.scale(4));
-        float yaw = player.getYRot() + 180f;
-        PokemonEntity entity = Bosses.spawn(player.serverLevel(), def, properties, at, yaw, perTrainer, scale, null);
+    private static Vec3 ahead(ServerPlayer player) {
+        return player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(4));
+    }
+
+    private static int spawned(CommandContext<CommandSourceStack> ctx, @Nullable PokemonEntity entity) {
         if (entity == null) return fail(ctx, "That boss could not be spawned.");
         Boss boss = Bosses.of(entity);
         ctx.getSource().sendSuccess(() -> Component.literal("Spawned boss " + (boss != null ? boss.describe() : "")), true);
@@ -174,7 +183,7 @@ public final class BossCommand {
 
     private static int remove(CommandContext<CommandSourceStack> ctx, boolean all) {
         int removed = 0;
-        Boss nearest = all ? null : nearest(ctx.getSource().getPosition(), 64);
+        Boss nearest = all ? null : nearest(ctx, ctx.getSource().getPosition(), 64);
         for (Boss boss : Bosses.all()) {
             if (!all && boss != nearest) continue;
             boss.entity.discard();
@@ -188,7 +197,7 @@ public final class BossCommand {
     private static int join(CommandContext<CommandSourceStack> ctx, Collection<ServerPlayer> players) {
         int joined = 0;
         for (ServerPlayer player : players) {
-            Boss boss = nearest(player.position(), 128);
+            Boss boss = nearest(ctx, player.position(), 128);
             if (boss == null || boss.entity.level() != player.level()) {
                 ctx.getSource().sendFailure(Component.literal("No boss near " + player.getName().getString() + "."));
                 continue;
@@ -208,12 +217,43 @@ public final class BossCommand {
 
     private static int defs(CommandContext<CommandSourceStack> ctx) {
         List<String> ids = BossDefs.ids().stream().map(Object::toString).toList();
-        ctx.getSource().sendSuccess(() -> Component.literal(ids.isEmpty() ? "No boss definitions." : "Boss definitions: " + String.join(", ", ids)), false);
+        String text = ids.isEmpty() ? "No boss definitions." : "Boss definitions: " + String.join(", ", ids);
+        ctx.getSource().sendSuccess(() -> Component.literal(text), false);
         return ids.size();
     }
 
+    private static int camera(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        Boss boss = nearest(ctx, player.position(), 128);
+        if (boss == null) return fail(ctx, "Could not find a boss nearby.");
+        Vec3 at = boss.entity.position(), front = Vec3.ZERO;
+        for (ServerPlayer trainer : boss.players()) front = front.add(trainer.position().subtract(at));
+        if (front.horizontalDistanceSqr() < 1e-4) {
+            front = Vec3.directionFromRotation(0, boss.entity.getYRot());
+        } else {
+            front = new Vec3(front.x, 0, front.z).normalize();
+        }
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = eye.add(player.getLookAngle().scale(Math.max(1, eye.subtract(at).horizontalDistance())));
+        String position = coordinates(at, front, eye);
+        String json = String.format(Locale.ROOT, "\"camera\": {\"position\": [%s], \"look\": [%s], \"fov\": %.0f}",
+                position, coordinates(at, front, look), BossCamera.FOV);
+        PacketDistributor.sendToPlayer(player, new BossCameraCopyPayload(json));
+        ctx.getSource().sendSuccess(() -> Component.literal("Copied camera location to clipboard. (" + position + ")"), false);
+        return 1;
+    }
+
+    private static String coordinates(Vec3 boss, Vec3 front, Vec3 point) {
+        Vec3 offset = point.subtract(boss);
+        return round(offset.x * front.z - offset.z * front.x) + ", " + round(offset.y) + ", " + round(offset.x * front.x + offset.z * front.z);
+    }
+
+    private static double round(double value) {
+        return Math.round(value * 100) / 100.0;
+    }
+
     private static int hp(CommandContext<CommandSourceStack> ctx) {
-        Boss boss = nearest(ctx.getSource().getPosition(), 128);
+        Boss boss = nearest(ctx, ctx.getSource().getPosition(), 128);
         if (boss == null) {
             ctx.getSource().sendFailure(Component.literal("No boss near."));
             return 0;
@@ -231,22 +271,22 @@ public final class BossCommand {
         return 1;
     }
 
-    /** For testing: replaces a party Pokemon's moves, learnset or not. */
     private static int moves(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
-        int slot = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "slot");
-        com.cobblemon.mod.common.pokemon.Pokemon pokemon = com.cobblemon.mod.common.Cobblemon.INSTANCE.getStorage().getParty(player).get(slot - 1);
+        int slot = IntegerArgumentType.getInteger(ctx, "slot");
+        Pokemon pokemon = Cobblemon.INSTANCE.getStorage().getParty(player).get(slot - 1);
         if (pokemon == null) return fail(ctx, "No Pokemon in slot " + slot + ".");
-        List<com.cobblemon.mod.common.api.moves.MoveTemplate> templates = new ArrayList<>();
+        List<MoveTemplate> templates = new ArrayList<>();
         for (String name : StringArgumentType.getString(ctx, "moves").split("[ ,]+")) {
-            com.cobblemon.mod.common.api.moves.MoveTemplate template = com.cobblemon.mod.common.api.moves.Moves.INSTANCE.getByName(name.toLowerCase(Locale.ROOT));
+            MoveTemplate template = Moves.INSTANCE.getByName(name.toLowerCase(Locale.ROOT));
             if (template == null) return fail(ctx, "Unknown move " + name + ".");
             templates.add(template);
         }
         if (templates.isEmpty() || templates.size() > 4) return fail(ctx, "Give 1 to 4 moves.");
         pokemon.getMoveSet().clear();
         for (int i = 0; i < templates.size(); i++) pokemon.getMoveSet().setMove(i, templates.get(i).create());
-        Wormholes.LOGGER.debug("[boss] test moves for {}: {}", pokemon.getSpecies().getName(), pokemon.getMoveSet().getMoves().stream().map(m -> m.getName()).toList());
+        Wormholes.LOGGER.debug("[boss] test moves for {}: {}", pokemon.getSpecies().getName(),
+                pokemon.getMoveSet().getMoves().stream().map(m -> m.getName()).toList());
         ctx.getSource().sendSuccess(() -> Component.literal("Set the moves of " + pokemon.getSpecies().getName() + "."), true);
         return 1;
     }
@@ -255,18 +295,20 @@ public final class BossCommand {
         boolean on = BoolArgumentType.getBool(ctx, "on");
         String live = ShowdownPool.ohkoTest(on);
         Wormholes.LOGGER.debug("[boss] ohko test {}: {}", on ? "on" : "off", live);
-        ctx.getSource().sendSuccess(() -> Component.literal("One-hit KO test " + (on ? "on (still banned, but always hit)" : "off") + ": " + live), true);
+        String state = on ? "on (still banned, but always hit)" : "off";
+        ctx.getSource().sendSuccess(() -> Component.literal("One-hit KO test " + state + ": " + live), true);
         return 1;
     }
 
-    private static @Nullable Boss nearest(Vec3 from, double range) {
+    private static @Nullable Boss nearest(CommandContext<CommandSourceStack> ctx, Vec3 from, double range) {
         Boss best = null;
         double bestDistance = range * range;
         for (Boss boss : Bosses.all()) {
-            double d = boss.entity.position().distanceToSqr(from);
-            if (d <= bestDistance) {
+            if (boss.level != ctx.getSource().getLevel()) continue;
+            double distance = boss.entity.position().distanceToSqr(from);
+            if (distance <= bestDistance) {
                 best = boss;
-                bestDistance = d;
+                bestDistance = distance;
             }
         }
         return best;

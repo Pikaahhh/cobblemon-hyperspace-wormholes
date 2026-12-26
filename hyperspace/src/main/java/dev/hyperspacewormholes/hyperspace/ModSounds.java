@@ -8,6 +8,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.List;
 
+/** Registers the Hyperspace music and sounds. */
 public class ModSounds {
     private static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, Hyperspace.MOD_ID);
     public static final List<SoundEvent> HYPERSPACE_SONGS = List.of(register("music.hyperspace"), register("music.dream_az"),

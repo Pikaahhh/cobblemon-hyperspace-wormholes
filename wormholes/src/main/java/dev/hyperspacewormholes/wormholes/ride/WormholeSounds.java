@@ -13,13 +13,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * Wormhole sounds, and the cries of what comes out. Cobblemon's cry only plays a model's cry animation, which is
- * silent for models without one, so the cry's sound is sent as well.
- */
+/** Plays wormhole sounds, and the cries of the Pokemon that come out. */
 public final class WormholeSounds {
     private static final double HEARD_WITHIN = 128;
-    private static final double TOWARD = 4;
+    private static final double FAR_SOUND_DISTANCE = 4;
     private static final float QUIETEST = 0.3f;
     private static final double CRY_HEARD_WITHIN = 96;
     private static final double RUMBLE_HEARD_WITHIN = 160;
@@ -40,7 +37,7 @@ public final class WormholeSounds {
         SoundEvent cry = SoundEvent.createVariableRangeEvent(
                 ResourceLocation.fromNamespaceAndPath(species.getNamespace(), "pokemon." + species.getPath() + ".cry"));
         if (entity.level() instanceof ServerLevel level) {
-            OwnEncounters.only(entity, () -> send(level, Holder.direct(cry), entity.getEyePosition(), 1.5f, 1f, CRY_HEARD_WITHIN));
+            OwnEncounters.runForOwner(entity, () -> send(level, Holder.direct(cry), entity.getEyePosition(), 1.5f, 1f, CRY_HEARD_WITHIN));
         }
     }
 
@@ -55,7 +52,7 @@ public final class WormholeSounds {
             Vec3 from = at;
             float loudness = volume;
             if (ear.distanceTo(at) > earshot) {
-                from = ear.add(at.subtract(ear).normalize().scale(TOWARD));
+                from = ear.add(at.subtract(ear).normalize().scale(FAR_SOUND_DISTANCE));
                 loudness = Mth.lerp((float) (across / heardWithin), 1f, QUIETEST);
             }
             player.connection.send(new ClientboundSoundPacket(sound, SoundSource.NEUTRAL, from.x, from.y, from.z, loudness, pitch, seed));

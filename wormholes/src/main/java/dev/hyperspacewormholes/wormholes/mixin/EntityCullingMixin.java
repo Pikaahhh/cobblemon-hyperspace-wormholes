@@ -14,7 +14,7 @@ import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Some of our entities are drawn far outside their hitbox, so the frustum test and culling mods would drop them. */
+/** Stops our oversized or distant entities from being culled. */
 @Mixin(EntityRenderer.class)
 public abstract class EntityCullingMixin {
     @ModifyExpressionValue(method = "shouldRender", at = @At(value = "FIELD",

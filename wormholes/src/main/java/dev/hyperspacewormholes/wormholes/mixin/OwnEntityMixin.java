@@ -11,21 +11,21 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Only its player hears their own Pokemon or bumps into it. */
+/** Stops other players from hearing or bumping into a player's own Pokemon. */
 @Mixin(Entity.class)
 public abstract class OwnEntityMixin {
     @WrapMethod(method = "playSound(Lnet/minecraft/sounds/SoundEvent;FF)V")
     private void hyperspace_wormholes$heard(SoundEvent sound, float volume, float pitch, Operation<Void> original) {
-        OwnEncounters.only((Entity) (Object) this, () -> original.call(sound, volume, pitch));
+        OwnEncounters.runForOwner((Entity) (Object) this, () -> original.call(sound, volume, pitch));
     }
 
     @Inject(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$noPush(Entity other, CallbackInfo ci) {
-        if (OwnEncounters.apart((Entity) (Object) this, other)) ci.cancel();
+        if (OwnEncounters.cannotInteract((Entity) (Object) this, other)) ci.cancel();
     }
 
     @Inject(method = "canCollideWith", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$noCollision(Entity other, CallbackInfoReturnable<Boolean> cir) {
-        if (OwnEncounters.apart((Entity) (Object) this, other)) cir.setReturnValue(false);
+        if (OwnEncounters.cannotInteract((Entity) (Object) this, other)) cir.setReturnValue(false);
     }
 }

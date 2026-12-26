@@ -6,11 +6,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 
-/**
- * A game model as a grid of blocks, one byte a cell, indexed (x * sy + y) * sz + z. 0 is air and the rest are a
- * palette index plus 1. It's stored as a vanilla structure template, with the size and origin in
- * &lt;name&gt;.dat.
- */
+/** A model stored as a grid of blocks. */
 record BlockTemplate(int sx, int sy, int sz, int ox, int oy, int oz, byte[] cells) {
     static final byte AIR = 0;
 
@@ -31,7 +27,7 @@ record BlockTemplate(int sx, int sy, int sz, int ox, int oy, int oz, byte[] cell
     }
 
     private void write(DataOutputStream out) throws IOException {
-        for (int v : new int[]{sx, sy, sz, ox, oy, oz}) out.writeInt(v);
+        for (int value : new int[]{sx, sy, sz, ox, oy, oz}) out.writeInt(value);
         out.write(cells);
     }
 
@@ -51,13 +47,12 @@ record BlockTemplate(int sx, int sy, int sz, int ox, int oy, int oz, byte[] cell
         return Math.max(Math.max(ox, sx - 1 - ox), Math.max(oz, sz - 1 - oz)) + 1;
     }
 
-    /** The column (x * sz + z) that world column wx, wz falls in, or -1 outside it. turns is in quarter turns. */
     static int local(int wx, int wz, int x, int z, int turns, boolean mirror, int ox, int oz, int sx, int sz) {
         int dx = wx - x, dz = wz - z;
         for (int i = 0; i < turns; i++) {
-            int r = dz;
-            dz = -dx;
-            dx = r;
+            int oldDx = dx;
+            dx = dz;
+            dz = -oldDx;
         }
         if (mirror) dx = -dx;
         int tx = ox + dx, tz = oz + dz;

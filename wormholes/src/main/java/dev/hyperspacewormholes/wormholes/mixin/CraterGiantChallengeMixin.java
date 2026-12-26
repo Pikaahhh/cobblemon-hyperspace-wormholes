@@ -10,10 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * Cobblemon only starts a battle within battleWildMaxDistance, and the giant Celesteela's body is further than
- * that from the end of the walk. CraterGiantReachMixin is the client's half.
- */
+/** Lets players challenge the giant Celesteela from further away. */
 @Mixin(value = ChallengeHandler.class, remap = false)
 public abstract class CraterGiantChallengeMixin {
     @WrapOperation(method = "handle",

@@ -5,6 +5,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
+/** Gives access to a block display's block. */
 @Mixin(Display.BlockDisplay.class)
 public interface BlockDisplayAccessor {
     @Invoker("setBlockState")

@@ -19,7 +19,6 @@ import java.util.UUID;
 /** Starting a battle with a boss joins its fight instead. */
 @Mixin(BattleBuilder.class)
 public abstract class BossJoinMixin {
-    // the other overloads end up in this one, the first in the class
     @Inject(method = "pve", at = @At("HEAD"), cancellable = true, remap = false)
     private void hyperspace_wormholes$joinBoss(ServerPlayer player, PokemonEntity entity, UUID lead, BattleFormat format, boolean clone,
             boolean heal, float flee, PartyStore party, CallbackInfoReturnable<BattleStartResult> cir) {

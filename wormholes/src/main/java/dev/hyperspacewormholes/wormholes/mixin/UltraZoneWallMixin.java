@@ -9,10 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * An invisible wall at the edge of a zone. The part of a move that would cross it is dropped, so players slide
- * along it. Anyone already outside moves freely until UltraZones brings them back.
- */
+/** Stops players from walking through the edge of a zone. */
 @Mixin(Entity.class)
 public abstract class UltraZoneWallMixin {
     @Inject(method = "collide", at = @At("RETURN"), cancellable = true)
@@ -21,7 +18,16 @@ public abstract class UltraZoneWallMixin {
         Zone zone = UltraZones.of(self.level());
         if (zone == null || !UltraZones.walled(self)) return;
         Vec3 pos = self.position(), move = cir.getReturnValue();
-        if (!UltraZones.allows(zone, self, pos.x, pos.y, pos.z) || UltraZones.allows(zone, self, pos.x + move.x, pos.y + move.y, pos.z + move.z)) return;
+        if (zone.walls() != null) {
+            if (!zone.walls().isEmpty() && !(zone.custom() && UltraZones.building(self))) {
+                double halfWidth = Math.min(self.getBbWidth() / 2, zone.custom() ? 1 : 0.3);
+                Vec3 allowed = zone.stop(pos, move, halfWidth, self.getBbHeight());
+                cir.setReturnValue(UltraZones.keepGrounded(self, pos, allowed));
+            }
+            return;
+        }
+        if (!UltraZones.allows(zone, self, pos.x, pos.y, pos.z)) return;
+        if (UltraZones.allows(zone, self, pos.x + move.x, pos.y + move.y, pos.z + move.z)) return;
         double dy = move.y > 0 ? Math.min(move.y, Math.max(0, zone.ceiling() - pos.y)) : move.y;
         double y = pos.y + dy;
         double dx = UltraZones.allows(zone, self, pos.x + move.x, y, pos.z) ? move.x : 0;

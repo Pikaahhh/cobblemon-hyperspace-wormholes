@@ -18,7 +18,6 @@ public abstract class BossTileMixin {
                                                    boolean left, int rank, PokedexEntryProgress dexState, boolean hasCommand,
                                                    boolean isHovered, boolean isCompact, CallbackInfo ci) {
         if (!left && BossHud.hidesOpponentTiles()) {
-            // the animations also swap a new Pokemon into its slot, so they still have to run
             pokemon.animate(tickDelta);
             ci.cancel();
         }

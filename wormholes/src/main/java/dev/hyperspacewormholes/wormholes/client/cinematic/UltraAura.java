@@ -30,10 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The gold sparks round a powered-up Ultra Necrozma. They start from points on its posed model, so they follow
- * its pose.
- */
+/** The gold sparks around a powered-up Ultra Necrozma. */
 public final class UltraAura {
     private static final int SPARKS = 110, CUBE_STEP = 2, STEPS = 7;
     private static final double RISE = 0.2, PIXEL = 0.011;
@@ -102,7 +99,8 @@ public final class UltraAura {
             if (!((Object) top.getValue() instanceof ModelPart part)) continue;
             part.visit(pose, (p, path, index, cube) -> {
                 if (count[0]++ % CUBE_STEP != 0) return;
-                p.pose().transformPosition((cube.minX + cube.maxX) / 32f, (cube.minY + cube.maxY) / 32f, (cube.minZ + cube.maxZ) / 32f, centre);
+                p.pose().transformPosition((cube.minX + cube.maxX) / 32f, (cube.minY + cube.maxY) / 32f,
+                        (cube.minZ + cube.maxZ) / 32f, centre);
                 points.add(at.add(centre.x, centre.y, centre.z));
                 box[0] = Math.min(box[0], centre.y);
                 box[1] = Math.max(box[1], centre.y);
@@ -150,11 +148,11 @@ public final class UltraAura {
         MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
         VertexConsumer buffer = buffers.getBuffer(type);
         for (float[] q : quads) {
-            float h = q[3];
+            float half = q[3];
             for (int v = 0; v < 8; v++) {
-                float[] k = CORNERS[v < 4 ? v : 7 - v];
-                buffer.addVertex(q[0] + (rx * k[0] + ux * k[1]) * h, q[1] + (ry * k[0] + uy * k[1]) * h,
-                        q[2] + (rz * k[0] + uz * k[1]) * h).setColor(q[4], q[5], q[6], 0.9f);
+                float[] corner = CORNERS[v < 4 ? v : 7 - v];
+                buffer.addVertex(q[0] + (rx * corner[0] + ux * corner[1]) * half, q[1] + (ry * corner[0] + uy * corner[1]) * half,
+                        q[2] + (rz * corner[0] + uz * corner[1]) * half).setColor(q[4], q[5], q[6], 0.9f);
             }
         }
         buffers.endBatch(type);

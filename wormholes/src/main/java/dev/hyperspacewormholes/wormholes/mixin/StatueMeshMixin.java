@@ -11,12 +11,14 @@ import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
+/** Draws the Ultra Plant's statues from their saved meshes. */
 @Mixin(EntityRenderDispatcher.class)
 public abstract class StatueMeshMixin {
     @WrapOperation(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
     private void hyperspace_wormholes$keptMesh(EntityRenderer<Entity> renderer, Entity entity, float yaw, float partialTick,
                                                PoseStack pose, MultiBufferSource buffers, int light, Operation<Void> original) {
-        if (!StatueMeshes.draw(entity, pose, light, source -> original.call(renderer, entity, yaw, partialTick, new PoseStack(), source, light))) {
+        if (!StatueMeshes.draw(entity, pose, light,
+                source -> original.call(renderer, entity, yaw, partialTick, new PoseStack(), source, light))) {
             original.call(renderer, entity, yaw, partialTick, pose, buffers, light);
         }
     }

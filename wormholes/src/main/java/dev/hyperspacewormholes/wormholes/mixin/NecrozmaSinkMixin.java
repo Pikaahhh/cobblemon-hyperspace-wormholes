@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Lowers only the drawn model into the floor, so nothing that places the entity can undo it. */
+/** Lowers Necrozma's model into the floor during its scene. */
 @Mixin(LivingEntityRenderer.class)
 public abstract class NecrozmaSinkMixin {
     @Inject(method = "setupRotations(Lnet/minecraft/world/entity/LivingEntity;Lcom/mojang/blaze3d/vertex/PoseStack;FFFF)V",

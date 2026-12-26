@@ -8,7 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 import java.util.List;
 
-/** The moves a trainer can't use in this fight, as Showdown ids. Empty once they stop fighting it. */
+/** Tells a trainer which moves are banned in their boss fight. */
 public record BossBanPayload(List<String> moves) implements CustomPacketPayload {
     public static final Type<BossBanPayload> TYPE = new Type<>(Wormholes.id("boss_ban"));
     public static final StreamCodec<ByteBuf, BossBanPayload> CODEC = StreamCodec.composite(

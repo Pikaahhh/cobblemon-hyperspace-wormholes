@@ -15,11 +15,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The people in one zone, from data/NAMESPACE/zone_trainers/NAME.json. Positions are in game units, and
- * "transform" turns them into blocks: world = game / scale + offset, repeated every "repeat" blocks like the
- * zones.
- */
+/** The trainers in one zone, from data/&lt;namespace&gt;/zone_trainers/&lt;name&gt;.json. */
 public record ZoneTrainerFile(ResourceLocation file, ResourceKey<Level> dimension, double scale, Vec3 offset, int repeat,
                               List<Person> people) {
     public record Lines(String before, String defeat, String after, String talk) {}
@@ -62,7 +58,6 @@ public record ZoneTrainerFile(ResourceLocation file, ResourceKey<Level> dimensio
         return lines.has(key) ? GsonHelper.getAsString(lines, key) : null;
     }
 
-    /** In the zone's first copy, in blocks. */
     public Vec3 world(Person person) {
         return person.game().scale(1 / scale).add(offset);
     }
@@ -75,7 +70,6 @@ public record ZoneTrainerFile(ResourceLocation file, ResourceKey<Level> dimensio
         return gameUnits / scale;
     }
 
-    /** The offset from the zone's first copy to the one nearest x, z. */
     public Vec3 copyNear(Vec3 home, double x, double z) {
         if (repeat <= 0) return Vec3.ZERO;
         return new Vec3(Math.round((x - home.x) / repeat) * (double) repeat, 0, Math.round((z - home.z) / repeat) * (double) repeat);

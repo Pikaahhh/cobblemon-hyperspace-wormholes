@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+/** Works out how effective a move is against a Pokemon's types. */
 public class TypeChart {
     private static final Map<String, Map<String, Double>> CHART = new HashMap<>();
 

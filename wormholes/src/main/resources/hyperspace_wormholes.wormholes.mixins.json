@@ -9,6 +9,7 @@
     "CraterGiantChallengeMixin",
     "EntitySectionSnapshotMixin",
     "StatueTrackingMixin",
+    "UltraWallFloorMixin",
     "UltraZoneWallMixin",
     "DeepSeaJumpMixin",
     "TextDisplayAccessor",
@@ -62,6 +63,7 @@
     "LodestoneBlockMixin"
   ],
   "client": [
+    "QuietStatBoostMixin",
     "WarpRideLightMixin",
     "PackAmbientMixin",
     "CameraZoomMixin",

@@ -9,10 +9,7 @@ import org.joml.Matrix4fStack;
 
 import java.util.function.Consumer;
 
-/**
- * The points in a frame that the wormholes half draws at. afterTranslucent always draws into the main target,
- * even on Fabulous graphics.
- */
+/** The points in a frame where the wormholes half draws. */
 public final class RenderStages {
     private static float fogStart;
     private static boolean keepingFog;
@@ -69,10 +66,6 @@ public final class RenderStages {
         });
     }
 
-    /**
-     * After everything, including a shader pack's own passes. The view and fog aren't set up here;
-     * ShaderPacks.onFinished does that.
-     */
     public static void finished(Consumer<RenderLevelStageEvent> draw) {
         at(RenderLevelStageEvent.Stage.AFTER_LEVEL, draw);
     }

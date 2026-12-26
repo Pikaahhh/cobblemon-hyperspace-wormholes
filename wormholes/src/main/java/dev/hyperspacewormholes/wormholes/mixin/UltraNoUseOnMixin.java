@@ -9,10 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Items do nothing to blocks in Ultra Space, except in creative. This passes instead of failing, so a Poke Ball
- * still flies and a boat still goes on water. It comes after the block's own use, so doors and buttons work.
- */
+/** Stops players from using items on blocks in Ultra Space. */
 @Mixin(ItemStack.class)
 public class UltraNoUseOnMixin {
     @Inject(method = "useOn", at = @At("HEAD"), cancellable = true)

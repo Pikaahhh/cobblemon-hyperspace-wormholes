@@ -16,7 +16,7 @@ public final class StaticPokemon {
 
     public static int trackingRange(Entity entity) {
         MinecraftServer server = entity.level().getServer();
-        if (server == null || !is(entity) && !RuinGuzzlord.met(entity)) return 0;
+        if (server == null || !is(entity) && !RuinGuzzlord.isRuinGuzzlord(entity)) return 0;
         return server.getPlayerList().getViewDistance() * 16;
     }
 }

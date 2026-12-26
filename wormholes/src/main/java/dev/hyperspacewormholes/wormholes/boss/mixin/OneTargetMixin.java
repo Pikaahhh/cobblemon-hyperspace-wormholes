@@ -10,10 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Boss fights are doubles underneath, so Cobblemon opens its target picker for every move. Skip it when only one
- * foe is standing.
- */
+/** Skips the target picker in a boss fight when only one foe is standing. */
 @Mixin(value = BattleGUI.class, remap = false)
 public abstract class OneTargetMixin {
     @Inject(method = "changeActionSelection", at = @At("HEAD"), cancellable = true)

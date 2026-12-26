@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Drops view bobbing, hurt tilt and nausea during a cutscene, so its shots are always framed the same. */
+/** Sets the field of view and stops camera wobble during a cutscene. */
 @Mixin(GameRenderer.class)
 public abstract class CinematicProjectionMixin {
     @Inject(method = "getFov", at = @At("HEAD"), cancellable = true)

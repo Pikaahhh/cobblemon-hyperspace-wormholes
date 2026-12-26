@@ -10,10 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Shakes the camera during Light That Burns the Sky. Optional, so a camera mod that changes this method just
- * loses the shake.
- */
+/** Shakes the camera during Light That Burns the Sky. */
 @Mixin(Camera.class)
 public abstract class BurnsSkyShakeMixin {
     @Shadow

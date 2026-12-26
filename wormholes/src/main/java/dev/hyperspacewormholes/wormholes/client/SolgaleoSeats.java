@@ -16,17 +16,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Mega Showdown's Solgaleo only has seat_1, and Cobblemon leaves a rider without a seat where they got on. This
- * adds seats 2 to 4 behind it. Each Spot is an offset from seat_1 in model pixels.
- */
+/** Adds the missing passenger seats to Mega Showdown's Solgaleo model. */
 public final class SolgaleoSeats {
     private record Spot(String seat, boolean haunches, float up, float back) {}
 
     private static final String SPECIES = "cobblemon:solgaleo", FRONT = "seat_1", HAUNCHES = "waist";
     private static final List<Spot> SPOTS = List.of(new Spot("seat_2", false, 0f, 8.5f),
             new Spot("seat_3", true, -3.25f, 18.5f), new Spot("seat_4", true, -3f, 26.5f));
-    private static boolean told;
+    private static boolean warned;
 
     private SolgaleoSeats() {}
 
@@ -37,18 +34,18 @@ public final class SolgaleoSeats {
             Map<Bone, Matrix4f> rest = new IdentityHashMap<>();
             Map<Bone, Bone> parents = new IdentityHashMap<>();
             Map<String, Bone> bones = new HashMap<>();
-            walk(root, new Matrix4f(), rest, parents, bones);
+            collectBones(root, new Matrix4f(), rest, parents, bones);
             Bone front = bones.get(LocatorAccess.PREFIX + FRONT);
             if (front == null) {
-                tell("has no " + FRONT, null);
+                warnOnce("has no " + FRONT, null);
                 return;
             }
-            Bone own = parents.get(front);
+            Bone frontParent = parents.get(front);
             Map<Bone, Map<String, Bone>> extra = new IdentityHashMap<>();
             for (Spot spot : SPOTS) {
                 if (bones.containsKey(LocatorAccess.PREFIX + spot.seat)) continue;
                 Vector3f at = rest.get(front).getTranslation(new Vector3f()).add(0f, -spot.up, spot.back);
-                Bone joint = spot.haunches ? bones.getOrDefault(HAUNCHES, own) : own;
+                Bone joint = spot.haunches ? bones.getOrDefault(HAUNCHES, frontParent) : frontParent;
                 new Matrix4f(rest.get(joint)).invert().transformPosition(at);
                 ModelPart part = new ModelPart(List.of(), Map.of());
                 part.setInitialPose(PartPose.offset(at.x, at.y, at.z));
@@ -57,22 +54,22 @@ public final class SolgaleoSeats {
             }
             if (!extra.isEmpty()) model.setLocatorAccess(resolve(root, extra));
         } catch (RuntimeException e) {
-            tell("couldn't be given its passenger seats", e);
+            warnOnce("couldn't be given its passenger seats", e);
         }
     }
 
-    private static void walk(Bone bone, Matrix4f at, Map<Bone, Matrix4f> rest, Map<Bone, Bone> parents, Map<String, Bone> bones) {
-        rest.put(bone, at);
+    private static void collectBones(Bone bone, Matrix4f transform, Map<Bone, Matrix4f> rest, Map<Bone, Bone> parents,
+                                     Map<String, Bone> bones) {
+        rest.put(bone, transform);
         bone.getChildren().forEach((name, child) -> {
             PartPose pose = ((ModelPart) (Object) child).getInitialPose();
             bones.putIfAbsent(name, child);
             parents.put(child, bone);
-            walk(child, new Matrix4f(at).translate(pose.x, pose.y, pose.z)
+            collectBones(child, new Matrix4f(transform).translate(pose.x, pose.y, pose.z)
                     .rotateZYX(pose.zRot, pose.yRot, pose.xRot), rest, parents, bones);
         });
     }
 
-    /** LocatorAccess.resolve, with the extra seats. */
     private static LocatorAccess resolve(Bone bone, Map<Bone, Map<String, Bone>> extra) {
         Map<String, Bone> locators = new LinkedHashMap<>();
         List<LocatorAccess> children = new ArrayList<>();
@@ -88,9 +85,9 @@ public final class SolgaleoSeats {
         return children.isEmpty() && locators.isEmpty() ? null : new LocatorAccess(bone, locators, children);
     }
 
-    private static void tell(String why, RuntimeException error) {
-        if (told) return;
-        told = true;
+    private static void warnOnce(String why, RuntimeException error) {
+        if (warned) return;
+        warned = true;
         Wormholes.LOGGER.warn("[solgaleo seats] the loaded Solgaleo model {}; it stays as it is", why, error);
     }
 }

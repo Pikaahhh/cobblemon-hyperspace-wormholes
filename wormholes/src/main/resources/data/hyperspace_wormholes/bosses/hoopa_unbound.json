@@ -9,6 +9,7 @@
   "ai_skill": 5,
   "boosts": {"highest": 1},
   "music": "hyperspace_wormholes:music.hoopa_unbound_battle",
+  "camera": {"position": [0, 12.85, 39.1], "look": [0, 2.17, 6.23], "fov": 55, "facing": "trainers"},
   "forms": [
     {"hp_below": 0.8, "name": "Hoopa Unbound"},
     {"hp_below": 0.4, "name": "Hoopa Unbound"}

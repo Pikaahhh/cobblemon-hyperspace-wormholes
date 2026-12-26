@@ -25,7 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/** A Solgaleo or Lunala roaring a wormhole open in front of it. */
+/** Lets a ridden Solgaleo or Lunala roar a wormhole open in front of it. */
 public final class LegendRoar {
     public static final int ROAR_TICKS = 30;
     private static final int OPEN_AT = 16;
@@ -86,6 +86,10 @@ public final class LegendRoar {
             if (!p.mount().isRemoved()) openWormhole(p.mount(), p.waystones());
             return true;
         });
+    }
+
+    public static void forgetCooldowns() {
+        COOLDOWN_UNTIL.clear();
     }
 
     private static void openWormhole(PokemonEntity mount, boolean waystones) {

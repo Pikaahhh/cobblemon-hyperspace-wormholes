@@ -2,7 +2,5 @@
   "ultra_beast": null,
   "pokemon": [-1.5, 6, 18.5],
   "player": [-1.94, 6, 22.48],
-  "camera": [-6.36, 9, 26.01],
-  "look": [-0.1, 6.88, 5.9],
-  "fov": 71.4
+  "camera": {"position": [-6.86, 9, 25.51], "look": [-0.6, 6.88, 5.4], "fov": 71.4, "facing": "world"}
 }

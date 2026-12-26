@@ -16,10 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.function.Predicate;
 
-/**
- * The Wormholes tab's version of PlayerAdvancementsMixin. Both wrap the same call and pass on any tab that isn't
- * theirs, so the order doesn't matter.
- */
+/** Controls which advancements show in the Wormholes tab. */
 @Mixin(PlayerAdvancements.class)
 public class WormholesAdvancementsMixin {
     @Shadow
@@ -36,7 +33,7 @@ public class WormholesAdvancementsMixin {
             target = "Lnet/minecraft/server/advancements/AdvancementVisibilityEvaluator;evaluateVisibility(Lnet/minecraft/advancements/AdvancementNode;Ljava/util/function/Predicate;Lnet/minecraft/server/advancements/AdvancementVisibilityEvaluator$Output;)V"))
     private void hyperspace_wormholes$wormholesTabVisibility(AdvancementNode root, Predicate<AdvancementNode> isDone,
                                                              AdvancementVisibilityEvaluator.Output output, Operation<Void> original) {
-        if (WormholesAdvancements.ours(root)) WormholesAdvancements.visibility(root, isDone, output);
+        if (WormholesAdvancements.isOurTab(root)) WormholesAdvancements.visibility(root, isDone, output);
         else original.call(root, isDone, output);
     }
 }

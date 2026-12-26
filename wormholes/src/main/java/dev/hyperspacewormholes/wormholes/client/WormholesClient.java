@@ -1,25 +1,24 @@
 package dev.hyperspacewormholes.wormholes.client;
 
+import java.util.Map;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hyperspacewormholes.Packets;
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.CosmicJar;
 import dev.hyperspacewormholes.wormholes.ForestBlocks;
+import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import dev.hyperspacewormholes.wormholes.LuminescentIce;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.client.battlecamera.BattleCamera;
 import dev.hyperspacewormholes.wormholes.client.render.RenderStages;
+import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
 import dev.hyperspacewormholes.wormholes.client.render.LodestoneLabelRenderer;
 import dev.hyperspacewormholes.wormholes.client.render.TunnelRenderer;
-import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
 import dev.hyperspacewormholes.wormholes.client.render.WarpRenderTypes;
 import dev.hyperspacewormholes.wormholes.client.render.WormholeEntityRenderer;
 import dev.hyperspacewormholes.wormholes.lodestone.Lodestones;
 import dev.hyperspacewormholes.wormholes.network.BossHudPayload;
-import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
-import dev.hyperspacewormholes.wormholes.network.MinibossCameraPayload;
+import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
 import dev.hyperspacewormholes.wormholes.network.RideEndPayload;
 import dev.hyperspacewormholes.wormholes.network.RideFollowPayload;
 import dev.hyperspacewormholes.wormholes.network.RideMusicPayload;
@@ -27,12 +26,14 @@ import dev.hyperspacewormholes.wormholes.network.RideStartPayload;
 import dev.hyperspacewormholes.wormholes.network.RiderEmergePayload;
 import dev.hyperspacewormholes.wormholes.network.RoarPayload;
 import dev.hyperspacewormholes.wormholes.network.UltraBurstPayload;
+import dev.hyperspacewormholes.wormholes.network.UltraWorldsPayload;
 import dev.hyperspacewormholes.wormholes.network.WarpFlashPayload;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
+import dev.hyperspacewormholes.wormholes.ride.UltraWorlds;
 import net.minecraft.client.renderer.BiomeColors;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
@@ -56,10 +57,13 @@ import org.joml.Matrix4f;
 
 import java.util.function.BiConsumer;
 
+/** Registers everything the mod needs on the client. */
 public class WormholesClient {
     public static void init(IEventBus modBus) {
         Packets.onClient(GameplayConfig.Sync.TYPE, payload -> GameplayConfig.receive(payload));
         NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> GameplayConfig.forgetServer());
+        Packets.onClient(UltraWorldsPayload.TYPE, payload -> UltraWorlds.receive(payload.worlds()));
+        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> UltraWorlds.receive(Map.of()));
         ModeScreen.register(modBus);
         modBus.addListener(EntityRenderersEvent.RegisterRenderers.class,
                 event -> {
@@ -107,7 +111,6 @@ public class WormholesClient {
         RenderStages.beforeEntities(ShadowThroughWater::saveTerrainDepth);
         RenderStages.last(ShadowThroughWater::drawLast);
         RenderStages.afterEntities(LandingShadow::renderInWorld);
-        // for shader packs, back to front. The light shafts and battle effects add theirs after these
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_PLANT, event -> UltraPlantSky.render(Minecraft.getInstance().level, event.getModelViewMatrix()));
         ShaderPacks.onFinishedSky(Wormholes.ULTRA_FOREST, event -> UltraForestSky.render(Minecraft.getInstance().level, event.getModelViewMatrix(),
                 event.getPartialTick().getGameTimeDeltaPartialTick(false)));
@@ -132,8 +135,6 @@ public class WormholesClient {
         UltraBurstScene.register();
         Packets.onClient(BossTransitionPayload.TYPE, p -> BossTransition.start(p));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> BossTransition.tick(Minecraft.getInstance()));
-        Packets.onClient(MinibossCameraPayload.TYPE, p -> BattleCamera.fixedShot(
-                new Vec3(p.x(), p.y(), p.z()), new Vec3(p.lookX(), p.lookY(), p.lookZ()), p.fov()));
         WarpRenderTypes.register(modBus);
         BurnsSkyClient.register();
         BossClient.register();
@@ -161,7 +162,6 @@ public class WormholesClient {
         return LuminescentIce.family().toArray(Block[]::new);
     }
 
-    /** Over the whole HUD, with the depth test off. */
     public static void onHud(BiConsumer<GuiGraphics, DeltaTracker> draw) {
         NeoForge.EVENT_BUS.addListener(RenderGuiEvent.Post.class, event -> {
             RenderSystem.disableDepthTest();
@@ -213,7 +213,6 @@ public class WormholesClient {
         }
     }
 
-    /** Nothing but the biome's fog colour, whatever the time of day. */
     private static class UltraRuinEffects extends DimensionSpecialEffects {
         UltraRuinEffects() {
             super(Float.NaN, true, SkyType.NONE, false, false);
@@ -235,7 +234,6 @@ public class WormholesClient {
         }
     }
 
-    /** The Ultra Ruin's effects, with the Ultra Forest's own sky. */
     private static final class UltraForestEffects extends UltraRuinEffects {
         @Override
         public boolean renderSky(ClientLevel level, int ticks, float partialTick, Matrix4f modelViewMatrix, Camera camera,
@@ -262,7 +260,6 @@ public class WormholesClient {
         }
     }
 
-    /** Overworld effects without clouds, and with the world's own sky if it has one. */
     private static final class CloudlessEffects extends DimensionSpecialEffects.OverworldEffects {
         private final @Nullable BiConsumer<ClientLevel, Matrix4f> sky;
 

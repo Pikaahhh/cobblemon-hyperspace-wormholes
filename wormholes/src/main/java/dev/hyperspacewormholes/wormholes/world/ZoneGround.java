@@ -6,7 +6,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.world.level.levelgen.DensityFunction;
 
-/** Density function that blends the world's ground height into the zone's own terrain around each copy of it. */
+/** Density function that blends the world's ground into a zone's own ground. */
 public record ZoneGround(String zone, DensityFunction argument) implements DensityFunction {
     public static final MapCodec<ZoneGround> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             Codec.STRING.fieldOf("zone").forGetter(ZoneGround::zone),

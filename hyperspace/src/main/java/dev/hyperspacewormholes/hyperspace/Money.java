@@ -9,7 +9,7 @@ import net.neoforged.fml.ModList;
 import java.lang.reflect.Method;
 import java.math.BigInteger;
 
-/** Gives CobbleDollars through reflection, so the mod stays optional. */
+/** Gives players CobbleDollars when that mod is installed. */
 public class Money {
     public static void give(ServerPlayer player, long amount) {
         if (!ModList.get().isLoaded("cobbledollars")) return;

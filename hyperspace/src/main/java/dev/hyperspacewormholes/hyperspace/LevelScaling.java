@@ -17,7 +17,7 @@ import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import java.util.Random;
 import java.util.function.Consumer;
 
-/** Raises your Pokemon to the trip's level range while you're in Hyperspace and puts them back after. */
+/** Raises your Pokemon's levels in Hyperspace and puts them back afterwards. */
 public class LevelScaling {
     public static int maxLevel = 200;
     public static int normalCap = 100;
@@ -29,7 +29,9 @@ public class LevelScaling {
 
     public static void register() {
         NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent event) -> {
-            if (Cobblemon.INSTANCE.getConfig().getMaxPokemonLevel() < maxLevel) Cobblemon.INSTANCE.getConfig().setMaxPokemonLevel(maxLevel);
+            if (Cobblemon.INSTANCE.getConfig().getMaxPokemonLevel() < maxLevel) {
+                Cobblemon.INSTANCE.getConfig().setMaxPokemonLevel(maxLevel);
+            }
         });
 
         CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.subscribe(Priority.LOWEST, event -> {
@@ -87,8 +89,7 @@ public class LevelScaling {
     }
 
     private static void caughtInHyperspace(ServerPlayer player, Pokemon mon) {
-        // the Hoopa event's Hoopa keeps its level 70
-        if (HoopaEvent.on(player)) return;
+        if (HoopaEvent.inEvent(player)) return;
         int stars = Spawns.stars(WorldData.get(player.server).trips.get(player.getUUID()));
         int min = DonutBoosts.minCaughtLevel(stars);
         int level = min + random.nextInt(DonutBoosts.maxCaughtLevel(stars) - min + 1);

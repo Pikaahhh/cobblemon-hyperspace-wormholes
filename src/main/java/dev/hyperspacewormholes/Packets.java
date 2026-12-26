@@ -13,10 +13,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-/**
- * Collects the mod's payloads and registers them with NeoForge. Client handlers are added by the client classes,
- * so a dedicated server never loads them.
- */
+/** Registers the mod's packets on NeoForge. */
 public final class Packets {
     private static final List<Channel<?>> CHANNELS = new ArrayList<>();
     private static final Map<CustomPacketPayload.Type<?>, Consumer<?>> CLIENT_HANDLERS = new ConcurrentHashMap<>();
@@ -29,13 +26,11 @@ public final class Packets {
         CHANNELS.add(new Channel<>(type, codec, true, null));
     }
 
-    /** Handled on the server thread. */
     public static <T extends CustomPacketPayload> void toServer(CustomPacketPayload.Type<T> type,
             StreamCodec<? super RegistryFriendlyByteBuf, T> codec, BiConsumer<T, ServerPlayer> handler) {
         CHANNELS.add(new Channel<>(type, codec, false, handler));
     }
 
-    /** Runs on the client thread. */
     public static <T extends CustomPacketPayload> void onClient(CustomPacketPayload.Type<T> type, Consumer<T> handler) {
         CLIENT_HANDLERS.put(type, handler);
     }

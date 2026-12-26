@@ -15,10 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * The path through Water World is ankle deep, so players walk it at land speed. The fluid heights have to go
- * too, as movement and jumping use those.
- */
+/** Lets players walk at normal speed through Water World's shallow water. */
 @Mixin(Entity.class)
 public abstract class WildsShallowWaterMixin {
     private static final double SHALLOW = 0.5;

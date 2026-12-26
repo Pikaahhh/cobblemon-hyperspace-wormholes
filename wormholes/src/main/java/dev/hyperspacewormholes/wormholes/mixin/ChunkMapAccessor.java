@@ -5,6 +5,7 @@ import net.minecraft.server.level.ChunkMap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/** Gives access to the chunk map's tracked entities. */
 @Mixin(ChunkMap.class)
 public interface ChunkMapAccessor {
     @Accessor("entityMap")

@@ -10,11 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * With the game's colours, red leads to Cliff World, green to Crag World, yellow to Cave World and blue to Water
- * World. Otherwise green, orange and red are the difficulty, and gold is a legendary. Add new types at the end,
- * as they're saved and sent by ordinal.
- */
+/** The colours of wormholes, and how often each one shows up in the tunnel. */
 public enum WormholeType {
     BLUE(0.25f, 0.55f, 1.00f, 0, 0),
     RED(1.00f, 0.22f, 0.20f, 0, 0),
@@ -79,7 +75,8 @@ public enum WormholeType {
         double white = warpDistance >= WHITE.minWarpDistance ? stage / 8.0 : 0;
         double gold = !gameColours && legendaries && warpDistance >= GOLD.minWarpDistance ? stage / 12.0 : 0;
         double rest = 1 - white - gold;
-        double purple = rest * (warpDistance >= PURPLE.minWarpDistance ? PURPLE.weight / (double) (PURPLE.weight + DIFFICULTY_WEIGHT) : 0);
+        double purpleShare = PURPLE.weight / (double) (PURPLE.weight + DIFFICULTY_WEIGHT);
+        double purple = rest * (warpDistance >= PURPLE.minWarpDistance ? purpleShare : 0);
         double regular = rest - purple;
         List<WormholeType> types = new ArrayList<>(List.of(WHITE, GOLD, PURPLE));
         List<Double> chances = new ArrayList<>(List.of(white, gold, purple));
@@ -100,18 +97,22 @@ public enum WormholeType {
             chances.set(i, chances.get(i) * config.colourWeight(types.get(i).colourName()));
             total += chances.get(i);
         }
-        if (total <= 0) return gameColours ? WILDS_COLOURS.get(Math.min(WILDS_COLOURS.size() - 1, (int) (roll * WILDS_COLOURS.size()))) : GREEN;
+        if (total <= 0) {
+            if (!gameColours) return GREEN;
+            return WILDS_COLOURS.get(Math.min(WILDS_COLOURS.size() - 1, (int) (roll * WILDS_COLOURS.size())));
+        }
         double at = roll * total;
         for (int i = 0; i < types.size(); i++) {
             if (chances.get(i) <= 0) continue;
             if (at < chances.get(i)) return types.get(i);
             at -= chances.get(i);
         }
-        for (int i = types.size() - 1; i >= 0; i--) if (chances.get(i) > 0) return types.get(i);
+        for (int i = types.size() - 1; i >= 0; i--) {
+            if (chances.get(i) > 0) return types.get(i);
+        }
         return GREEN;
     }
 
-    /** As in the settings, where the game's blue is WATER. */
     public String colourName() {
         return this == WATER ? "blue" : name().toLowerCase(Locale.ROOT);
     }

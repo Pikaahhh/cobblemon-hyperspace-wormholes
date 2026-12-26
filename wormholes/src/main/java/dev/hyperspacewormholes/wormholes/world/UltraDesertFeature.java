@@ -8,10 +8,7 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 
 import java.util.stream.IntStream;
 
-/**
- * The Ultra Desert's rock formations, cut from the game's own area. Nothing stands near the zone, as the game
- * has only sand there.
- */
+/** Generates the Ultra Desert's rock formations. */
 public class UltraDesertFeature extends CellFeature {
     private static final String ZONE = "desert_284";
     private static final int PIECES = 41;
@@ -42,8 +39,8 @@ public class UltraDesertFeature extends CellFeature {
 
     private static boolean onGameGround(int x, int z, int r) {
         Zone zone = Zone.get(ZONE);
-        for (int[] d : PieceLayer.spread(r)) {
-            if (zone.surrounds(x + d[0], z + d[1]) > GAME_GROUND) return true;
+        for (int[] offset : PieceLayer.spread(r)) {
+            if (zone.surrounds(x + offset[0], z + offset[1]) > GAME_GROUND) return true;
         }
         return false;
     }
@@ -54,8 +51,8 @@ public class UltraDesertFeature extends CellFeature {
             for (int cz = Math.floorDiv(z, cell) - 1; cz <= Math.floorDiv(z, cell) + 1; cz++) {
                 PieceLayer.Piece plaza = Layers.PLAZA.piece(ground, cx, cz);
                 if (plaza == null) continue;
-                for (int[] d : PieceLayer.spread(r)) {
-                    if (plaza.covers(x + d[0], z + d[1], 3)) return true;
+                for (int[] offset : PieceLayer.spread(r)) {
+                    if (plaza.covers(x + offset[0], z + offset[1], 3)) return true;
                 }
             }
         }

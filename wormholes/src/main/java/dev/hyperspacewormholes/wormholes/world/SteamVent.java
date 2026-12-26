@@ -21,6 +21,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.jetbrains.annotations.Nullable;
 
+/** The Ultra Crater's steam vent block, which gives off smoke. */
 public class SteamVent extends BaseEntityBlock {
     private static final MapCodec<SteamVent> CODEC = simpleCodec(SteamVent::new);
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(Wormholes.MOD_ID);
@@ -56,7 +57,7 @@ public class SteamVent extends BaseEntityBlock {
 
     @Override
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return level.isClientSide() ? createTickerHelper(type, ENTITY.get(), (world, pos, s, vent) -> puff(world, pos)) : null;
+        return level.isClientSide() ? createTickerHelper(type, ENTITY.get(), (world, pos, blockState, vent) -> puff(world, pos)) : null;
     }
 
     private static void puff(Level level, BlockPos pos) {

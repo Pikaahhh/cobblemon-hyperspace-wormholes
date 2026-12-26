@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** The battle camera isn't at the player's eyes, so battlers would fail the frustum test. */
+/** Keeps battlers visible while the battle camera is on. */
 @Mixin(EntityRenderer.class)
 public abstract class BattleCullingMixin {
     @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true, require = 0)

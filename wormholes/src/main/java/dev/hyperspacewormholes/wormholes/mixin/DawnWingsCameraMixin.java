@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 
-/** Moves the camera back for Dawn Wings Necrozma, or its wings fill the screen. */
+/** Moves the third-person camera back while riding Dawn Wings Necrozma. */
 @Mixin(Camera.class)
 public abstract class DawnWingsCameraMixin {
     @Shadow

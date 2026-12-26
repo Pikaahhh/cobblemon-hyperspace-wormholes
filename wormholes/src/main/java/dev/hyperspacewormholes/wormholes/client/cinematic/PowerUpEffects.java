@@ -18,7 +18,7 @@ import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.smooth;
 import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.tint;
 import static dev.hyperspacewormholes.wormholes.client.cinematic.Fx.window;
 
-/** The light and sounds of Ultra Necrozma's power-up, on the game's own frames. */
+/** The light and sounds of Ultra Necrozma's power-up scene. */
 final class PowerUpEffects {
     static final int AURA_ON = 266;
     private static final int BOKEH = 46, RAYS = 40, STREAMS = 10, SPARKLES = 40;

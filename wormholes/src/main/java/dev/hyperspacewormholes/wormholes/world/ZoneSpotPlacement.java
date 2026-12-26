@@ -11,10 +11,7 @@ import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement
 
 import java.util.Optional;
 
-/**
- * Places a structure at one fixed chunk, and every repeat chunks from there if that's set. Vanilla's
- * random_spread can only start its grid at chunk 0.
- */
+/** Places a structure at one fixed chunk, with an optional repeat distance. */
 public class ZoneSpotPlacement extends StructurePlacement {
     public static final MapCodec<ZoneSpotPlacement> CODEC = RecordCodecBuilder.mapCodec(i -> placementCodec(i).and(i.group(
             Codec.INT.fieldOf("chunk_x").forGetter(p -> p.chunkX),

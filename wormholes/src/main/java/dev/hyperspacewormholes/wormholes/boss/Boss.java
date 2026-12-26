@@ -2,6 +2,7 @@ package dev.hyperspacewormholes.wormholes.boss;
 
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.api.battles.interpreter.BattleContext;
+import com.cobblemon.mod.common.api.battles.interpreter.BattleMessage;
 import com.cobblemon.mod.common.api.battles.model.BattleEndResult;
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle;
 import com.cobblemon.mod.common.api.battles.model.actor.BattleActor;
@@ -9,7 +10,6 @@ import com.cobblemon.mod.common.api.battles.model.ai.BattleAI;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
 import com.cobblemon.mod.common.api.pokemon.stats.Stat;
 import com.cobblemon.mod.common.api.pokemon.stats.Stats;
-import com.cobblemon.mod.common.api.battles.interpreter.BattleMessage;
 import com.cobblemon.mod.common.battles.ActiveBattlePokemon;
 import com.cobblemon.mod.common.battles.BattleFormat;
 import com.cobblemon.mod.common.battles.BattleRegistry;
@@ -27,9 +27,10 @@ import com.cobblemon.mod.common.battles.ai.StrongBattleAI;
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.net.messages.client.battle.BattleHealthChangePacket;
+import com.cobblemon.mod.common.net.messages.client.battle.BattleMusicPacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
-import com.cobblemon.mod.common.pokemon.status.PersistentStatusContainer;
 import com.cobblemon.mod.common.pokemon.activestate.SentOutState;
+import com.cobblemon.mod.common.pokemon.status.PersistentStatusContainer;
 import com.cobblemon.mod.common.util.PlayerExtensionsKt;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -49,12 +50,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -67,24 +68,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * A boss Pokemon that several players fight at once. Each trainer has their own Cobblemon battle against a copy
- * of it, and the copies share one pool of HP (ShowdownPool) and act once a round. What has to survive a restart
- * is kept in the Pokemon's persistent data.
- */
+/** A boss Pokemon that several players fight at once, sharing one pool of HP. */
 public final class Boss {
     public static final String TAG = "hyperspace_wormholes.boss";
     public static final String DATA = "hyperspace_wormholes_boss";
     private static final int STRUCK_TICKS = 40, SETTLE_TICKS = 8, AUTOPLAY_TICKS = 30, ECHO_TICKS = 30;
-    private static final double BODY_REACH = 0.95, WATCH_MOVE = 0.5;
-    private static final int WATCH_SETTLED = 40;
-    /** How long a battle has to be idle before its bar catches up with HP changes it never animated. */
     static final int CALM_TICKS = 6;
     private static final double STATUS_SCORE = 0.3;
     private static final Stats[] BATTLE_STATS = {Stats.ATTACK, Stats.DEFENCE, Stats.SPECIAL_ATTACK, Stats.SPECIAL_DEFENCE, Stats.SPEED};
-    public static boolean autoplay;
-    /** 1 to 5, for testing. */
     private static final int AUTOPLAY_SKILL = Integer.getInteger("hyperspace_wormholes.autoplay.skill", 3);
+    private static final double PAIR_GAP = 1.25;
+    private static final String MSD_EFFECT = "com.github.yajatkaul.mega_showdown.api.codec.Effect";
+    public static boolean autoplay;
     public static @Nullable UUID autoplayExcept;
 
     public enum Phase { FIGHT, CATCH }
@@ -112,12 +107,10 @@ public final class Boss {
             return false;
         }
 
-        /** A big hit goes to the lowest form it reached, or past them all if it beats the boss. */
         default boolean passesForms() {
             return false;
         }
 
-        /** Whether its battles are doubles with one slot a side, ready for a LegendWave. */
         default boolean lopsided() {
             return false;
         }
@@ -126,15 +119,12 @@ public final class Boss {
             return 1;
         }
 
-        /** It has to be invisible from the first, as adding it to the world sends it to players straight away. */
         default boolean startsHidden() {
             return false;
         }
     }
 
     record Hud(String name, int level, float hp, Map<String, Integer> stages, String status) {}
-
-    private static final double PAIR_GAP = 1.25;
 
     record Seat(Vec3 pokemon, Vec3 trainer) {}
 
@@ -162,10 +152,7 @@ public final class Boss {
         final PlayerBattleActor side;
         @Nullable PokemonBattle battle;
         @Nullable Hud shown;
-        @Nullable Entity watched;
-        @Nullable Vec3 watchedAt;
-        int shownHp = -1, waitShown, watchedTicks;
-        /** The HP fraction this trainer sees (-1 until set), and how long the real one has differed. */
+        int shownHp = -1, waitShown;
         float bar = -1;
         int calm;
         boolean playing;
@@ -206,14 +193,12 @@ public final class Boss {
     private int struckAt, phaseTicks, emptyTicks, ticks, idleTicks;
     private boolean pooled, boosted, ultimateUsed, armed, paused;
     private @Nullable LegendWave wave;
-    /** Hard mode: every "highest" boost goes to all stats. */
     private boolean hard, ultimateAgainUsed;
     private @Nullable Hud logged;
-    /** The scene a form change plays. */
+    private @Nullable BossCamera placedCamera;
     private float scaleFrom, scaleTo;
     private int scaleTick, scaleTicks, effectTick, particlesLeft, sceneLeft;
     private @Nullable BossDef.FormEffect effect;
-    private static final String MSD_EFFECT = "com.github.yajatkaul.mega_showdown.api.codec.Effect";
 
     Boss(PokemonEntity entity, BossDef def, @Nullable String variant, double perTrainer, Vec3 home, float yaw, double fraction,
          Phase phase, int form, @Nullable Rules rules) {
@@ -233,7 +218,6 @@ public final class Boss {
         this.hp = Mth.clamp((int) Math.round(fraction * max), 1, max);
         this.shown = hp;
         this.shownForm = this.form;
-        // after a restart in the middle of a change, go straight to the form's size
         BossDef.Form taken = currentForm();
         if (taken != null && taken.scale() > 0) entity.getPokemon().setScaleModifier(taken.scale());
         Bosses.track(entity.getPokemon(), this);
@@ -283,17 +267,22 @@ public final class Boss {
     }
 
     public boolean fighting(ServerPlayer player) {
-        Trainer t = trainer(player.getUUID());
-        return t != null && t.live();
+        Trainer trainer = trainer(player.getUUID());
+        return trainer != null && trainer.live();
     }
 
     public @Nullable Entity currentTarget() {
         if (phase != Phase.FIGHT) return null;
-        Trainer t = struck == null ? null : trainer(struck);
-        if (t == null || !t.live() || (ticks - struckAt > STRUCK_TICKS && !t.playing)) t = last == null ? null : trainer(last);
-        if (t == null || !t.live()) t = trainers.stream().filter(Trainer::live).findFirst().orElse(null);
-        return t == null ? null : active(t);
+        Trainer trainer = struck == null ? null : trainer(struck);
+        if (trainer == null || !trainer.live() || (ticks - struckAt > STRUCK_TICKS && !trainer.playing)) {
+            trainer = last == null ? null : trainer(last);
+        }
+        if (trainer == null || !trainer.live()) {
+            trainer = trainers.stream().filter(Trainer::live).findFirst().orElse(null);
+        }
+        return trainer == null ? null : active(trainer);
     }
+
     public record Facing(PokemonEntity pokemon, @Nullable Pokemon target) {}
 
     public List<Facing> facing() {
@@ -313,8 +302,8 @@ public final class Boss {
     }
 
     public @Nullable Entity aimedAt() {
-        Trainer t = aiming == null || phase != Phase.FIGHT || paused ? null : trainer(aiming);
-        return t == null || !t.live() ? null : active(t);
+        Trainer trainer = aiming == null || phase != Phase.FIGHT || paused ? null : trainer(aiming);
+        return trainer == null || !trainer.live() ? null : active(trainer);
     }
 
     private @Nullable UUID aimOf(@Nullable String step) {
@@ -322,8 +311,9 @@ public final class Boss {
         String[] parts = step.split(":");
         if (parts.length < 4 || !parts[1].equals("move") || !parts[3].equals("boss")) return null;
         String target = ShowdownPool.target(parts[2]);
-        if (target == null || !(target.startsWith("normal/") || target.startsWith("any/") || target.startsWith("adjacentFoe/")
-                || target.startsWith("randomNormal/"))) return null;
+        boolean singleTarget = target.startsWith("normal/") || target.startsWith("any/") || target.startsWith("adjacentFoe/")
+                || target.startsWith("randomNormal/");
+        if (!singleTarget) return null;
         for (Trainer t : trainers) {
             if (t.battle != null && t.battle.getBattleId().toString().equals(parts[0])) return t.player;
         }
@@ -339,8 +329,8 @@ public final class Boss {
         return out;
     }
 
-    private static @Nullable Entity active(Trainer t) {
-        for (ActiveBattlePokemon active : t.side.getActivePokemon()) {
+    private static @Nullable Entity active(Trainer trainer) {
+        for (ActiveBattlePokemon active : trainer.side.getActivePokemon()) {
             BattlePokemon pokemon = active.getBattlePokemon();
             PokemonEntity out = pokemon == null ? null : pokemon.getEntity();
             if (out != null && !out.isRemoved()) return out;
@@ -365,59 +355,9 @@ public final class Boss {
         return null;
     }
 
-    private static double flat(Vec3 a, Vec3 b) {
-        double dx = a.x - b.x, dz = a.z - b.z;
-        return Math.sqrt(dx * dx + dz * dz);
-    }
-
-    private void watch() {
-        for (Trainer t : trainers) {
-            Entity out = t.live() ? active(t) : null;
-            if (out != t.watched) {
-                t.watched = out;
-                t.watchedAt = out == null ? null : out.position();
-                t.watchedTicks = 0;
-                if (out != null) look(t, out, "sent out");
-                continue;
-            }
-            if (out == null || t.watchedAt == null) continue;
-            if (++t.watchedTicks == WATCH_SETTLED) look(t, out, "settled");
-            if (out.position().distanceTo(t.watchedAt) > WATCH_MOVE) {
-                look(t, out, "moved from " + fmt(t.watchedAt));
-                t.watchedAt = out.position();
-            }
-        }
-    }
-
-    private void look(Trainer t, Entity out, String what) {
-        AABB box = out.getBoundingBox();
-        double reach = out.getBbWidth() * BODY_REACH;
-        List<String> inside = new ArrayList<>();
-        for (ServerPlayer player : level.players()) {
-            Vec3 eye = player.getEyePosition();
-            if (box.contains(eye)) inside.add(player.getName().getString() + " (in its hitbox)");
-            else if (flat(eye, out.position()) < reach && eye.y < box.maxY + 1) inside.add(player.getName().getString() + " (within its body's reach)");
-        }
-        List<String> overlaps = new ArrayList<>();
-        if (box.intersects(entity.getBoundingBox())) overlaps.add("the boss");
-        for (Trainer o : trainers) {
-            Entity other = o == t || !o.live() ? null : active(o);
-            if (other != null && box.intersects(other.getBoundingBox())) overlaps.add(o.name + "'s " + other.getName().getString());
-        }
-        boolean blocks = !level.noBlockCollision(out, box);
-        String extra = out instanceof PokemonEntity pokemon ? ", beam " + pokemon.getBeamMode() + ", busy " + pokemon.isBusy() + ", no AI " + pokemon.isNoAi() : "";
-        Wormholes.LOGGER.debug("[boss] {}'s {} #{} {} at {}: hitbox {} by {}, invisible {}{}, in blocks {}, overlaps {}, players near its body {}",
-                t.name, out.getName().getString(), out.getId(), what, fmt(out.position()), String.format("%.1f", out.getBbWidth()),
-                String.format("%.1f", out.getBbHeight()), out.isInvisible(), extra, blocks, overlaps, inside);
-    }
-
-    private static String fmt(Vec3 at) {
-        return String.format("(%.2f, %.2f, %.2f)", at.x, at.y, at.z);
-    }
-
     @Nullable PokemonBattle battleOf(UUID player) {
-        Trainer t = trainer(player);
-        return t != null && t.live() ? t.battle : null;
+        Trainer trainer = trainer(player);
+        return trainer != null && trainer.live() ? trainer.battle : null;
     }
 
     boolean owns(PokemonBattle battle) {
@@ -427,7 +367,6 @@ public final class Boss {
         return false;
     }
 
-    /** No HP bar or health updates while a wave is out. */
     void away(@Nullable LegendWave wave) {
         this.wave = wave;
         for (Trainer t : trainers) t.shownHp = -1;
@@ -440,8 +379,8 @@ public final class Boss {
         return null;
     }
 
-    @Nullable ServerPlayer online(Trainer t) {
-        return level.getServer().getPlayerList().getPlayer(t.player);
+    @Nullable ServerPlayer online(Trainer trainer) {
+        return level.getServer().getPlayerList().getPlayer(trainer.player);
     }
 
     static boolean send(@Nullable ServerPlayer player, CustomPacketPayload payload) {
@@ -450,7 +389,7 @@ public final class Boss {
         return true;
     }
 
-    private static void change(StringBuilder changes, String stat, int by) {
+    private static void addChange(StringBuilder changes, String stat, int by) {
         changes.append(changes.isEmpty() ? "" : ",").append(stat).append(':').append(by);
     }
 
@@ -458,29 +397,42 @@ public final class Boss {
         return form >= 0 && form < def.forms.size() ? def.forms.get(form) : null;
     }
 
+    public @Nullable BossCamera camera() {
+        if (placedCamera != null) return placedCamera;
+        for (int i = Math.min(shownForm, def.forms.size() - 1); i >= 0; i--) {
+            if (def.forms.get(i).camera() != null) return def.forms.get(i).camera();
+        }
+        BossDef.Variant currentVariant = currentVariant();
+        return currentVariant != null && currentVariant.camera() != null ? currentVariant.camera() : def.camera;
+    }
+
+    public void placeCamera(@Nullable BossCamera camera) {
+        placedCamera = camera;
+    }
+
     private @Nullable BossDef.Variant currentVariant() {
         return def.variant(variant);
     }
 
     public @Nullable ResourceLocation music() {
-        BossDef.Form f = currentForm();
-        if (f != null && f.music() != null) return f.music();
-        BossDef.Variant v = currentVariant();
-        if (v != null && v.music() != null) return v.music();
+        BossDef.Form currentForm = currentForm();
+        if (currentForm != null && currentForm.music() != null) return currentForm.music();
+        BossDef.Variant currentVariant = currentVariant();
+        if (currentVariant != null && currentVariant.music() != null) return currentVariant.music();
         return def.music;
     }
 
     private @Nullable List<String> moves() {
-        BossDef.Form f = currentForm();
-        if (f != null && !f.moves().isEmpty()) return f.moves();
-        BossDef.Variant v = currentVariant();
-        if (v != null && !v.moves().isEmpty()) return v.moves();
+        BossDef.Form currentForm = currentForm();
+        if (currentForm != null && !currentForm.moves().isEmpty()) return currentForm.moves();
+        BossDef.Variant currentVariant = currentVariant();
+        if (currentVariant != null && !currentVariant.moves().isEmpty()) return currentVariant.moves();
         return def.moves.isEmpty() ? null : def.moves;
     }
 
     private @Nullable BossDef.Ultimate ultimate() {
-        BossDef.Form f = currentForm();
-        if (f != null && f.ultimate() != null) return f.ultimate();
+        BossDef.Form currentForm = currentForm();
+        if (currentForm != null && currentForm.ultimate() != null) return currentForm.ultimate();
         return def.ultimate;
     }
 
@@ -498,7 +450,7 @@ public final class Boss {
         return Math.max(1, (int) Math.floor(BossConfig.get().catchBelow * max));
     }
 
-    private int alive() {
+    private int activeTrainers() {
         int alive = 0;
         for (Trainer t : trainers) {
             if (t.battle == null || t.live()) alive++;
@@ -538,8 +490,8 @@ public final class Boss {
         trainers.add(trainer);
         rescale();
         ShowdownPool.join(copy.getUuid().toString(), id, actor.trainerSlots);
-        BattleStartResult result = BattleRegistry.startBattle(actor.lopsided ? BattleFormat.Companion.getGEN_9_DOUBLES() : BattleFormat.Companion.getGEN_9_SINGLES(),
-                new BattleSide(side), new BattleSide(actor), true);
+        BattleFormat format = actor.lopsided ? BattleFormat.Companion.getGEN_9_DOUBLES() : BattleFormat.Companion.getGEN_9_SINGLES();
+        BattleStartResult result = BattleRegistry.startBattle(format, new BattleSide(side), new BattleSide(actor), true);
         if (!(result instanceof SuccessfulBattleStart started)) {
             trainers.remove(trainer);
             ShowdownPool.leave(copy.getUuid().toString());
@@ -566,12 +518,12 @@ public final class Boss {
     }
 
     void rescale() {
-        int newMax = target(alive());
+        int newMax = target(activeTrainers());
         if (newMax != max) {
             int before = max;
             hp = Mth.clamp((int) Math.round(hp * (double) newMax / max), 1, newMax);
             max = newMax;
-            Wormholes.LOGGER.debug("[boss] {} rescaled for {} trainers: max {} -> {}, HP {}/{} ({}%)", name().getString(), alive(),
+            Wormholes.LOGGER.debug("[boss] {} rescaled for {} trainers: max {} -> {}, HP {}/{} ({}%)", name().getString(), activeTrainers(),
                     before, max, hp, max, percent());
         }
         push();
@@ -596,7 +548,7 @@ public final class Boss {
         if (rules != null && rules.lopsided()) ShowdownPool.lopsided(id);
         StringBuilder changes = new StringBuilder();
         for (int i = 0; i < stages.length; i++) {
-            if (stages[i] != 0) change(changes, BossDef.STATS.get(i), stages[i]);
+            if (stages[i] != 0) addChange(changes, BossDef.STATS.get(i), stages[i]);
         }
         if (!changes.isEmpty()) ShowdownPool.boost(id, changes.toString());
     }
@@ -612,11 +564,10 @@ public final class Boss {
         mirror();
     }
 
-    static boolean busy(Trainer t) {
-        return !t.battle.getDispatches().isEmpty() || !t.battle.getDispatchResult().canProceed();
+    static boolean busy(Trainer trainer) {
+        return !trainer.battle.getDispatches().isEmpty() || !trainer.battle.getDispatchResult().canProceed();
     }
 
-    /** While a battle is busy its bar only moves when Cobblemon plays a hit on the boss. */
     private void bars() {
         float target = Mth.clamp(shown / (float) max, 0f, 1f);
         for (Trainer t : trainers) {
@@ -636,23 +587,23 @@ public final class Boss {
     }
 
     void healthShown(PokemonBattle battle, BattleActor source, Object allyPacket, Object opponentPacket) {
-        for (Trainer t : trainers) {
-            if (t.battle != battle || source != t.actor) continue;
+        for (Trainer trainer : trainers) {
+            if (trainer.battle != battle || source != trainer.actor) continue;
             if (wave != null) {
-                wave.healthShown(t, allyPacket, opponentPacket);
+                wave.healthShown(trainer, allyPacket, opponentPacket);
                 return;
             }
             float fraction;
             if (opponentPacket instanceof BattleHealthChangePacket opponent && opponent.getNewMaxHealth() == null) {
                 fraction = opponent.getNewHealth();
             } else if (allyPacket instanceof BattleHealthChangePacket ally) {
-                Float of = ally.getNewMaxHealth();
-                fraction = ally.getNewHealth() / (of != null && of > 0 ? of : (float) max);
+                Float newMax = ally.getNewMaxHealth();
+                fraction = ally.getNewHealth() / (newMax != null && newMax > 0 ? newMax : (float) max);
             } else {
                 return;
             }
-            t.bar = Mth.clamp(fraction, 0f, 1f);
-            t.calm = 0;
+            trainer.bar = Mth.clamp(fraction, 0f, 1f);
+            trainer.calm = 0;
             return;
         }
     }
@@ -700,7 +651,6 @@ public final class Boss {
         }
         reveal();
         upkeep();
-        watch();
         echo();
         bars();
         sendHealth();
@@ -722,19 +672,20 @@ public final class Boss {
     private void dropFinished() {
         boolean changed = false;
         for (int i = 0; i < trainers.size(); i++) {
-            Trainer t = trainers.get(i);
-            if (t.battle == null) continue;
-            ServerPlayer player = online(t);
-            if (!t.battle.getEnded() && (player == null || player.isRemoved())) t.battle.stop();
-            if (!t.battle.getEnded()) continue;
-            boolean caught = t.battle.getEndResult() == BattleEndResult.CAPTURE;
-            trainers.remove(i--);
-            ShowdownPool.leave(t.copy.getUuid().toString());
-            Bosses.forget(t.copy);
-            Bosses.unbind(t.battle);
-            hideHud(t, player);
+            Trainer trainer = trainers.get(i);
+            if (trainer.battle == null) continue;
+            ServerPlayer player = online(trainer);
+            if (!trainer.battle.getEnded() && (player == null || player.isRemoved())) trainer.battle.stop();
+            if (!trainer.battle.getEnded()) continue;
+            boolean caught = trainer.battle.getEndResult() == BattleEndResult.CAPTURE;
+            trainers.remove(i);
+            i--;
+            ShowdownPool.leave(trainer.copy.getUuid().toString());
+            Bosses.forget(trainer.copy);
+            Bosses.unbind(trainer.battle);
+            hideHud(trainer, player);
             changed = true;
-            Wormholes.LOGGER.debug("[boss] {} {} {} ({} trainers left)", t.name, caught ? "caught" : "left the fight against",
+            Wormholes.LOGGER.debug("[boss] {} {} {} ({} trainers left)", trainer.name, caught ? "caught" : "left the fight against",
                     name().getString(), trainers.size());
         }
         if (changed && trainers.isEmpty()) push();
@@ -819,12 +770,13 @@ public final class Boss {
                     ? BossWaitPayload.PICKS : BossWaitPayload.NONE;
             if (state == t.waitShown || !send(online(t), new BossWaitPayload(state))) continue;
             t.waitShown = state;
-            Wormholes.LOGGER.debug("[boss] {}'s menu: {}", t.name, state == BossWaitPayload.NONE ? "no waiting line" : "waiting for the others to pick");
+            Wormholes.LOGGER.debug("[boss] {}'s menu: {}", t.name,
+                    state == BossWaitPayload.NONE ? "no waiting line" : "waiting for the others to pick");
         }
     }
 
-    private static boolean picked(Trainer t) {
-        return t.live() && !t.side.getMustChoose() && !t.side.getResponses().isEmpty();
+    private static boolean picked(Trainer trainer) {
+        return trainer.live() && !trainer.side.getMustChoose() && !trainer.side.getResponses().isEmpty();
     }
 
     private boolean ready() {
@@ -912,8 +864,8 @@ public final class Boss {
         }
     }
 
-    private void strike(Trainer t) {
-        struck = t.player;
+    private void strike(Trainer trainer) {
+        struck = trainer.player;
         struckAt = ticks;
     }
 
@@ -956,16 +908,21 @@ public final class Boss {
         form = def.forms.indexOf(next);
         save();
         int skipped = ShowdownPool.cancel(id, true);
-        Wormholes.LOGGER.debug("[boss] {} at {}/{} HP ({}%) changes form to {} ({} queued actions skipped on both sides)", name().getString(), hp, max,
-                percent(), next.name() != null ? next.name() : next.species(), skipped);
+        Wormholes.LOGGER.debug("[boss] {} at {}/{} HP ({}%) changes form to {} ({} queued actions skipped on both sides)",
+                name().getString(), hp, max, percent(), next.name() != null ? next.name() : next.species(), skipped);
         if (rules != null && rules.formChange(this, next)) {
             paused = true;
             return;
         }
         applyForm(next);
+        if (next.music() != null) {
+            for (Trainer t : trainers) {
+                ServerPlayer player = t.live() ? online(t) : null;
+                if (player != null) new BattleMusicPacket(next.music(), 1f, 1f, true).sendToPlayer(player);
+            }
+        }
         powerUp(next.boosts());
         if (next.powerUpTicks() > 0) {
-            // the battles wait while it grows and its effect plays
             paused = true;
             sceneLeft = next.powerUpTicks();
             Wormholes.LOGGER.debug("[boss] {}'s form change scene for {} ticks", name().getString(), sceneLeft);
@@ -975,19 +932,19 @@ public final class Boss {
     private void formScene() {
         if (scaleTicks > 0 && !entity.isRemoved()) {
             scaleTick++;
-            float t = Math.min(1f, scaleTick / (float) scaleTicks);
-            float eased = t * t * (3f - 2f * t);
+            float progress = Math.min(1f, scaleTick / (float) scaleTicks);
+            float eased = progress * progress * (3f - 2f * progress);
             entity.getPokemon().setScaleModifier(Mth.lerp(eased, scaleFrom, scaleTo));
             entity.refreshDimensions();
-            if (t >= 1f) scaleTicks = 0;
+            if (progress >= 1f) scaleTicks = 0;
         }
         if (effect != null && !entity.isRemoved()) {
-            int t = effectTick++;
-            if (t == effect.at()) {
+            int tick = effectTick++;
+            if (tick == effect.at()) {
                 if (playEffect(effect)) effect = null;
                 else particlesLeft = effect.ticks();
             }
-            if (effect != null && t >= effect.at()) {
+            if (effect != null && tick >= effect.at()) {
                 particles(effect);
                 if (--particlesLeft <= 0) effect = null;
             }
@@ -1012,12 +969,11 @@ public final class Boss {
         }
     }
 
-    /** False if Mega Showdown has no effect by that id, so particles can be sent instead. */
     private boolean playEffect(BossDef.FormEffect effect) {
         try {
             Class<?> type = Class.forName(MSD_EFFECT);
             Object found = type.getMethod("getEffect", String.class).invoke(null, effect.id());
-            if (found == null) return false;
+            if (found == null || found.equals(type.getMethod("empty").invoke(null))) return false;
             type.getMethod("applyEffects", Pokemon.class, List.class, Optional.class, PokemonEntity.class)
                     .invoke(found, entity.getPokemon(), effect.aspects(), Optional.empty(), null);
             Wormholes.LOGGER.debug("[boss] {}'s form effect {} started ({})", name().getString(), effect.id(), effect.aspects());
@@ -1036,8 +992,9 @@ public final class Boss {
             particlesLeft = 0;
             return;
         }
-        float w = entity.getBbWidth(), h = entity.getBbHeight();
-        level.sendParticles(simple, entity.getX(), entity.getY() + h / 2, entity.getZ(), effect.count(), w / 2, h / 2, w / 2, 0.05);
+        float width = entity.getBbWidth(), height = entity.getBbHeight();
+        level.sendParticles(simple, entity.getX(), entity.getY() + height / 2, entity.getZ(), effect.count(),
+                width / 2, height / 2, width / 2, 0.05);
     }
 
     public void pause() {
@@ -1048,11 +1005,10 @@ public final class Boss {
         return hard;
     }
 
-    /** After its level or form changed. Keeps the HP's fraction. */
     public void refreshBase() {
         double fraction = hp / (double) max;
         base = Math.max(1, entity.getPokemon().getStat(Stats.HP));
-        max = target(Math.max(1, alive()));
+        max = target(Math.max(1, activeTrainers()));
         hp = Mth.clamp((int) Math.round(fraction * max), 1, max);
         push();
     }
@@ -1095,7 +1051,7 @@ public final class Boss {
         }
         entity.refreshDimensions();
         base = Math.max(1, entity.getPokemon().getStat(Stats.HP));
-        max = target(alive());
+        max = target(activeTrainers());
         hp = Mth.clamp((int) Math.round(fraction * max), 1, max);
         JsonObject spec = new JsonObject();
         if (next.species() != null) spec.addProperty("species", next.species());
@@ -1113,6 +1069,7 @@ public final class Boss {
         armed = false;
         for (Trainer t : trainers) t.shownHp = -1;
         push();
+        Bosses.sendCamera(this);
         startScene(next);
         Wormholes.LOGGER.debug("[boss] {} took its form {}: {}/{} HP (base {}), Showdown {}", name().getString(), spec, hp, max, base, result);
     }
@@ -1123,31 +1080,29 @@ public final class Boss {
         boosts.forEach((stat, by) -> {
             if (stat.equals("highest") && hard) stat = "all";
             if (stat.equals("all")) {
-                for (Stats s : BATTLE_STATS) change(changes, s.getShowdownId(), by);
+                for (Stats s : BATTLE_STATS) addChange(changes, s.getShowdownId(), by);
                 return;
             }
             if (stat.equals("second_lowest")) {
-                // the second lowest base stat, or stats on a tie, leaving out HP
                 Map<Stat, Integer> base = entity.getPokemon().getForm().getBaseStats();
                 int[] values = new int[BATTLE_STATS.length];
                 for (int i = 0; i < values.length; i++) values[i] = base.getOrDefault(BATTLE_STATS[i], 0);
                 int[] sorted = values.clone();
-                java.util.Arrays.sort(sorted);
+                Arrays.sort(sorted);
                 for (int i = 0; i < values.length; i++) {
-                    if (values[i] == sorted[1]) change(changes, BATTLE_STATS[i].getShowdownId(), by);
+                    if (values[i] == sorted[1]) addChange(changes, BATTLE_STATS[i].getShowdownId(), by);
                 }
                 return;
             }
             if (!stat.equals("highest")) {
-                change(changes, stat, by);
+                addChange(changes, stat, by);
                 return;
             }
-            // "highest" is the best base stat, or stats on a tie, leaving out HP
             Map<Stat, Integer> base = entity.getPokemon().getForm().getBaseStats();
             int top = 0;
             for (Stats s : BATTLE_STATS) top = Math.max(top, base.getOrDefault(s, 0));
             for (Stats s : BATTLE_STATS) {
-                if (top > 0 && base.getOrDefault(s, 0) == top) change(changes, s.getShowdownId(), by);
+                if (top > 0 && base.getOrDefault(s, 0) == top) addChange(changes, s.getShowdownId(), by);
             }
         });
         if (changes.isEmpty()) return;
@@ -1187,10 +1142,10 @@ public final class Boss {
         heard.removeIf(line -> line.done && ticks - line.at > 2 * ECHO_TICKS);
     }
 
-    private boolean echoed(Trainer t, Line line) {
+    private boolean echoed(Trainer trainer, Line line) {
         for (Line other : heard) {
             if (other == line || Math.abs(other.at - line.at) > ECHO_TICKS || !other.text.equals(line.text)) continue;
-            if (other.from == t.battle || other.sentTo.contains(t.player)) return true;
+            if (other.from == trainer.battle || other.sentTo.contains(trainer.player)) return true;
         }
         return false;
     }
@@ -1241,7 +1196,6 @@ public final class Boss {
         entity.discard();
     }
 
-    /** For Progression's minibosses. */
     public void moveHome(Vec3 at, float yaw) {
         home = at;
         entity.moveTo(at.x, at.y, at.z, yaw, 0f);
@@ -1280,10 +1234,10 @@ public final class Boss {
     }
 
     private String hudName() {
-        BossDef.Form f = shownForm >= 0 && shownForm < def.forms.size() ? def.forms.get(shownForm) : null;
-        if (f != null && f.name() != null) return f.name();
-        BossDef.Variant v = currentVariant();
-        if (v != null && v.name() != null) return v.name();
+        BossDef.Form formShown = shownForm >= 0 && shownForm < def.forms.size() ? def.forms.get(shownForm) : null;
+        if (formShown != null && formShown.name() != null) return formShown.name();
+        BossDef.Variant currentVariant = currentVariant();
+        if (currentVariant != null && currentVariant.name() != null) return currentVariant.name();
         if (def.name != null) return def.name;
         Component species = entity.getPokemon().getSpecies().getTranslatedName();
         return species.getContents() instanceof TranslatableContents translatable ? translatable.getKey() : species.getString();
@@ -1292,7 +1246,9 @@ public final class Boss {
     private void hud() {
         if (wave != null) {
             for (Trainer t : trainers) {
-                if (t.shown != null && send(online(t), new BossHudPayload(entity.getId(), "", 0, 0f, new HashMap<>(), false, ""))) t.shown = null;
+                if (t.shown == null) continue;
+                BossHudPayload hidden = new BossHudPayload(entity.getId(), "", 0, 0f, new HashMap<>(), false, "");
+                if (send(online(t), hidden)) t.shown = null;
             }
             return;
         }
@@ -1303,23 +1259,25 @@ public final class Boss {
                 now = hudNow();
                 if (!now.equals(logged)) {
                     logged = now;
-                    Wormholes.LOGGER.debug("[boss] HUD {} Lv.{} {}% stages {}", now.name(), now.level(), Math.round(now.hp() * 1000) / 10.0, now.stages());
+                    Wormholes.LOGGER.debug("[boss] HUD {} Lv.{} {}% stages {}", now.name(), now.level(),
+                            Math.round(now.hp() * 1000) / 10.0, now.stages());
                 }
             }
             Hud mine = new Hud(now.name(), now.level(), t.bar < 0 ? now.hp() : t.bar, now.stages(), status(t));
             if (mine.equals(t.shown)) continue;
             boolean newStatus = t.shown == null || !mine.status().equals(t.shown.status());
-            if (!send(online(t), new BossHudPayload(entity.getId(), mine.name(), mine.level(), mine.hp(),
-                    new HashMap<>(mine.stages()), true, mine.status()))) continue;
+            BossHudPayload payload = new BossHudPayload(entity.getId(), mine.name(), mine.level(), mine.hp(),
+                    new HashMap<>(mine.stages()), true, mine.status());
+            if (!send(online(t), payload)) continue;
             if (newStatus) Wormholes.LOGGER.debug("[boss] HUD status for {}: '{}'", t.name, mine.status());
             t.shown = mine;
         }
     }
 
-    private static String status(Trainer t) {
-        PersistentStatusContainer container = t.copy.getStatus();
+    private static String status(Trainer trainer) {
+        PersistentStatusContainer container = trainer.copy.getStatus();
         String out = container == null ? "" : container.getStatus().getShowdownName();
-        List<BattlePokemon> own = t.actor.getPokemonList();
+        List<BattlePokemon> own = trainer.actor.getPokemonList();
         if (!own.isEmpty()) {
             Collection<BattleContext> volatiles = own.getFirst().getContextManager().get(BattleContext.Type.VOLATILE);
             if (volatiles != null && volatiles.stream().anyMatch(c -> "confusion".equals(c.getId()))) {
@@ -1329,12 +1287,12 @@ public final class Boss {
         return out;
     }
 
-    private void hideHud(Trainer t, @Nullable ServerPlayer player) {
+    private void hideHud(Trainer trainer, @Nullable ServerPlayer player) {
         send(player, new BossBanPayload(List.of()));
-        if (t.waitShown != BossWaitPayload.NONE) send(player, new BossWaitPayload(BossWaitPayload.NONE));
-        t.waitShown = BossWaitPayload.NONE;
-        if (t.shown == null) return;
-        t.shown = null;
+        if (trainer.waitShown != BossWaitPayload.NONE) send(player, new BossWaitPayload(BossWaitPayload.NONE));
+        trainer.waitShown = BossWaitPayload.NONE;
+        if (trainer.shown == null) return;
+        trainer.shown = null;
         send(player, new BossHudPayload(entity.getId(), "", 0, 0f, new HashMap<>(), false, ""));
     }
 
@@ -1408,9 +1366,10 @@ public final class Boss {
             names.append(t.name);
             if (t.player.equals(last)) names.append('*');
         }
-        BossDef.Form f = currentForm();
+        BossDef.Form currentForm = currentForm();
+        String formName = currentForm != null ? ", form " + Objects.requireNonNullElse(currentForm.name(), currentForm.species()) : "";
         return String.format("%s (%s%s%s) at %.0f %.0f %.0f: %s/%s HP (%s%%), stages %s, %s trainers [%s], %s%s%s", name().getString(),
-                def.id, variant != null ? " " + variant : "", f != null ? ", form " + Objects.requireNonNullElse(f.name(), f.species()) : "",
+                def.id, variant != null ? " " + variant : "", formName,
                 home.x, home.y, home.z, hp, max, percent(), stageMap(), trainers.size(), names, phase, paused ? ", paused" : "",
                 ultimateUsed ? ", ultimate used" : "");
     }

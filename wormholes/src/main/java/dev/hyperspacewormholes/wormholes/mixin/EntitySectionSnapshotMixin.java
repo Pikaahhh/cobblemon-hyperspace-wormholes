@@ -11,11 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.stream.Stream;
 
-/**
- * The game walks a live list of entities here while it calls out to mods, so one removing an entity throws a
- * ConcurrentModificationException. This walks a copy. The lambda is matched by pattern, as its number depends on
- * the ones before it.
- */
+/** Loops over a copy of a section's entities, so removing one doesn't crash. */
 @Mixin(PersistentEntitySectionManager.class)
 public abstract class EntitySectionSnapshotMixin {
     @WrapOperation(method = "/^lambda\\$updateChunkStatus\\$\\d+$/",

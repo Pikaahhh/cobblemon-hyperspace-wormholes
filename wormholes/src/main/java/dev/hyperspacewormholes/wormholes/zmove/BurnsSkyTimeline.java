@@ -3,10 +3,7 @@ package dev.hyperspacewormholes.wormholes.zmove;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * The timing of Light That Burns the Sky, shared by both sides. Times are at(frame) of Ultra Sun's 30 fps
- * sequence, without its Z-power activation, as Mega Showdown shows its own.
- */
+/** The timing and sizes of Light That Burns the Sky, shared by the client and server. */
 public final class BurnsSkyTimeline {
     public static final float PACE = 1f;
     public static final int START = 100;
@@ -32,7 +29,6 @@ public final class BurnsSkyTimeline {
     public static final int BALL = at(141);
     public static final int BALL_SMALL = at(186);
     public static final int RETREAT_FROM = at(175);
-    public static final int RETREAT_RISE_FROM = RETREAT_FROM;
     public static final int RETREAT_TO = at(271);
     public static final int HELICES = at(241);
     public static final int HELICES_FADE_IN = at(291);

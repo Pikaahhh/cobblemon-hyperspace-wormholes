@@ -12,7 +12,7 @@ import net.minecraft.util.RandomSource;
 
 import java.util.List;
 
-/** Cobblemon's flying sounds go quiet while a mount is held still, so the ride plays them itself. */
+/** Loops Cobblemon's flying sounds during a ride. */
 public class RideFlightSounds extends AbstractTickableSoundInstance {
     private static final ResourceLocation WIND = ResourceLocation.fromNamespaceAndPath("cobblemon", "ride.loop.wind.stereo");
     private static final ResourceLocation LEATHER = ResourceLocation.fromNamespaceAndPath("cobblemon", "ride.loop.leather.stereo");

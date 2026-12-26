@@ -10,7 +10,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -30,10 +32,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-/**
- * Our Ultra dimensions are wiped on every world load. Anyone who logged out in one is sent home when they come
- * back, and waystones aren't allowed.
- */
+/** Wipes the Ultra dimensions on every world load, and sends home anyone who logged out in one. */
 public final class UltraDimensions {
     private static final String WAYSTONES = "waystones";
     private static final int SEND_OUT_DELAY = 10;
@@ -50,12 +49,13 @@ public final class UltraDimensions {
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
             Player player = event.getEntity();
             Level level = event.getLevel();
-            if (blocked(player, level, player.getItemInHand(event.getHand()))
-                    || BuiltInRegistries.BLOCK.getKey(level.getBlockState(event.getPos()).getBlock()).getNamespace().equals(WAYSTONES)
-                    && isUltra(level) && refuse(player, level)) {
-                event.setCanceled(true);
-                event.setCancellationResult(InteractionResult.FAIL);
+            if (!blocked(player, level, player.getItemInHand(event.getHand()))) {
+                Block block = level.getBlockState(event.getPos()).getBlock();
+                if (!BuiltInRegistries.BLOCK.getKey(block).getNamespace().equals(WAYSTONES) || !isUltra(level)) return;
+                tellNoWaystones(player, level);
             }
+            event.setCanceled(true);
+            event.setCancellationResult(InteractionResult.FAIL);
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
             if (blocked(event.getEntity(), event.getLevel(), event.getItemStack())) {
@@ -66,20 +66,27 @@ public final class UltraDimensions {
     }
 
     public static boolean isUltra(Level level) {
+        return isOurs(level) || UltraWorlds.has(level.dimension());
+    }
+
+    public static boolean isOurs(Level level) {
         return level.dimension().location().getNamespace().equals(Wormholes.MOD_ID);
     }
 
     private static boolean blocked(Player player, Level level, ItemStack stack) {
-        return !stack.isEmpty() && isUltra(level)
-                && BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals(WAYSTONES) && refuse(player, level);
+        boolean teleports = stack.is(Items.ENDER_PEARL) || stack.is(Items.CHORUS_FRUIT);
+        if (teleports && UltraWorlds.walled(level) && !player.isCreative()) return true;
+        if (stack.isEmpty() || !isUltra(level)) return false;
+        if (!BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals(WAYSTONES)) return false;
+        tellNoWaystones(player, level);
+        return true;
     }
 
-    private static boolean refuse(Player player, Level level) {
+    private static void tellNoWaystones(Player player, Level level) {
         if (player instanceof ServerPlayer serverPlayer && level instanceof ServerLevel serverLevel) {
             serverPlayer.sendSystemMessage(Component.literal("A disturbance prevents you from using waystones inside ")
                     .append(UltraWarpRide.dimensionName(serverLevel)).append(".").withStyle(ChatFormatting.RED));
         }
-        return true;
     }
 
     private static void wipe(MinecraftServer server) {

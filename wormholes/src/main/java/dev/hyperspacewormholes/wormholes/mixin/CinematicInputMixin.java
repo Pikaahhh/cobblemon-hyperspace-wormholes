@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Keeps the player where the cutscene's shots of them are framed. */
+/** Stops the player from moving during a cutscene. */
 @Mixin(KeyboardInput.class)
 public abstract class CinematicInputMixin extends Input {
     @Inject(method = "tick", at = @At("TAIL"))

@@ -19,7 +19,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.List;
 
-/** Fills up from wormhole trips and the Item Analyser. A full one calls a Cosmog with a golden apple. */
+/** The Cosmic Jar item, which fills with energy and can summon a Cosmog. */
 public final class CosmicJar extends Item {
     public static final int CAPACITY = 4;
 
@@ -27,7 +27,8 @@ public final class CosmicJar extends Item {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(Wormholes.MOD_ID);
 
     public static final DataComponentType<Integer> ENERGY =
-            DataComponentType.<Integer>builder().persistent(Codec.intRange(0, CAPACITY)).networkSynchronized(ByteBufCodecs.VAR_INT).build();
+            DataComponentType.<Integer>builder().persistent(Codec.intRange(0, CAPACITY))
+                    .networkSynchronized(ByteBufCodecs.VAR_INT).build();
     public static final DeferredItem<CosmicJar> ITEM = ITEMS.register("cosmic_jar",
             () -> new CosmicJar(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
 

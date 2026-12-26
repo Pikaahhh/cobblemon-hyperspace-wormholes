@@ -2,7 +2,6 @@ package dev.hyperspacewormholes.wormholes.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.hyperspacewormholes.wormholes.network.RoarRequestPayload;
-
 import dev.hyperspacewormholes.wormholes.ride.LegendRoar;
 import dev.hyperspacewormholes.wormholes.ride.UltraWarpRules;
 import net.minecraft.client.KeyMapping;
@@ -16,6 +15,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.HashMap;
 import java.util.Map;
 
+/** Handles the roar keys and keeps track of which legends are roaring. */
 public final class RoarClient {
     private static final Map<Integer, Long> ROARING_SINCE = new HashMap<>();
     private static KeyMapping key;
@@ -55,6 +55,7 @@ public final class RoarClient {
     public static boolean anyRoaring() {
         return !ROARING_SINCE.isEmpty();
     }
+
     public static float roarAmount(Entity entity, float partialTick) {
         Long since = ROARING_SINCE.get(entity.getId());
         if (since == null) return 0f;

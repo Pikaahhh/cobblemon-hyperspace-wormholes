@@ -1,6 +1,5 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.hyperspace.mixin.DisplayAccessor;
 import dev.hyperspacewormholes.hyperspace.mixin.TextDisplayAccessor;
 import dev.hyperspacewormholes.wormholes.Wormholes;
@@ -30,10 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * The portals in and out of Hyperspace. You can't walk back into the one you came out of until you've stepped
- * away from it.
- */
+/** Opens, runs and closes the portals in and out of Hyperspace. */
 public class Portals {
     private static final int OPEN_TICKS = 300;
     private static final double HEIGHT = 2.5;
@@ -92,13 +88,18 @@ public class Portals {
 
     public static boolean openAt(ServerLevel level, Vec3 base) {
         for (Entry portal : entries) {
-            if (portal.level == level && portal.base.distanceToSqr(base) < 1 && !portal.rift.isRemoved() && portal.rift.ends() == 0) return true;
+            if (portal.level == level && portal.base.distanceToSqr(base) < 1
+                    && !portal.rift.isRemoved() && portal.rift.ends() == 0) {
+                return true;
+            }
         }
         return false;
     }
 
     public static boolean opening(int island) {
-        for (Entry portal : entries) if (portal.island == island) return true;
+        for (Entry portal : entries) {
+            if (portal.island == island) return true;
+        }
         return false;
     }
 
@@ -145,19 +146,25 @@ public class Portals {
         portal.hoopa = hoopa;
         portal.opener = player.getUUID();
         boolean legends = player.server.getGameRules().getBoolean(Wormholes.ENABLE_LEGENDARY_HYPERSPACE);
-        portal.legendary = hoopa ? null : legendary != null ? legendary : DonutBoosts.legendary(stack);
-        portal.mega = hoopa ? null : mega != null ? mega : DonutBoosts.mega(stack);
-        portal.legendaryChance = hoopa || !legends ? 0 : DonutBoosts.legendaryChance(stack, stars);
-        if (portal.legendary == null && player.getRandom().nextFloat() < portal.legendaryChance) portal.legendary = DonutBoosts.RANDOM;
+        if (!hoopa) {
+            portal.legendary = legendary != null ? legendary : DonutBoosts.legendary(stack);
+            portal.mega = mega != null ? mega : DonutBoosts.mega(stack);
+            if (legends) portal.legendaryChance = DonutBoosts.legendaryChance(stack, stars);
+        }
+        if (portal.legendary == null && player.getRandom().nextFloat() < portal.legendaryChance) {
+            portal.legendary = DonutBoosts.RANDOM;
+        }
         portal.alphaChance = DonutBoosts.alphaChance(stack);
         portal.powers = DonutPowers.of(DonutBoosts.ids(stack));
         portal.poolSeed = Distortions.poolSeed(level, base, player.getRandom());
         portal.legendaryShiny = DonutBoosts.legendaryShiny(stack);
         portal.legendaryAlpha = DonutBoosts.legendaryAlpha(stack);
         portal.types = new ArrayList<>(types);
-        if (portal.types.isEmpty()) portal.types = List.of(DonutBoosts.TYPES.get(player.getRandom().nextInt(DonutBoosts.TYPES.size())));
+        if (portal.types.isEmpty()) {
+            portal.types = List.of(DonutBoosts.TYPES.get(player.getRandom().nextInt(DonutBoosts.TYPES.size())));
+        }
         if (DonutBoosts.RANDOM.equals(portal.legendary)) {
-            Spawns.Listed legend = Spawns.pickLegendary(portal.types, player.getRandom());
+            Spawns.Listed legend = Spawns.pickLegendary(portal.types, player, player.getRandom());
             if (legend != null) portal.legendary = legend.name();
         }
         Set<Integer> busy = new HashSet<>();
@@ -192,7 +199,8 @@ public class Portals {
             List<ServerPlayer> near = new ArrayList<>(portal.level.players());
             near.sort((a, b) -> Boolean.compare(!a.getUUID().equals(portal.opener), !b.getUUID().equals(portal.opener)));
             for (ServerPlayer player : near) {
-                if (player.isSpectator() || portal.entered.contains(player.getUUID()) || cooldowns.containsKey(player.getUUID())) continue;
+                if (player.isSpectator() || portal.entered.contains(player.getUUID())) continue;
+                if (cooldowns.containsKey(player.getUUID())) continue;
                 if (portal.rift.open() && inside(portal.base, portal.normal, player) && Trips.enter(player, portal)) {
                     portal.entered.add(player.getUUID());
                     cooldowns.put(player.getUUID(), 40);
@@ -200,7 +208,7 @@ public class Portals {
             }
 
             if (portal.ticksLeft <= 0) {
-                portal.rift.end();
+                if (!LostItems.takeOver(portal.level, portal.base, portal.rift)) portal.rift.end();
                 remove(portal.label);
                 it.remove();
                 Trips.ended(server, portal.island);
@@ -222,13 +230,15 @@ public class Portals {
             return true;
         });
         for (int island : occupied) {
-            returns.computeIfAbsent(island, i -> {
-                Zones.Zone zone = Zones.get(i);
-                Vec3 base = new Vec3(zone.rx, zone.ry, zone.rz), normal = new Vec3(zone.nx, 0, zone.nz);
-                // the way home from the Hoopa event isn't shaky, even though a splice opened it
-                boolean splice = !HoopaEvent.held(i) && data.trips.values().stream().anyMatch(trip -> trip.island == i && trip.splice);
+            Return portal = returns.computeIfAbsent(island, id -> {
+                Zones.Zone zone = Zones.get(id);
+                Vec3 base = new Vec3(zone.rx, zone.ry, zone.rz);
+                Vec3 normal = new Vec3(zone.nx, 0, zone.nz);
+                boolean splice = !HoopaEvent.held(id)
+                        && data.trips.values().stream().anyMatch(trip -> trip.island == id && trip.splice);
                 return new Return(base, normal, Rift.portal(hyperspace, base, normal, splice));
-            }).rift().lock(HoopaEvent.locked(island));
+            });
+            portal.rift().lock(HoopaEvent.locked(island));
         }
 
         for (Return portal : returns.values()) {
@@ -239,8 +249,8 @@ public class Portals {
             WorldData.Trip trip = data.trips.get(player.getUUID());
             if (trip == null) continue;
             Return portal = returns.get(trip.island);
-            boolean in = portal != null && !HoopaEvent.locked(trip.island) && inside(portal.base, portal.normal, player);
-            if (!Trips.fresh(player, in) && in) {
+            boolean inPortal = portal != null && !HoopaEvent.locked(trip.island) && inside(portal.base, portal.normal, player);
+            if (!Trips.fresh(player, inPortal) && inPortal) {
                 cooldowns.put(player.getUUID(), 40);
                 Trips.exit(player);
             }
@@ -253,17 +263,16 @@ public class Portals {
         level.addFreshEntity(entity);
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T extends Entity> T live(T entity) {
+    private static Entity loadedCopy(Entity entity) {
         if (!entity.isRemoved() || !(entity.level() instanceof ServerLevel level)) return entity;
         Entity found = level.getEntity(entity.getUUID());
-        return found != null && found.getClass() == entity.getClass() ? (T) found : entity;
+        return found != null && found.getClass() == entity.getClass() ? found : entity;
     }
 
     private static void remove(Entity entity) {
         ours.remove(entity.getUUID());
         entity.discard();
-        live(entity).discard();
+        loadedCopy(entity).discard();
     }
 
     private static void hum(ServerLevel level, Vec3 base) {
@@ -278,9 +287,9 @@ public class Portals {
     }
 
     private static boolean inside(Vec3 base, Vec3 normal, ServerPlayer player) {
-        Vec3 d = player.position().subtract(base);
-        double along = d.x * normal.x + d.z * normal.z;
-        double side = -d.x * normal.z + d.z * normal.x;
-        return Math.abs(along) < 0.5 && Math.abs(side) < WIDTH / 2 && d.y > -0.6 && d.y < HEIGHT - 0.5;
+        Vec3 offset = player.position().subtract(base);
+        double along = offset.x * normal.x + offset.z * normal.z;
+        double side = -offset.x * normal.z + offset.z * normal.x;
+        return Math.abs(along) < 0.5 && Math.abs(side) < WIDTH / 2 && offset.y > -0.6 && offset.y < HEIGHT - 0.5;
     }
 }

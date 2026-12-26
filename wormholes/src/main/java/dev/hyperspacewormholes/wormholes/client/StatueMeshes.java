@@ -26,10 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
-/**
- * Draws the Ultra Plant's statues from kept vertex buffers. Cobblemon would pose all 264 bones of each one again
- * every frame. Not used under an Iris shader pack.
- */
+/** Draws the Ultra Plant's statues from saved vertex buffers. */
 public final class StatueMeshes {
     private record Part(RenderType type, VertexBuffer buffer) {}
 
@@ -75,7 +72,7 @@ public final class StatueMeshes {
         Kept kept = KEPT.get(pokemon);
         if (kept == null || !kept.fits(pokemon, light)) {
             drop(pokemon);
-            kept = keep(pokemon, light, render);
+            kept = build(pokemon, light, render);
             KEPT.put(pokemon, kept);
         }
         Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose.last().pose());
@@ -89,7 +86,7 @@ public final class StatueMeshes {
         return true;
     }
 
-    private static Kept keep(PokemonEntity entity, int light, Consumer<MultiBufferSource> render) {
+    private static Kept build(PokemonEntity entity, int light, Consumer<MultiBufferSource> render) {
         Map<RenderType, ByteBufferBuilder> memory = new LinkedHashMap<>();
         Map<RenderType, BufferBuilder> builders = new LinkedHashMap<>();
         render.accept(type -> builders.computeIfAbsent(type, t -> {

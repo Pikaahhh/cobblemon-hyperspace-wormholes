@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Map;
 
-/** Poses a legend's roar on top of Cobblemon's animation, and tells BurnsSkyClient where Necrozma's mouth ended up. */
+/** Poses a legend's chest, neck, head and jaw when it roars. */
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class PosableModelRoarMixin {
     private static final float NECK_LIFT = 18f * Mth.DEG_TO_RAD;

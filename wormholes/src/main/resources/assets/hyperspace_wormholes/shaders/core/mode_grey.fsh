@@ -1,6 +1,6 @@
 #version 150
 
-// Draws a copy of the screen back in grey. The vertex alpha is how grey.
+// Draws a copy of the screen back in grey.
 uniform sampler2D Sampler0;
 
 in vec2 texCoord0;

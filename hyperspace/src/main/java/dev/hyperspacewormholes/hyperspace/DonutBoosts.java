@@ -1,6 +1,5 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import com.cobblemon.mod.common.CobblemonItemComponents;
 import com.cobblemon.mod.common.api.berry.Berries;
 import com.cobblemon.mod.common.api.cooking.Flavour;
@@ -11,6 +10,7 @@ import com.cobblemon.mod.common.item.components.IngredientComponent;
 import com.cobblemon.mod.common.pokemon.Species;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLEnvironment;
+import dev.hyperspacewormholes.wormholes.GameplayConfig;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.component.DataComponents;
@@ -33,14 +33,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * What a donut's berries do to a trip, with the numbers from Legends Z-A. Flavour points make stars, and stars
- * decide how far the calories go.
- */
+/** Works out what a donut's berries and extras do to a Hyperspace trip. */
 public class DonutBoosts {
-    public static final ResourceLocation DONUT_SEASONINGS = Hyperspace.id("donut_seasonings");
-    public static final ResourceLocation DONUT_BERRIES = Hyperspace.id("donut_berries");
-
     public static final Map<String, String> BERRY_TYPES = Map.ofEntries(
             Map.entry("cobblemon:occa_berry", "fire"), Map.entry("cobblemon:passho_berry", "water"),
             Map.entry("cobblemon:wacan_berry", "electric"), Map.entry("cobblemon:rindo_berry", "grass"),
@@ -181,11 +175,6 @@ public class DonutBoosts {
         return BERRIES.containsKey(id);
     }
 
-    public static String baseBerry(String id) {
-        String base = HYPER.getOrDefault(id, id);
-        return BERRY_TYPES.containsKey(base) ? base : null;
-    }
-
     public static ItemStack commandDonut(int stars, int seconds, String type, String legendary, String mega, int shiny, int alpha) {
         CompoundTag boosts = new CompoundTag();
         boosts.putInt("stars", stars);
@@ -228,8 +217,6 @@ public class DonutBoosts {
         return total;
     }
 
-    /** Cobblemon's numbers, made stronger for a Hyperspace berry. */
-    /** For the berry info Cobblemon shows while Shift is held. */
     public static List<Component> berryInfo(String id) {
         Berry berry = BERRIES.get(id);
         if (berry == null) return null;
@@ -350,7 +337,9 @@ public class DonutBoosts {
 
     public static int seconds(ItemStack stack, int rank) {
         int under = rank - stars(stack);
-        float drain = DRAIN[Math.min(rank, 5)] * (under >= 2 ? FAR_UNDER_DRAIN : under == 1 ? ONE_UNDER_DRAIN : 1f);
+        float drain = DRAIN[Math.min(rank, 5)];
+        if (under >= 2) drain *= FAR_UNDER_DRAIN;
+        else if (under == 1) drain *= ONE_UNDER_DRAIN;
         return Math.max(BASE_ENERGY, Math.round(calories(stack) / drain));
     }
 
@@ -431,7 +420,8 @@ public class DonutBoosts {
         List<String> ids = ids(stack);
         int score = score(ids);
         if (score > 0) {
-            tooltip.add(Component.translatable("tooltip.hyperspace_wormholes.donut.flavor", score, flavourText(flavours(ids))).withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable("tooltip.hyperspace_wormholes.donut.flavor", score, flavourText(flavours(ids)))
+                    .withStyle(ChatFormatting.GRAY));
         }
         List<String> powers = new ArrayList<>();
         if (sparklingPower(ids) > 0) powers.add("Sparkling Power Lv. " + sparklingPower(ids));
@@ -460,7 +450,8 @@ public class DonutBoosts {
             String name = "Mega";
             if (!forms.isEmpty()) {
                 name += " " + forms.get(0).species().getTranslatedName().getString();
-                if (forms.size() == 1 && !forms.get(0).aspect().equals("mega")) name += " " + forms.get(0).aspect().substring(5).toUpperCase(Locale.ROOT);
+                String aspect = forms.get(0).aspect();
+                if (forms.size() == 1 && !aspect.equals("mega")) name += " " + aspect.substring(5).toUpperCase(Locale.ROOT);
             }
             modifiers.add("Guaranteed " + name);
         }
@@ -483,15 +474,14 @@ public class DonutBoosts {
         List<String> ids = ids(stack);
         CompoundTag custom = custom(stack);
         int alpha = custom.contains("alpha") ? custom.getInt("alpha") : 1;
-        float boosted = ALPHA_CHANCE * alpha * (1 + (ALPHA_POWER[alphaPower(ids)] - 1) * (float) GameplayConfig.get().alphaPowerMultiplier);
-        return Math.min(1f, boosted + MINT_ALPHA_CHANCE * mints(ids));
+        float power = 1 + (ALPHA_POWER[alphaPower(ids)] - 1) * (float) GameplayConfig.get().alphaPowerMultiplier;
+        return Math.min(1f, ALPHA_CHANCE * alpha * power + MINT_ALPHA_CHANCE * mints(ids));
     }
 
     private static int mints(List<String> ids) {
         return (int) ids.stream().filter(MINT_LEAVES::contains).count();
     }
 
-    /** Rolled once when the portal opens, so everyone who enters shares it. */
     public static float legendaryChance(int stars) {
         return stars >= LEGENDARY_STARS ? LEGENDARY_CHANCE : 0f;
     }
@@ -500,7 +490,6 @@ public class DonutBoosts {
         return legendaryChance(stars);
     }
 
-    /** Rolled once per player on entry. */
     public static float megaChance(int stars) {
         return stars == MEGA_STARS ? MEGA_CHANCE : 0f;
     }
@@ -509,6 +498,8 @@ public class DonutBoosts {
         CompoundTag custom = custom(stack);
         List<String> ids = ids(stack);
         int base = custom.contains("shiny") ? custom.getInt("shiny") : 1;
-        return base + 3 * rarity(ids) + APPLE_SHINY_ROLLS * Collections.frequency(ids, APPLE) + (int) Math.round(sparklingPower(ids) * GameplayConfig.get().sparklingPowerMultiplier);
+        int apples = Collections.frequency(ids, APPLE);
+        int sparkling = (int) Math.round(sparklingPower(ids) * GameplayConfig.get().sparklingPowerMultiplier);
+        return base + 3 * rarity(ids) + APPLE_SHINY_ROLLS * apples + sparkling;
     }
 }

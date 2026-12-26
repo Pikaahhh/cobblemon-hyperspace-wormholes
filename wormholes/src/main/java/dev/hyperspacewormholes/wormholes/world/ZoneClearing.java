@@ -7,10 +7,7 @@ import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.levelgen.DensityFunction;
 
-/**
- * Density function that's 1 within inner blocks of a zone and eases to 0 by outer. The Ultra Jungle uses it to
- * keep rivers off its zone.
- */
+/** Density function that fades from 1 to 0 around a zone. */
 public record ZoneClearing(String zone, double inner, double outer) implements DensityFunction.SimpleFunction {
     public static final MapCodec<ZoneClearing> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             Codec.STRING.fieldOf("zone").forGetter(ZoneClearing::zone),
@@ -19,8 +16,8 @@ public record ZoneClearing(String zone, double inner, double outer) implements D
 
     @Override
     public double compute(FunctionContext context) {
-        double d = Zone.get(zone).fromCentre(context.blockX(), context.blockZ());
-        double t = Mth.clamp((outer - d) / (outer - inner), 0, 1);
+        double distance = Zone.get(zone).fromCentre(context.blockX(), context.blockZ());
+        double t = Mth.clamp((outer - distance) / (outer - inner), 0, 1);
         return t * t * (3 - 2 * t);
     }
 

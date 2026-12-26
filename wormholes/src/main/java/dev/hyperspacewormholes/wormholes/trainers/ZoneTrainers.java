@@ -3,10 +3,7 @@ package dev.hyperspacewormholes.wormholes.trainers;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.neoforged.fml.ModList;
 
-/**
- * Trainers in the Ultra worlds. They need Radical Cobblemon Trainers API, which is optional, so the classes that
- * use it are only loaded by name from here.
- */
+/** Starts the Ultra world trainers when Radical Cobblemon Trainers API is installed. */
 public final class ZoneTrainers {
     private static final String RCT = "dev.hyperspacewormholes.wormholes.trainers.rct.RctZoneTrainers";
 

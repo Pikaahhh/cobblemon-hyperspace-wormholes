@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class WormholeKnockbackMixin {
     @Inject(method = "knockback(DDD)V", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$noKnockback(double strength, double x, double z, CallbackInfo ci) {
-        if (WormholeDestinations.held((LivingEntity) (Object) this)) ci.cancel();
+        if (WormholeDestinations.staysPut((LivingEntity) (Object) this)) ci.cancel();
     }
 }

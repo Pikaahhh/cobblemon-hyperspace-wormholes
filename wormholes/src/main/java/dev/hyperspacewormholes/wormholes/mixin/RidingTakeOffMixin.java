@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Cobblemon treats a legend you get on in mid-air as swimming and throws you off. This makes it fly. */
+/** Makes legends fly when they're mounted in mid-air. */
 @Mixin(value = RidingController.class, remap = false)
 public abstract class RidingTakeOffMixin {
     @Shadow @Final private PokemonEntity entity;
@@ -29,7 +29,6 @@ public abstract class RidingTakeOffMixin {
         if (Mounts.isAllowed(entity.getPokemon()) && Mounts.canFly(entity.getPokemon())) cir.setReturnValue(RidingStyle.AIR);
     }
 
-    /** The Ultra Ruin has to be walked. */
     @Inject(method = "canTransitionToAir", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$noTakingOff(LivingEntity driver, CallbackInfoReturnable<Boolean> cir) {
         if (UltraZones.noFlying(entity.level(), entity.getX(), entity.getZ())) cir.setReturnValue(false);

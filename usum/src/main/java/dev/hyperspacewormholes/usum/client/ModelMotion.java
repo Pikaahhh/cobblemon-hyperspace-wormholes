@@ -6,8 +6,8 @@ import dev.hyperspacewormholes.usum.ModelMotionPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-import org.joml.Matrix4f;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -15,10 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Plays the model motions the server sends (ModelMotionKeyframe). Only the drawing moves, not the entity or its
- * hitbox.
- */
+/** Plays the model movements the server sends during move animations. */
 public final class ModelMotion {
     private static final Map<Integer, Motion> MOTIONS = new HashMap<>();
     private static final Deque<Boolean> PUSHED = new ArrayDeque<>();
@@ -68,7 +65,6 @@ public final class ModelMotion {
         return true;
     }
 
-    /** The motion's transform right now, relative to the entity's feet. False when none is playing. */
     public static boolean matrix(LivingEntity entity, float partialTicks, Matrix4f out) {
         float[] v = values(entity, partialTicks);
         if (v == null) return false;
@@ -78,7 +74,6 @@ public final class ModelMotion {
         return true;
     }
 
-    /** In key order, without the seconds. */
     private static float @Nullable [] values(LivingEntity entity, float partialTicks) {
         if (MOTIONS.isEmpty()) return null;
         Motion motion = MOTIONS.get(entity.getId());
@@ -102,7 +97,6 @@ public final class ModelMotion {
         return v;
     }
 
-    /** The pose's origin has to be the entity's feet. */
     public static void apply(PoseStack pose, float[] v, float bodyYaw, float middle) {
         pose.translate(0, middle, 0);
         pose.mulPose(Axis.YP.rotationDegrees(-bodyYaw));
