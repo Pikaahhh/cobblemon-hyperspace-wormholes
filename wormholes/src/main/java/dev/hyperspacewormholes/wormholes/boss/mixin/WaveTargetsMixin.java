@@ -6,14 +6,14 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.hyperspacewormholes.wormholes.client.BossClient;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Fits the target picker to a wave of legendaries. */
 @Mixin(value = BattleTargetSelection.class, remap = false)
 public abstract class WaveTargetsMixin {
-    @ModifyExpressionValue(method = "<init>", at = @At(value = "INVOKE", target = "Lkotlin/collections/CollectionsKt;count(Ljava/lang/Iterable;)I"))
+    // Cobblemon only makes room for as many targets as you have Pokemon out
+    @ModifyExpressionValue(method = "<init>", at = @At(value = "INVOKE",
+            target = "Lkotlin/collections/CollectionsKt;count(Ljava/lang/Iterable;)I"))
     private int hyperspace_wormholes$biggerSide(int ownSide, @Local(argsOnly = true) SingleActionRequest request) {
         return Math.max(ownSide, request.getActivePokemon().getAllActivePokemon().size() - ownSide);
     }
@@ -21,7 +21,7 @@ public abstract class WaveTargetsMixin {
     @Inject(method = "<init>", at = @At("TAIL"))
     private void hyperspace_wormholes$dropFainted(CallbackInfo ci) {
         BattleTargetSelection self = (BattleTargetSelection) (Object) this;
-        if (!BossClient.lopsided(self.getRequest().getActivePokemon())) return;
-        self.setTargetTiles(self.getTargetTiles().stream().filter(tile -> BossClient.standing(tile.getTarget())).toList());
+        if (!BossClient.isUneven(self.getRequest().getActivePokemon())) return;
+        self.setTargetTiles(self.getTargetTiles().stream().filter(tile -> BossClient.isStanding(tile.getTarget())).toList());
     }
 }

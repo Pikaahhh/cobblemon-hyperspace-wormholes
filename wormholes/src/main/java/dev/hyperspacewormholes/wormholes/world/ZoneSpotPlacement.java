@@ -1,17 +1,13 @@
 package dev.hyperspacewormholes.wormholes.world;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.Optional;
 import net.minecraft.core.Vec3i;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
+import net.minecraft.world.level.levelgen.structure.placement.*;
 
-import java.util.Optional;
-
-/** Places a structure at one fixed chunk, with an optional repeat distance. */
 public class ZoneSpotPlacement extends StructurePlacement {
     public static final MapCodec<ZoneSpotPlacement> CODEC = RecordCodecBuilder.mapCodec(i -> placementCodec(i).and(i.group(
             Codec.INT.fieldOf("chunk_x").forGetter(p -> p.chunkX),
@@ -19,7 +15,9 @@ public class ZoneSpotPlacement extends StructurePlacement {
             Codec.intRange(0, Integer.MAX_VALUE).optionalFieldOf("repeat", 0).forGetter(p -> p.repeat))).apply(i, ZoneSpotPlacement::new));
     public static final StructurePlacementType<ZoneSpotPlacement> TYPE = () -> CODEC;
 
-    private final int chunkX, chunkZ, repeat;
+    private final int chunkX;
+    private final int chunkZ;
+    private final int repeat;
 
     private ZoneSpotPlacement(Vec3i locateOffset, FrequencyReductionMethod reduction, float frequency, int salt,
                               Optional<ExclusionZone> exclusion, int chunkX, int chunkZ, int repeat) {
@@ -31,12 +29,10 @@ public class ZoneSpotPlacement extends StructurePlacement {
 
     @Override
     protected boolean isPlacementChunk(ChunkGeneratorStructureState state, int x, int z) {
-        return repeat == 0 ? x == chunkX && z == chunkZ
-                : Mth.positiveModulo(x - chunkX, repeat) == 0 && Mth.positiveModulo(z - chunkZ, repeat) == 0;
+        if (repeat == 0) return x == chunkX && z == chunkZ;
+        return Mth.positiveModulo(x - chunkX, repeat) == 0 && Mth.positiveModulo(z - chunkZ, repeat) == 0;
     }
 
     @Override
-    public StructurePlacementType<?> type() {
-        return TYPE;
-    }
+    public StructurePlacementType<?> type() { return TYPE; }
 }

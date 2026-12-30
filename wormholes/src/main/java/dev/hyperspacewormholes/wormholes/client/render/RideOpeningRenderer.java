@@ -1,416 +1,143 @@
 package dev.hyperspacewormholes.wormholes.client.render;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.hyperspacewormholes.wormholes.client.RideOpening;
+import dev.hyperspacewormholes.wormholes.client.render.OpeningCone.Wrap;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
-import java.util.Random;
-
-/** Draws the corridor of light in a ride's opening shot. */
-public final class RideOpeningRenderer {
-    public static final int SOLID = 0;
-    public static final int WALL = 1;
-    public static final int BANDS = 2;
-    public static final int CURTAINS = 3;
-    public static final int SPARKLES = 4;
-    public static final int SMOKE = 5;
-    public static final int RUSH_WALL = 6;
-
-    public interface Batch {
-        VertexConsumer begin(int texture, boolean additive);
-
-        void end(VertexConsumer consumer);
+// The start of a ride, a long corridor up to the mouth of the tunnel and the first bit of tunnel behind it.
+// Works in the game's own units and frames like RideOpening, render scales it all down to blocks
+final class RideOpeningRenderer {
+    record Fade(float from, float to) {
+        float at(float frame) {
+            return Draw.smooth(from, to, frame);
+        }
     }
 
-    private static final int SIDES = 144;
-    public static final int COLUMNS = 192;
-    public static final int ROWS = 192;
-    private static final int HALVES = COLUMNS * 2;
-    private static final float[] SIDE_COS = new float[SIDES + 1];
-    private static final float[] SIDE_SIN = new float[SIDES + 1];
-    private static final float[] HALF_COS = new float[HALVES + 1];
-    private static final float[] HALF_SIN = new float[HALVES + 1];
-    private static final float TAPER = 1.16f;
-    private static final float BEHIND = 6f;
-    private static final int LINES = 24;
-    private static final int BAND_ROWS = 20;
-    private static final float BAND_DRIFT = 0.0015f;
-    private static final float RUSH_SPEED = -0.0000045f;
-    private static final int RAYS = 150;
-    private static final float[] LINE_LIGHT = new float[LINES];
-    private static final int[] RAY_COLUMN = new int[RAYS];
-    private static final int[] RAY_WIDTH = new int[RAYS];
-    private static final float[] RAY_OUT = new float[RAYS];
-    private static final float[] RAY_AT = new float[RAYS];
-    private static final float[] RAY_LENGTH = new float[RAYS];
-    private static final float[] RAY_LIGHT = new float[RAYS];
-    private static final float[][] RAY_COLOUR = new float[RAYS][];
-    private static final int STREAKS = 46;
-    private static final float STREAK_SPAN = 9000f;
-    private static final float STREAK_SPEED = 190f;
-    private static final float STREAK_WIDTH = 12f;
-    private static final float FASTER = 330f;
-    private static final float FASTER_OVER = 40f;
-    private static final float[] STREAK_ANGLE = new float[STREAKS];
-    private static final float[] STREAK_OUT = new float[STREAKS];
-    private static final float[] STREAK_AT = new float[STREAKS];
-    private static final float[] STREAK_LENGTH = new float[STREAKS];
-    private static final float[][] STREAK_COLOUR = new float[STREAKS][];
-    private static final float[][] WALL_COLOURS = {
-            {0f, 0.60f, 0.42f, 0.94f}, {0.045f, 0.60f, 0.42f, 0.94f}, {0.065f, 0.55f, 0.46f, 0.94f},
-            {0.09f, 0.44f, 0.56f, 0.92f}, {0.16f, 0.44f, 0.60f, 0.91f}, {0.22f, 0.45f, 0.60f, 0.91f},
-            {0.27f, 0.40f, 0.67f, 0.91f}, {0.36f, 0.41f, 0.69f, 0.89f}, {0.46f, 0.38f, 0.71f, 0.79f},
-            {0.57f, 0.39f, 0.78f, 0.75f}, {0.66f, 0.38f, 0.75f, 0.73f}, {0.71f, 0.39f, 0.74f, 0.74f},
-            {0.76f, 0.41f, 0.66f, 0.83f}, {0.82f, 0.43f, 0.57f, 0.88f}, {0.90f, 0.47f, 0.52f, 0.89f},
-            {0.95f, 0.55f, 0.46f, 0.93f}, {1f, 0.60f, 0.42f, 0.94f},
-    };
-    private static final float[][] LIGHTS = {
-            {0.25f, 1f, 0.45f}, {1f, 0.35f, 0.5f}, {0.35f, 0.95f, 1f}, {1f, 0.45f, 0.95f}, {0.4f, 0.5f, 1f},
-    };
-    private static final float[] WHITE = {1f, 1f, 1f};
+    static final Fade MOUTH_GETS_NEAR = new Fade(160, 187);
+    private static final Fade WALL_STRETCHES = new Fade(84, 100);
+    private static final Fade RAYS_IN = new Fade(92, 124);
+    private static final Fade BANDS_OUT = new Fade(112, 136);
+    private static final Fade RUSH_OUT = new Fade(176, 190);
+    static final float WALL_SHARE = 0.985f;
+    static final float[] PALE = {0.92f, 0.94f, 1f};
     private static final float[] WALL_LIGHT = {0.94f, 0.94f, 0.94f};
-    private static final float[] PALE = {0.92f, 0.94f, 1f};
-    private static final float[] PINK = {1f, 0.90f, 1f};
     private static final float[] INDIGO = {0.10f, 0.08f, 0.26f};
-    private static final float[] BLACK = {0.01f, 0.01f, 0.03f};
-    private static final float[][] TAIL = {
-            {0f, 781.5f, 0.95f}, {380f, 765f, 0.95f}, {760f, 743f, 0.9f}, {1150f, 692f, 0.7f}, {1534f, 640f, 0.45f},
-            {2010f, 535f, 0.25f}, {2491f, 430f, 0f},
-    };
-    private static final float TAIL_END = 2491f;
-    private static final float[] TAIL_LIGHT = {0.44f, 0.49f, 0.66f};
+    private static final float BEHIND = 6f;
+    private static final float ROOM_AT_END = 5000f;
+    private static final float BAND_DRIFT = 0.0015f;
+    private static final float CURTAIN_DRIFT = 0.0008f;
+    private static final float GLITTER_DRIFT = 0.0012f;
+    private static final float RUSH_SPEED = -0.0000045f;
+    private static final float SHADE = 0.22f;
 
-    static {
-        for (int i = 0; i <= SIDES; i++) {
-            SIDE_COS[i] = Mth.cos(i * Mth.TWO_PI / SIDES);
-            SIDE_SIN[i] = Mth.sin(i * Mth.TWO_PI / SIDES);
-        }
-        for (int i = 0; i <= HALVES; i++) {
-            HALF_COS[i] = Mth.cos(i * Mth.TWO_PI / HALVES);
-            HALF_SIN[i] = Mth.sin(i * Mth.TWO_PI / HALVES);
-        }
-        Random random = new Random(4417);
-        for (int i = 0; i < LINES; i++) LINE_LIGHT[i] = 0.35f + random.nextInt(4) * 0.2f;
-        Random widths = new Random(91);
-        for (int i = 0; i < RAYS; i++) {
-            RAY_COLUMN[i] = random.nextInt(HALVES);
-            RAY_WIDTH[i] = i % 9 == 0 ? 4 + widths.nextInt(4) : 1 + widths.nextInt(2);
-            RAY_OUT[i] = random.nextFloat() < 0.6f ? 0.985f : 0.6f + random.nextFloat() * 0.35f;
-            RAY_AT[i] = 0.0012f * (float) Math.pow(400, random.nextFloat());
-            RAY_LENGTH[i] = RAY_AT[i] * (0.4f + random.nextFloat() * 1.6f);
-            RAY_LIGHT[i] = 0.12f + random.nextInt(4) * 0.11f;
-            if (i % 9 == 0) RAY_LIGHT[i] = 0.15f;
-            RAY_COLOUR[i] = rayColour(random);
-        }
-        for (int i = 0; i < STREAKS; i++) {
-            STREAK_ANGLE[i] = random.nextFloat() * Mth.TWO_PI;
-            STREAK_OUT[i] = 110f + random.nextFloat() * 320f;
-            STREAK_AT[i] = random.nextFloat();
-            STREAK_LENGTH[i] = 120f + random.nextFloat() * 260f;
-            STREAK_COLOUR[i] = LIGHTS[random.nextInt(LIGHTS.length)];
-        }
-    }
+    final OpeningCone cone;
+    final float frame;
+    final float eyeZ;
+    final float eyeRadius;
+    final float behind;
+    final float rays;
+    final float near;
 
-    private RideOpeningRenderer() {}
-
-    private static float[] rayColour(Random random) {
-        if (random.nextFloat() < 0.5f) return random.nextBoolean() ? PALE : PINK;
-        if (random.nextFloat() < 0.6f) return pale(LIGHTS[2], 0.15f);
-        return pale(LIGHTS[random.nextInt(LIGHTS.length)], 0.2f);
-    }
-
-    public static void render(Batch batch, Matrix4f view, float camX, float camY, float camZ, float unit, float depthFar,
-                              float frame, float[][] tunnel) {
-        float mouth = RideOpening.mouth(frame), size = RideOpening.scale(frame);
-        float eye = camZ / unit, reach = mouth + TAIL_END + 5000f - eye;
-        if (mouth + TAIL_END <= eye) return;
-        float shrink = Math.min(1f, depthFar * 0.8f / (reach * unit));
-        Matrix4f pose = new Matrix4f(view).scale(unit * shrink).translate(-camX / unit, -camY / unit, -eye);
-        tail(batch, pose, frame, mouth, size, tunnel);
-        if (mouth <= eye) return;
-        wall(batch, pose, frame, mouth, size, eye);
-        streaks(batch, pose, frame, mouth, eye);
-    }
-
-    private static void wall(Batch batch, Matrix4f pose, float frame, float mouth, float size, float eye) {
-        float end = RideOpening.nearEnd(frame) - mouth;
+    private RideOpeningRenderer(Matrix4f pose, float frame, float mouth, float size, float eyeZ) {
+        this.frame = frame;
+        this.eyeZ = eyeZ;
+        float length = RideOpening.getNearEndZ(frame) - mouth;
         float slope = (RideOpening.NEAR_RADIUS - RideOpening.MOUTH_RADIUS) * size;
-        float mouthRadius = RideOpening.MOUTH_RADIUS * size;
-        float eyeRadius = mouthRadius + slope * (eye - mouth) / end;
-        float behind = eye - BEHIND * eyeRadius, ahead = mouth - eye;
-        float rays = RideOpening.smooth(92f, 124f, frame);
-        float near = RideOpening.smooth(160f, 187f, frame);
-        Cone cone = new Cone(pose, mouth, end, mouthRadius, slope);
+        cone = new OpeningCone(pose, mouth, length, RideOpening.MOUTH_RADIUS * size, slope);
+        eyeRadius = cone.getRadius(eyeZ);
+        behind = eyeZ - BEHIND * eyeRadius;
+        rays = RAYS_IN.at(frame);
+        near = MOUTH_GETS_NEAR.at(frame);
+    }
 
-        float stretched = RideOpening.smooth(84f, 100f, frame);
-        VertexConsumer vc;
-        if (stretched < 1) {
-            vc = batch.begin(WALL, false);
-            cone.pixels(vc, behind, mouth, 1f, 0, 0f, 1f, WALL_LIGHT, 1f);
-            batch.end(vc);
-        }
-        if (stretched > 0) {
-            vc = batch.begin(RUSH_WALL, false);
-            cone.pixels(vc, behind, mouth, 1f, 0, 0f, 1f, WALL_LIGHT, stretched);
-            batch.end(vc);
-        }
+    static void render(Matrix4f view, float camX, float camY, float camZ, float unit, float depthFar, float frame) {
+        float mouth = RideOpening.getMouthZ(frame);
+        float size = RideOpening.getScale(frame);
+        float eyeZ = camZ / unit;
+        if (mouth + OpeningTail.LENGTH <= eyeZ) return;
 
-        float bands = 1f - RideOpening.smooth(112f, 136f, frame);
-        if (bands > 0) {
-            vc = batch.begin(BANDS, true);
-            float wraps = (float) ROWS / BAND_ROWS;
-            cone.rings(vc, behind, mouth, 0.985f, -frame * BAND_DRIFT, wraps, PALE, 0.34f * bands);
-            batch.end(vc);
-        }
+        float reach = mouth + OpeningTail.LENGTH + ROOM_AT_END - eyeZ;
+        float shrink = Math.min(1f, depthFar * 0.8f / (reach * unit));
+        Matrix4f pose = new Matrix4f(view).scale(unit * shrink).translate(-camX / unit, -camY / unit, -eyeZ);
+        new OpeningTail(pose, frame, mouth, size).draw();
+        if (mouth > eyeZ) new RideOpeningRenderer(pose, frame, mouth, size, eyeZ).drawCorridor();
+    }
 
-        vc = batch.begin(CURTAINS, true);
+    private void drawCorridor() {
+        drawWall();
+        drawBands();
+        drawCurtains();
+        drawSparkles();
+        drawMouthShade();
+        OpeningLights lights = new OpeningLights(this);
+        lights.draw();
+        lights.drawStreaks();
+    }
+
+    private void drawWall() {
+        float stretched = WALL_STRETCHES.at(frame);
+        float mouth = cone.mouth();
+        if (stretched < 1) cone.drawLayer(WarpTextures.WALL, false, behind, mouth, 1f, 0f, WALL_LIGHT, 1f);
+        if (stretched > 0) cone.drawLayer(WarpTextures.RUSH_WALL, false, behind, mouth, 1f, 0f, WALL_LIGHT, stretched);
+    }
+
+    private void drawBands() {
+        float alpha = 1f - BANDS_OUT.at(frame);
+        if (alpha <= 0) return;
+        float wraps = OpeningCone.ROWS / 20f;
+        float shift = -frame * BAND_DRIFT;
+        float v0 = cone.getRow(behind, shift, wraps);
+        float v1 = cone.getRow(cone.mouth(), shift, wraps);
+        BufferBuilder out = TunnelRenderer.beginTextured(WarpTextures.BANDS, true);
+        cone.addPiece(out, behind, cone.mouth(), WALL_SHARE, 0f, 0.5f, v0, v1, PALE, 0.34f * alpha);
+        Draw.endQuads(out);
+    }
+
+    private void drawCurtains() {
+        BufferBuilder out = TunnelRenderer.beginTextured(WarpTextures.CURTAINS, true);
+        Wrap wrap = new Wrap(0.99f, 0, OpeningCone.snapToPixel(frame * CURTAIN_DRIFT), OpeningCone.ROWS / 64f);
         float from = behind;
-        for (int i = 0; i < 3 && from < mouth; i++) {
-            float to = Math.min(mouth, eye + eyeRadius * (3f + 4f * i)), light = Mth.lerp(rays, 0.4f, 0.1f) * (1 - 0.33f * i);
+        for (int i = 0; i < 3; i++) {
+            if (from >= cone.mouth()) break;
+            float light = Mth.lerp(rays, 0.4f, 0.1f) * (1 - 0.33f * i);
             if (light < 0.07f) break;
-            cone.pixels(vc, from, to, 0.99f, 0, snap(frame * 0.0008f), ROWS / 64f, PALE, light);
+            float to = Math.min(cone.mouth(), eyeZ + eyeRadius * (3f + 4f * i));
+            cone.addPixels(out, from, to, wrap, PALE, light);
             from = to;
         }
-        batch.end(vc);
+        Draw.endQuads(out);
+    }
 
+    private void drawSparkles() {
+        float mouth = cone.mouth();
         float glitter = 0.6f * (1 - rays);
         if (glitter > 0) {
-            vc = batch.begin(SPARKLES, true);
-            float middle = Math.min(mouth, eye + 2f * eyeRadius), far = Math.min(mouth, eye + 5f * eyeRadius);
-            cone.pixels(vc, behind, middle, 0.9f, 0, snap(frame * 0.0012f), 1f, WHITE, glitter);
-            cone.pixels(vc, middle, far, 0.9f, 0, snap(frame * 0.0012f), 1f, WHITE, glitter * 0.5f);
-            batch.end(vc);
+            float middle = Math.min(mouth, eyeZ + 2f * eyeRadius);
+            float far = Math.min(mouth, eyeZ + 5f * eyeRadius);
+            Wrap wrap = new Wrap(0.9f, 0, OpeningCone.snapToPixel(frame * GLITTER_DRIFT), 1f);
+            BufferBuilder out = TunnelRenderer.beginTextured(WarpTextures.SPARKLES, true);
+            cone.addPixels(out, behind, middle, wrap, Draw.WHITE, glitter);
+            cone.addPixels(out, middle, far, wrap, Draw.WHITE, glitter * 0.5f);
+            Draw.endQuads(out);
         }
 
-        float rush = rays * (1 - RideOpening.smooth(176f, 190f, frame));
+        float rush = rays * (1 - RUSH_OUT.at(frame));
         if (rush > 0) {
-            vc = batch.begin(SPARKLES, true);
-            cone.pixels(vc, behind, mouth - 0.1f * ahead, 0.97f, 0, RUSH_SPEED * faster(frame), 1f, WHITE, 0.45f * rush);
-            batch.end(vc);
-        }
-
-        vc = batch.begin(SOLID, false);
-        for (int i = 0; i < 3; i++) {
-            float back = i == 0 ? 1.4f : 0.95f - 0.45f * (i - 1);
-            cone.ring(vc, mouth - back * mouthRadius, mouth - (i == 2 ? 0f : 0.95f - 0.45f * i) * mouthRadius, 1f, INDIGO,
-                    0.22f * near * (i + 1) / 3f);
-        }
-        batch.end(vc);
-
-        vc = batch.begin(SOLID, true);
-        float back = Math.max(behind, mouth + end * 1.4f), backShare = (back - mouth) / end;
-        for (int i = 0; i < LINES; i++) {
-            int half = i * COLUMNS / LINES * 2;
-            float light = Mth.lerp(rays, 0.36f, 0.6f * LINE_LIGHT[i]);
-            float middle = mouth - 0.45f * ahead, thin = Mth.lerp(rays, 1f, 0.4f);
-            cone.strip(vc, half, back, middle, 0.985f, PALE, light);
-            cone.strip(vc, half, middle, mouth, 0.985f, PALE, light * thin);
-            cone.strip(vc, half + 1, back, middle, 0.985f, PALE, light * Mth.lerp(rays, 0.4f, 0.25f));
-            cone.strip(vc, half + 1, middle, mouth, 0.985f, PALE, light * Mth.lerp(rays, 0.4f, 0.25f) * thin);
-        }
-        float webs = RideOpening.smooth(94f, 106f, frame) * (1 - RideOpening.smooth(128f, 142f, frame));
-        for (int i = 0; i < 4; i++) {
-            float s = 0.014f + i * 0.026f + (i % 2) * 0.006f;
-            cone.ring(vc, mouth + end * (s + 0.0015f), mouth + end * s, 0.985f, PALE, 0.22f * webs);
-        }
-        if (rays > 0) {
-            for (int i = 0; i < RAYS; i++) {
-                float s0 = RAY_AT[i], s1 = s0 + RAY_LENGTH[i];
-                if (s0 > backShare) continue;
-                s1 = Math.min(s1, backShare);
-                float z0 = mouth + end * s0, z1 = mouth + end * s1, dim = Mth.lerp(0.4f, z0, z1);
-                float a = rays * RAY_LIGHT[i] * Mth.clamp((z1 - eye) / (eyeRadius * 2f) + 1f, 0.3f, 1f);
-                for (int half = RAY_COLUMN[i]; half < RAY_COLUMN[i] + RAY_WIDTH[i]; half++) {
-                    cone.strip(vc, half % HALVES, z1, dim, RAY_OUT[i], RAY_COLOUR[i], a);
-                    cone.strip(vc, half % HALVES, dim, z0, RAY_OUT[i], RAY_COLOUR[i], a * 0.6f);
-                }
-                if (RAY_OUT[i] < 0.95f) {
-                    cone.fin(vc, RAY_COLUMN[i], z1, dim, RAY_OUT[i], RAY_COLOUR[i], a);
-                    cone.fin(vc, RAY_COLUMN[i], dim, z0, RAY_OUT[i], RAY_COLOUR[i], a * 0.6f);
-                }
-            }
-        }
-        float first = RideOpening.smooth(122f, 128f, frame) * (1 - RideOpening.smooth(142f, 150f, frame));
-        float at = 0.071f + (frame - 132f) * 0.0008f;
-        cone.ring(vc, mouth + end * (at + 0.0035f), mouth + end * at, 0.985f, PALE, 0.22f * first);
-        float second = RideOpening.smooth(160f, 167f, frame);
-        cone.ring(vc, mouth + end * 0.0204f, mouth + end * 0.0185f, 0.985f, PINK, 0.3f * second);
-        float glow = Mth.lerp(near, 0.1f, 0.2f);
-        for (int i = 0; i < 4; i++) {
-            cone.ring(vc, mouth - (1f - i * 0.25f) * mouthRadius, mouth - (0.75f - i * 0.25f) * mouthRadius, 0.985f, PINK,
-                    glow * (i + 1) / 4f);
-        }
-        cone.ring(vc, mouth - 0.1f * mouthRadius, mouth - 0.04f * mouthRadius, 0.985f, WHITE, 0.25f * near);
-        cone.ring(vc, mouth - 0.04f * mouthRadius, mouth + 0.06f * mouthRadius, 0.985f, WHITE, 0.45f * near);
-        batch.end(vc);
-    }
-
-    private static void tail(Batch batch, Matrix4f pose, float frame, float mouth, float size, float[][] tunnel) {
-        float open = RideOpening.smooth(RideOpening.HOLE_OPENS, 185f, frame), near = RideOpening.smooth(160f, 187f, frame);
-        float lit = RideOpening.smooth(166f, 188f, frame);
-        int steps = TAIL.length - 1;
-        float[][] colour = new float[steps][3];
-        for (int i = 0; i < steps; i++) {
-            float[] cloud = tunnel[i % 2 == 0 ? 1 : 0];
-            for (int k = 0; k < 3; k++) {
-                colour[i][k] = Mth.lerp(0.35f, Mth.lerp(lit, 0.26f, TAIL_LIGHT[k]), cloud[k]) * (1.3f - 0.14f * i);
-            }
-        }
-        if (open < 1) {
-            VertexConsumer vc = batch.begin(SOLID, false);
-            disc(vc, pose, mouth + TAIL_END, TAIL[steps][1] * size, BLACK, 1 - open);
-            for (int i = steps - 1; i >= 0; i--) {
-                float[] deep = i > 2 ? BLACK : new float[]{colour[i][0] * 0.5f, colour[i][1] * 0.5f, colour[i][2] * 0.5f};
-                step(pose, i, mouth, size).ring(vc, mouth + TAIL[i + 1][0], mouth + TAIL[i][0], 1f, deep, 1 - open);
-            }
-            batch.end(vc);
-        }
-        VertexConsumer vc = batch.begin(SMOKE, false);
-        for (int layer = 0; layer < 2; layer++) {
-            int turn = layer == 0 ? Mth.floor(frame * 0.12f) : COLUMNS - 23 - Mth.floor(frame * 0.18f);
-            for (int i = layer == 0 ? steps - 1 : 3; i >= 0; i--) {
-                step(pose, i, mouth, size).pixels(vc, mouth + TAIL[i + 1][0], mouth + TAIL[i][0], layer == 0 ? 1f : 0.94f, turn,
-                        i + layer * 2.5f, 0.19f, colour[i], TAIL[i][2] * (i == 0 ? near : 1f));
-            }
-        }
-        batch.end(vc);
-    }
-
-    private static Cone step(Matrix4f pose, int i, float mouth, float size) {
-        return new Cone(pose, mouth + TAIL[i][0], TAIL[i + 1][0] - TAIL[i][0], TAIL[i][1] * size,
-                (TAIL[i + 1][1] - TAIL[i][1]) * size);
-    }
-
-    private static void streaks(Batch batch, Matrix4f pose, float frame, float mouth, float eye) {
-        float shown = RideOpening.smooth(30f, 60f, frame) * (1 - RideOpening.smooth(172f, 184f, frame));
-        if (shown <= 0) return;
-        float fast = RideOpening.smooth(84f, 118f, frame);
-        VertexConsumer vc = batch.begin(SOLID, true);
-        for (int i = 0; i < STREAKS * 2; i++) {
-            int k = i % STREAKS;
-            float there = i < STREAKS ? 1f : fast, travel = frame * STREAK_SPEED + faster(frame);
-            float run = (STREAK_AT[k] + (i < STREAKS ? 0f : 0.37f)) * STREAK_SPAN
-                    - travel * (0.8f + 0.4f * STREAK_AT[(k * 7) % STREAKS]);
-            float z = eye + run - Mth.floor(run / STREAK_SPAN) * STREAK_SPAN;
-            float length = STREAK_LENGTH[k] * Mth.lerp(fast, 1f, 3.2f);
-            float a = shown * there * Mth.clamp((z - eye) / Mth.lerp(fast, 500f, 1500f), 0f, 1f)
-                    * Mth.clamp((eye + STREAK_SPAN - z) / 2500f, 0f, 1f) * Mth.clamp((mouth - z - length) / 1500f, 0f, 1f);
-            if (a < 0.01f) continue;
-            float out = STREAK_OUT[k] * Mth.lerp(fast, 1f, 2.1f), wide = STREAK_WIDTH * Mth.lerp(fast, 1f, 0.6f);
-            float turn = STREAK_ANGLE[k] + (i < STREAKS ? 0f : 2.4f);
-            float x = Mth.cos(turn) * out, y = Mth.sin(turn) * out;
-            for (int part = 0; part < 3; part++) {
-                float z0 = z + length * part / 3f, z1 = z + length * (part + 1) / 3f, light = a * (0.7f - part * 0.23f);
-                bar(vc, pose, x, y, z0, z1, wide, 0f, STREAK_COLOUR[k], light);
-                bar(vc, pose, x, y, z0, z1, 0f, wide, STREAK_COLOUR[k], light);
-            }
-        }
-        batch.end(vc);
-    }
-
-    private static float faster(float frame) {
-        float x = Math.max(0f, frame - 84f);
-        return x < FASTER_OVER ? FASTER * x * x / (2 * FASTER_OVER) : FASTER * (x - FASTER_OVER / 2);
-    }
-
-    private static void bar(VertexConsumer vc, Matrix4f pose, float x, float y, float z0, float z1, float wx, float wy,
-                            float[] rgb, float a) {
-        vertex(vc, pose, x - wx, y - wy, z0, 0.5f, 0.5f, rgb, a);
-        vertex(vc, pose, x + wx, y + wy, z0, 0.5f, 0.5f, rgb, a);
-        vertex(vc, pose, x + wx, y + wy, z1, 0.5f, 0.5f, rgb, a);
-        vertex(vc, pose, x - wx, y - wy, z1, 0.5f, 0.5f, rgb, a);
-    }
-
-    private static void disc(VertexConsumer vc, Matrix4f pose, float z, float r, float[] rgb, float a) {
-        for (int i = 0; i < SIDES; i += 2) {
-            vertex(vc, pose, 0, 0, z, 0.5f, 0.5f, rgb, a);
-            for (int k = 0; k <= 2; k++) vertex(vc, pose, SIDE_COS[i + k] * r, SIDE_SIN[i + k] * r, z, 0.5f, 0.5f, rgb, a);
+            float far = mouth - 0.1f * (mouth - eyeZ);
+            float shift = RUSH_SPEED * OpeningLights.getExtraTravel(frame);
+            cone.drawLayer(WarpTextures.SPARKLES, true, behind, far, 0.97f, shift, Draw.WHITE, 0.45f * rush);
         }
     }
 
-    private record Cone(Matrix4f pose, float mouth, float end, float mouthRadius, float slope) {
-        float radius(float z) {
-            return mouthRadius + slope * (z - mouth) / end;
-        }
-
-        void pixels(VertexConsumer vc, float z0, float z1, float share, int turn, float vShift, float vWraps, float[] rgb,
-                    float a) {
-            if (a <= 0.004f || z0 == z1) return;
-            float first = radius(z0), last = radius(z1);
-            int pieces = Math.max(1, Mth.ceil(Math.abs(Math.log(first / last)) / Math.log(TAPER)));
-            float from = z0;
-            for (int i = 1; i <= pieces; i++) {
-                float r = first * (float) Math.pow(last / first, (float) i / pieces);
-                float to = i == pieces ? z1 : z0 + (z1 - z0) * (r - first) / (last - first);
-                piece(vc, from, to, share, 1f, (float) turn / COLUMNS, row(from, vShift, vWraps), row(to, vShift, vWraps), rgb, a);
-                from = to;
-            }
-        }
-
-        private float row(float z, float vShift, float vWraps) {
-            return ((z - mouth) / end + vShift) * vWraps;
-        }
-
-        private void piece(VertexConsumer vc, float z0, float z1, float share, float uWraps, float uShift, float v0, float v1,
-                           float[] rgb, float a) {
-            float r0 = radius(z0) * share, r1 = radius(z1) * share;
-            for (int i = 0; i < SIDES; i++) {
-                float u0 = uWraps * i / SIDES + uShift, u1 = uWraps * (i + 1) / SIDES + uShift;
-                vertex(vc, pose, SIDE_COS[i] * r0, SIDE_SIN[i] * r0, z0, u0, v0, rgb, a);
-                vertex(vc, pose, SIDE_COS[i + 1] * r0, SIDE_SIN[i + 1] * r0, z0, u1, v0, rgb, a);
-                vertex(vc, pose, SIDE_COS[i + 1] * r1, SIDE_SIN[i + 1] * r1, z1, u1, v1, rgb, a);
-                vertex(vc, pose, SIDE_COS[i] * r1, SIDE_SIN[i] * r1, z1, u0, v1, rgb, a);
-            }
-        }
-
-        void rings(VertexConsumer vc, float z0, float z1, float share, float vShift, float vWraps, float[] rgb, float a) {
-            piece(vc, z0, z1, share, 0f, 0.5f, row(z0, vShift, vWraps), row(z1, vShift, vWraps), rgb, a);
-        }
-
-        void ring(VertexConsumer vc, float z0, float z1, float share, float[] rgb, float a) {
-            if (a > 0.004f) piece(vc, z0, z1, share, 0f, 0.5f, 0.5f, 0.5f, rgb, a);
-        }
-
-        void strip(VertexConsumer vc, int half, float z0, float z1, float share, float[] rgb, float a) {
-            if (a <= 0.004f) return;
-            float r0 = radius(z0) * share, r1 = radius(z1) * share;
-            vertex(vc, pose, HALF_COS[half] * r0, HALF_SIN[half] * r0, z0, 0.5f, 0.5f, rgb, a);
-            vertex(vc, pose, HALF_COS[half + 1] * r0, HALF_SIN[half + 1] * r0, z0, 0.5f, 0.5f, rgb, a);
-            vertex(vc, pose, HALF_COS[half + 1] * r1, HALF_SIN[half + 1] * r1, z1, 0.5f, 0.5f, rgb, a);
-            vertex(vc, pose, HALF_COS[half] * r1, HALF_SIN[half] * r1, z1, 0.5f, 0.5f, rgb, a);
-        }
-
-        void fin(VertexConsumer vc, int half, float z0, float z1, float share, float[] rgb, float a) {
-            float x = (HALF_COS[half] + HALF_COS[half + 1]) / 2, y = (HALF_SIN[half] + HALF_SIN[half + 1]) / 2;
-            float in = share - 2f / COLUMNS, r0 = radius(z0), r1 = radius(z1);
-            vertex(vc, pose, x * r0 * share, y * r0 * share, z0, 0.5f, 0.5f, rgb, a);
-            vertex(vc, pose, x * r0 * in, y * r0 * in, z0, 0.5f, 0.5f, rgb, a);
-            vertex(vc, pose, x * r1 * in, y * r1 * in, z1, 0.5f, 0.5f, rgb, a);
-            vertex(vc, pose, x * r1 * share, y * r1 * share, z1, 0.5f, 0.5f, rgb, a);
-        }
-    }
-
-    private static void vertex(VertexConsumer vc, Matrix4f pose, float x, float y, float z, float u, float v, float[] rgb,
-                               float alpha) {
-        vc.addVertex(pose, x, y, z).setUv(u, v).setColor(rgb[0], rgb[1], rgb[2], alpha);
-    }
-
-    private static float snap(float s) {
-        return Mth.floor(s * ROWS) / (float) ROWS;
-    }
-
-    static float[] wall(float s) {
-        float x = s - Mth.floor(s);
-        int i = 1;
-        while (x > WALL_COLOURS[i][0]) i++;
-        float t = (x - WALL_COLOURS[i - 1][0]) / (WALL_COLOURS[i][0] - WALL_COLOURS[i - 1][0]);
-        float[] out = new float[3];
-        for (int k = 0; k < 3; k++) out[k] = Mth.lerp(t, WALL_COLOURS[i - 1][k + 1], WALL_COLOURS[i][k + 1]) * 0.97f;
-        return out;
-    }
-
-    private static float[] pale(float[] rgb, float by) {
-        return new float[]{Mth.lerp(by, rgb[0], 1f), Mth.lerp(by, rgb[1], 1f), Mth.lerp(by, rgb[2], 1f)};
+    private void drawMouthShade() {
+        float mouth = cone.mouth();
+        float radius = cone.mouthRadius();
+        BufferBuilder out = TunnelRenderer.beginTextured(WarpTextures.STAR, false);
+        cone.addRing(out, mouth - 1.4f * radius, mouth - 0.95f * radius, 1f, INDIGO, SHADE * near / 3f);
+        cone.addRing(out, mouth - 0.95f * radius, mouth - 0.5f * radius, 1f, INDIGO, SHADE * near * 2 / 3f);
+        cone.addRing(out, mouth - 0.5f * radius, mouth, 1f, INDIGO, SHADE * near);
+        Draw.endQuads(out);
     }
 }

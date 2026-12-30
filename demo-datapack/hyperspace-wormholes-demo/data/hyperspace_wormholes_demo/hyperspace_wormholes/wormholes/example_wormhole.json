@@ -1,0 +1,15 @@
+{
+  "_comment": "Example only: a new Wormhole added by a datapack. The colour is any hex code, the dimension can be from any mod or datapack and chance is how many of the Wormholes in a ride turn into this one, from 0 to 1.",
+  "colour": "#FF8FD0",
+  "dimension": "minecraft:the_nether",
+  "chance": 0.05,
+  "from_light_years": 1000,
+  "pokemon": [
+    "slugma",
+    {
+      "pokemon": "magby",
+      "weight": 2,
+      "level": "40-50"
+    }
+  ]
+}

@@ -34,14 +34,9 @@ dependencies {
     modCompileOnly("com.cobblemon:fabric:${project.cobblemon_version}") { transitive = false }
     modCompileOnly("maven.modrinth:cobblemon-pokenav:BV5KiAcY") { transitive = false }
     modCompileOnly("maven.modrinth:modmenu:11.0.3") { transitive = false }
+    compileOnly("maven.modrinth:diorama-map:irPlL5s9") { transitive = false }
     compileOnly "org.jetbrains.kotlin:kotlin-stdlib:${project.kotlin_stdlib_version}"
 
-    def rctapiJar = file("libs/rctapi-fabric-${project.rctapi_version}.jar")
-    if (rctapiJar.exists()) {
-        modCompileOnly files(rctapiJar)
-    } else {
-        modCompileOnly("maven.modrinth:CBfM2yw7:${project.rctapi_modrinth_version}") { transitive = false }
-    }
 
     include(implementation("com.github.bawnorton.mixinsquared:mixinsquared-fabric:${project.mixinsquared_version}"))
 

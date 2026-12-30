@@ -1,45 +1,39 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
+import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.RandomState;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
-
-/** Searches for flat, dry ground to land on, a few spots each tick. */
 final class FlatLandingSearch {
-    private static final int SHIFT = 8192;
+    private static final int AREA_SHIFT = 8192;
     private static final int MAX_SHIFTS = 32;
     private static final int GIVE_UP_TICKS = 10 * 20;
-    private static final int WATER_TICKS = 100;
-    private static final long BUDGET_NANOS = 25_000_000L;
-
+    private static final int WATER_SEARCH_TICKS = 100;
+    private static final long SEARCH_NANOS_PER_TICK = 25_000_000L;
     private static final int GRID_STEP = 32;
-    private static final int AXIS_RANGE = 4096;
+    private static final int ALONG_RANGE = 4096;
     private static final int ACROSS_RANGE = 2048;
+    private static final int FLAT_RADIUS = 3;
+    private static final int MAX_HEIGHT_DIFFERENCE = 7;
+    private static final int NO_GROUND = Integer.MIN_VALUE;
 
-    private static final int BEHIND = 3;
-    private static final int AHEAD = 3;
-    private static final int HALF_WIDTH = 3;
-    private static final int MAX_STEP = 7;
-    private static final int SCREEN_STEP = 2;
+    private record Candidate(int along, int across) {
+        int getDistanceSqr() {
+            return along * along + across * across;
+        }
+    }
 
     private final ServerLevel level;
     private final WormholeDestinations.Plan plan;
-    private final boolean wantWater, underwater;
-    private final int sideX, sideZ;
-    private final ChunkGenerator generator;
-    private final RandomState randomState;
-    private final int[][] candidates;
-    private int next;
+    private final boolean needsWater;
+    private final boolean underwater;
+    private final List<Candidate> candidates = new ArrayList<>();
+    private int nextCandidate;
     private int ticks;
     private int shifts;
     private int alongOffset;
@@ -52,84 +46,75 @@ final class FlatLandingSearch {
     private FlatLandingSearch(ServerLevel level, WormholeDestinations.Plan plan) {
         this.level = level;
         this.plan = plan;
-        this.wantWater = plan.type() == WormholeType.BLUE;
+        this.needsWater = plan.type() == WormholeType.BLUE;
         this.underwater = UltraWarpRules.isUnderwater(level);
-        this.sideX = -plan.dirZ();
-        this.sideZ = plan.dirX();
-        this.generator = level.getChunkSource().getGenerator();
-        this.randomState = level.getChunkSource().randomState();
-        List<int[]> grid = new ArrayList<>();
-        for (int along = -AXIS_RANGE; along <= AXIS_RANGE; along += GRID_STEP) {
-            for (int across = -ACROSS_RANGE; across <= ACROSS_RANGE; across += GRID_STEP) grid.add(new int[]{along, across});
+        for (int along = -ALONG_RANGE; along <= ALONG_RANGE; along += GRID_STEP) {
+            for (int across = -ACROSS_RANGE; across <= ACROSS_RANGE; across += GRID_STEP) {
+                candidates.add(new Candidate(along, across));
+            }
         }
-        grid.sort(Comparator.comparingInt(c -> c[0] * c[0] + c[1] * c[1]));
-        this.candidates = grid.toArray(int[][]::new);
+        candidates.sort(Comparator.comparingInt(Candidate::getDistanceSqr));
     }
 
     static @Nullable FlatLandingSearch start(MinecraftServer server, WormholeDestinations.Plan plan) {
-        ServerLevel level = server.getLevel(plan.dimension());
-        if (level == null || level.dimensionType().hasCeiling() || UltraZones.isZone(level)) return null;
+        ServerLevel level = WormholeDestinations.getLevelOrOverworld(server, plan.dimension());
+        if (level.dimensionType().hasCeiling() || UltraZones.isZone(level)) return null;
         return new FlatLandingSearch(level, plan);
     }
 
-    @Nullable BlockPos result() {
-        if (found != null) return found;
-        if (bestFlat != null) return bestFlat;
-        return shifts >= MAX_SHIFTS ? bestRough : null;
+    @Nullable BlockPos getResult() {
+        return found;
     }
 
-    boolean step() {
+    boolean tick() {
         if (done) return true;
         ticks++;
-        long until = System.nanoTime() + BUDGET_NANOS;
-        while (next < candidates.length && System.nanoTime() < until) {
-            check(next++);
-            if (found != null) break;
-            if (bestFlat != null && (!wantWater || ticks >= WATER_TICKS)) {
-                found = bestFlat;
-                break;
-            }
+        long deadline = System.nanoTime() + SEARCH_NANOS_PER_TICK;
+        boolean canBeDry = !needsWater || ticks >= WATER_SEARCH_TICKS;
+        while (found == null && nextCandidate < candidates.size() && System.nanoTime() < deadline) {
+            checkCandidate(candidates.get(nextCandidate));
+            nextCandidate++;
+            if (found == null && canBeDry) found = bestFlat;
         }
-        if (found == null && ticks >= GIVE_UP_TICKS) {
-            found = bestFlat != null ? bestFlat : bestRough;
-            done = true;
-            return true;
+
+        if (found == null && nextCandidate >= candidates.size()) {
+            found = bestFlat;
+            if (found == null) shiftArea();
         }
-        if (found == null && bestFlat != null && next >= candidates.length) found = bestFlat;
-        if (found == null && next >= candidates.length) {
-            if (++shifts >= MAX_SHIFTS) {
-                done = true;
-                return true;
-            }
-            int step = (shifts + 1) / 2 * SHIFT;
-            alongOffset = shifts % 2 == 1 ? step : -step;
-            next = 0;
-        }
-        if (found != null) done = true;
+        done = found != null || ticks >= GIVE_UP_TICKS || shifts >= MAX_SHIFTS;
+        if (found == null && done) found = bestFlat != null ? bestFlat : bestRough;
         return done;
     }
 
-    private void check(int index) {
-        int offset = candidates[index][0] + alongOffset, across = candidates[index][1];
-        int x = plan.x() + plan.dirX() * offset + sideX * across;
-        int z = plan.z() + plan.dirZ() * offset + sideZ * across;
-        if (!level.getWorldBorder().isWithinBounds(x, z) || !looksFlat(x, z)) return;
-        int y0 = groundY(x, z);
-        if (y0 == Integer.MIN_VALUE) return;
-        int maxStep = 0;
+    private void shiftArea() {
+        shifts++;
+        int steps = (shifts + 1) / 2;
+        alongOffset = shifts % 2 == 1 ? steps * AREA_SHIFT : -steps * AREA_SHIFT;
+        nextCandidate = 0;
+    }
+
+    private void checkCandidate(Candidate candidate) {
+        BlockPos start = new BlockPos(plan.x(), 0, plan.z());
+        BlockPos centre = plan.offset(start, candidate.along() + alongOffset, candidate.across());
+        if (!level.getWorldBorder().isWithinBounds(centre) || !isGeneratedFlat(centre)) return;
+        int ground = getGroundY(centre);
+        if (ground == NO_GROUND) return;
+
+        int maxDifference = 0;
         double score = 0;
-        for (int a = -BEHIND; a <= AHEAD; a++) {
-            for (int b = -HALF_WIDTH; b <= HALF_WIDTH; b++) {
-                int y = groundY(x + plan.dirX() * a + sideX * b, z + plan.dirZ() * a + sideZ * b);
-                if (y == Integer.MIN_VALUE) return;
-                int d = Math.abs(y - y0);
-                maxStep = Math.max(maxStep, d);
-                score += d * d;
+        for (int along = -FLAT_RADIUS; along <= FLAT_RADIUS; along++) {
+            for (int across = -FLAT_RADIUS; across <= FLAT_RADIUS; across++) {
+                int y = getGroundY(plan.offset(centre, along, across));
+                if (y == NO_GROUND) return;
+                int difference = Math.abs(y - ground);
+                maxDifference = Math.max(maxDifference, difference);
+                score += difference * difference;
             }
         }
-        BlockPos feet = new BlockPos(x, y0, z);
-        if (maxStep <= MAX_STEP) {
-            if (wantWater && WormholeDestinations.nearWater(level, feet)) found = feet;
+
+        BlockPos feet = centre.atY(ground);
+        if (maxDifference <= MAX_HEIGHT_DIFFERENCE) {
+            if (needsWater && LandingGround.isNearWater(level, feet)) found = feet;
             else if (bestFlat == null) bestFlat = feet;
         } else if (score < bestRoughScore) {
             bestRoughScore = score;
@@ -137,42 +122,41 @@ final class FlatLandingSearch {
         }
     }
 
-    private boolean looksFlat(int x, int z) {
-        int y0 = generatedHeight(x, z);
-        if (y0 == Integer.MIN_VALUE) return false;
-        for (int a = -BEHIND; a <= AHEAD; a += SCREEN_STEP) {
-            for (int b = -HALF_WIDTH; b <= HALF_WIDTH; b += SCREEN_STEP) {
-                int y = generatedHeight(x + plan.dirX() * a + sideX * b, z + plan.dirZ() * a + sideZ * b);
-                if (y == Integer.MIN_VALUE || Math.abs(y - y0) > MAX_STEP) return false;
+    private boolean isGeneratedFlat(BlockPos centre) {
+        int ground = getDryHeight(centre);
+        if (ground == NO_GROUND) return false;
+        for (int along = -FLAT_RADIUS; along <= FLAT_RADIUS; along += 2) {
+            for (int across = -FLAT_RADIUS; across <= FLAT_RADIUS; across += 2) {
+                int y = getDryHeight(plan.offset(centre, along, across));
+                if (y == NO_GROUND || Math.abs(y - ground) > MAX_HEIGHT_DIFFERENCE) return false;
             }
         }
         return true;
     }
 
-    private int generatedHeight(int x, int z) {
-        int ground = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, randomState);
-        if (ground <= level.getMinBuildHeight() + 1) return Integer.MIN_VALUE;
-        int surface = generator.getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG, level, randomState);
-        return underwater || surface <= ground ? ground : Integer.MIN_VALUE;
+    private int getDryHeight(BlockPos column) {
+        int ground = LandingGround.getGeneratedHeight(level, Heightmap.Types.OCEAN_FLOOR_WG, column.getX(), column.getZ());
+        if (ground <= level.getMinBuildHeight() + 1) return NO_GROUND;
+        int surface = LandingGround.getGeneratedHeight(level, Heightmap.Types.WORLD_SURFACE_WG, column.getX(), column.getZ());
+        if (underwater || surface <= ground) return ground;
+        return NO_GROUND;
     }
 
-    private int groundY(int x, int z) {
-        int y = level.getHeight(underwater ? Heightmap.Types.OCEAN_FLOOR : Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-        int bottom = level.getMinBuildHeight() + 1;
-        int terrainTop = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, randomState);
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        while (y > bottom) {
-            BlockState below = level.getBlockState(pos.set(x, y - 1, z));
-            boolean grown = y - 1 >= terrainTop && !below.is(Blocks.WATER) && !below.is(Blocks.LAVA)
+    private int getGroundY(BlockPos column) {
+        Heightmap.Types type = underwater ? Heightmap.Types.OCEAN_FLOOR : Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+        int terrainTop = LandingGround.getGeneratedHeight(level, Heightmap.Types.OCEAN_FLOOR_WG, column.getX(), column.getZ());
+        for (int y = level.getHeight(type, column.getX(), column.getZ()); y > level.getMinBuildHeight() + 1; y--) {
+            BlockPos pos = column.atY(y - 1);
+            BlockState below = level.getBlockState(pos);
+            // Arriving clears whatever grows on top of the generated ground. Water, lava and anything built stays
+            boolean willBeCleared = y - 1 >= terrainTop && !below.is(Blocks.WATER) && !below.is(Blocks.LAVA)
                     && !LandingClearing.isBuilt(level, pos, below);
-            if (!below.getFluidState().isEmpty() && !underwater && !grown) return Integer.MIN_VALUE;
-            if (below.isAir() || grown || LandingClearing.isVegetation(below)
-                    || below.getCollisionShape(level, pos).isEmpty()) {
-                y--;
-                continue;
-            }
-            return WormholeDestinations.isHazard(below) ? Integer.MIN_VALUE : y;
+            if (!below.getFluidState().isEmpty() && !underwater && !willBeCleared) return NO_GROUND;
+            if (below.isAir() || willBeCleared || LandingClearing.isVegetation(below)) continue;
+            if (below.getCollisionShape(level, pos).isEmpty()) continue;
+            if (LandingGround.isHazard(below)) return NO_GROUND;
+            return y;
         }
-        return Integer.MIN_VALUE;
+        return NO_GROUND;
     }
 }

@@ -1,69 +1,58 @@
 package dev.hyperspacewormholes.wormholes.world;
 
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkGenerator;
 
-import java.util.Map;
-
-/** Generates the domes of leaves on the Ultra Plant's floor. */
 public class UltraPlantCanopyFeature extends CellFeature {
+    private static final String ZONE = "plant_282";
     private static final int SPACING = 7;
-    private static final double RADIUS_MIN = 2.5, RADIUS_MAX = 4.2, FLAT = 1.0, SINK = 0.12, ROUGH = 0.1;
+    private static final double MIN_RADIUS = 2.5;
+    private static final double MAX_RADIUS = 4.2;
+    private static final double SINK = 0.12;
+    private static final double ROUGHNESS = 0.1;
     private static final BlockState LEAVES = Blocks.DARK_OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
-    private static final Map<Long, Integer> HEIGHTS = cache(4096);
+    private static final Map<Long, Integer> HEIGHTS = createCache(4096);
+
+    private record Dome(double x, double z, double r) {}
 
     @Override
-    public boolean place(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin) {
-        Ground ground = Ground.of(level, chunkGenerator);
-        ChunkPos chunk = new ChunkPos(origin);
-        int pad = Mth.ceil(RADIUS_MAX) + 1;
+    protected void place(WorldGenLevel level, ChunkPos chunk, Ground ground) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int minGridX = Math.floorDiv(chunk.getMinBlockX() - pad, SPACING), maxGridX = Math.floorDiv(chunk.getMaxBlockX() + pad, SPACING);
-        int minGridZ = Math.floorDiv(chunk.getMinBlockZ() - pad, SPACING), maxGridZ = Math.floorDiv(chunk.getMaxBlockZ() + pad, SPACING);
-        for (int gx = minGridX; gx <= maxGridX; gx++) {
-            for (int gz = minGridZ; gz <= maxGridZ; gz++) {
-                long h = mix(hash(gx, gz) ^ ground.seed());
-                double cx = (gx + (h & 0xFF) / 255.0) * SPACING, cz = (gz + (h >>> 8 & 0xFF) / 255.0) * SPACING;
-                double r = RADIUS_MIN + (h >>> 16 & 0xFF) / 255.0 * (RADIUS_MAX - RADIUS_MIN);
-                double ry = r * FLAT;
-                int x0 = Math.max(chunk.getMinBlockX(), Mth.floor(cx - r)), x1 = Math.min(chunk.getMaxBlockX(), Mth.ceil(cx + r));
-                int z0 = Math.max(chunk.getMinBlockZ(), Mth.floor(cz - r)), z1 = Math.min(chunk.getMaxBlockZ(), Mth.ceil(cz + r));
-                if (x0 > x1 || z0 > z1) continue;
-                double cy = height(ground, Mth.floor(cx), Mth.floor(cz)) - ry * SINK;
-                for (int x = x0; x <= x1; x++) {
-                    for (int z = z0; z <= z1; z++) {
-                        for (int y = Mth.floor(cy - ry); y <= Mth.ceil(cy + ry); y++) {
-                            double dx = (x + 0.5 - cx) / r, dy = (y + 0.5 - cy) / ry, dz = (z + 0.5 - cz) / r;
-                            double rough = (mix(hash(x, z) ^ y * 0x632BE59BD9B4E019L) & 0xFFFF) / 65535.0;
-                            if (dx * dx + dy * dy + dz * dz > 1 + ROUGH * (rough * 2 - 1)) continue;
-                            pos.set(x, y, z);
-                            if (level.getBlockState(pos).isAir()) level.setBlock(pos, LEAVES, Block.UPDATE_CLIENTS);
-                        }
+        for (Dome dome : findNearby(chunk, Mth.ceil(MAX_RADIUS) + 1, SPACING, (gx, gz) -> createDome(ground.seed(), gx, gz))) {
+            double r = dome.r;
+            int minX = Math.max(chunk.getMinBlockX(), Mth.floor(dome.x - r));
+            int maxX = Math.min(chunk.getMaxBlockX(), Mth.ceil(dome.x + r));
+            int minZ = Math.max(chunk.getMinBlockZ(), Mth.floor(dome.z - r));
+            int maxZ = Math.min(chunk.getMaxBlockZ(), Mth.ceil(dome.z + r));
+            if (minX > maxX || minZ > maxZ) continue;
+            int hx = Mth.floor(dome.x);
+            int hz = Mth.floor(dome.z);
+            if (!ScatteredZones.hasRoom(level, ZONE, hx, hz, 0)) continue;
+            double centreY = getCached(HEIGHTS, ground.seed() ^ ChunkPos.asLong(hx, hz), () -> ground.getHeight(hx, hz)) - r * SINK;
+            for (int x = minX; x <= maxX; x++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    for (int y = Mth.floor(centreY - r); y <= Mth.ceil(centreY + r); y++) {
+                        double dx = (x + 0.5 - dome.x) / r;
+                        double dy = (y + 0.5 - centreY) / r;
+                        double dz = (z + 0.5 - dome.z) / r;
+                        double rough = (mix(hashColumn(x, z) ^ y * 0x632BE59BD9B4E019L) & 0xFFFF) / 65535.0;
+                        if (dx * dx + dy * dy + dz * dz > 1 + ROUGHNESS * (rough * 2 - 1)) continue;
+                        if (level.isEmptyBlock(pos.set(x, y, z))) level.setBlock(pos, LEAVES, Block.UPDATE_CLIENTS);
                     }
                 }
             }
         }
-        return true;
     }
 
-    private static int height(Ground ground, int x, int z) {
-        long key = ground.seed() ^ ChunkPos.asLong(x, z);
-        synchronized (HEIGHTS) {
-            Integer known = HEIGHTS.get(key);
-            if (known != null) return known;
-        }
-        int height = ground.at(x, z);
-        synchronized (HEIGHTS) {
-            HEIGHTS.put(key, height);
-        }
-        return height;
+    private static Dome createDome(long seed, int gx, int gz) {
+        long h = mix(hashColumn(gx, gz) ^ seed);
+        double x = (gx + (h & 0xFF) / 255.0) * SPACING;
+        double z = (gz + (h >>> 8 & 0xFF) / 255.0) * SPACING;
+        double radius = MIN_RADIUS + (h >>> 16 & 0xFF) / 255.0 * (MAX_RADIUS - MIN_RADIUS);
+        return new Dome(x, z, radius);
     }
 }

@@ -4,43 +4,33 @@ import com.cobblemon.mod.common.api.entity.EntitySideDelegate;
 import com.cobblemon.mod.common.api.scheduling.SchedulingTracker;
 import com.cobblemon.mod.common.client.render.MatrixWrapper;
 import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 
-import java.util.List;
-
-/** Lets Cobblemon's Poke Ball model animate a floating ball. */
+// Lets move effects play on a floating ball. They look for the same locators a Pokemon has
 public class BallPose extends PosableState implements EntitySideDelegate<FloatingBall> {
-    private static final List<String> LOCATORS = List.of("root", "middle", "target", "special", "physical", "head");
-
     private final FloatingBall ball;
-    private final SchedulingTracker scheduling = new SchedulingTracker();
+    private final SchedulingTracker schedulingTracker = new SchedulingTracker();
 
     public BallPose(FloatingBall ball) {
         this.ball = ball;
-        for (String locator : LOCATORS) getLocatorStates().put(locator, new MatrixWrapper());
-        follow();
+        for (String locator : List.of("root", "middle", "target", "special", "physical", "head")) {
+            getLocatorStates().put(locator, new MatrixWrapper());
+        }
+        tick(ball);
     }
 
     @Override
-    public Entity getEntity() {
-        return ball;
-    }
+    public Entity getEntity() { return ball; }
 
     @Override
-    public SchedulingTracker getSchedulingTracker() {
-        return scheduling;
-    }
+    public SchedulingTracker getSchedulingTracker() { return schedulingTracker; }
 
     @Override
-    public void updatePartialTicks(float partialTicks) {
-    }
+    public void updatePartialTicks(float partialTicks) {}
 
     @Override
     public void tick(FloatingBall entity) {
-        follow();
-    }
-
-    private void follow() {
-        updateLocatorPosition(ball.position().add(0, ball.size() / 2, 0));
+        updateLocatorPosition(ball.position().add(0, ball.getSize() / 2, 0));
     }
 }

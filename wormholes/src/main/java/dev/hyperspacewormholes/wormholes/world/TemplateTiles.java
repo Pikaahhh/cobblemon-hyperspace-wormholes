@@ -1,202 +1,144 @@
 package dev.hyperspacewormholes.wormholes.world;
 
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.Tag;
-
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
+import it.unimi.dsi.fastutil.shorts.ShortArrayList;
+import java.io.*;
 import java.util.zip.GZIPInputStream;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.*;
+import net.minecraft.util.FastBufferedInputStream;
+import net.minecraft.world.level.block.state.BlockState;
 
-/** Reads the zones' blocks from vanilla structure templates. */
 final class TemplateTiles {
-    static final int SIDE = 48;
-    private static final String ROOT = "/data/hyperspace_wormholes/";
+    static final int TILE_SIZE = 48;
 
-    interface Blocks {
-        void at(int x, int y, int z, int state);
+    interface BlockReader {
+        void onBlock(int x, int y, int z, int state);
     }
 
-    record Columns(String[] palette, int[] start, short[] runs) {}
+    record Columns(BlockState[] palette, int[] starts, short[] runs) {}
 
-    private TemplateTiles() {}
+    private static InputStream open(String path) {
+        return TemplateTiles.class.getResourceAsStream("/data/hyperspace_wormholes/" + path);
+    }
 
-    static CompoundTag data(String folder, String name) throws IOException {
-        String path = ROOT + folder + "/" + name + ".dat";
-        try (InputStream raw = TemplateTiles.class.getResourceAsStream(path)) {
-            if (raw == null) throw new IOException("missing " + path);
-            return NbtIo.readCompressed(raw, NbtAccounter.unlimitedHeap());
+    static boolean exists(String path) {
+        return TemplateTiles.class.getResource("/data/hyperspace_wormholes/" + path + ".dat") != null;
+    }
+
+    static CompoundTag readData(String path) {
+        try (InputStream in = open(path + ".dat")) {
+            return NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
-    static String tile(String folder, String name, CompoundTag data, int i) {
+    static String getTilePath(String path, CompoundTag data, int i) {
         int[] tiles = data.getIntArray("tiles");
-        return folder + "/" + name + (data.getBoolean("whole") ? "" : "/" + tiles[i] + "_" + tiles[i + 1] + "_" + tiles[i + 2]);
+        if (data.getBoolean("whole")) return path;
+        return path + "/" + tiles[i] + "_" + tiles[i + 1] + "_" + tiles[i + 2];
     }
 
-    static String[] read(String folder, String name, CompoundTag data, Blocks blocks) throws IOException {
-        int[] tiles = data.getIntArray("tiles"), shift = data.getIntArray("shift");
-        String[] palette = null;
-        byte[][] buffer = {new byte[1 << 16]};
+    static ListTag readTiles(String path, CompoundTag data, BlockReader reader) {
+        int[] tiles = data.getIntArray("tiles");
+        int[] shift = data.getIntArray("shift");
+        ListTag palette = new ListTag();
         for (int i = 0; i < tiles.length; i += 3) {
-            String path = ROOT + "structure/" + tile(folder, name, data, i) + ".nbt";
-            String[] own = readTile(path, buffer, tiles[i] * SIDE - shift[0], tiles[i + 1] * SIDE, tiles[i + 2] * SIDE - shift[1],
-                    blocks);
-            if (palette != null && !Arrays.equals(own, palette)) throw new IOException("palette differs in " + path);
-            palette = own;
+            int x = tiles[i] * TILE_SIZE - shift[0];
+            int y = tiles[i + 1] * TILE_SIZE;
+            int z = tiles[i + 2] * TILE_SIZE - shift[1];
+            InputStream raw = open("structure/" + getTilePath(path, data, i) + ".nbt");
+            try (DataInputStream in = new DataInputStream(new FastBufferedInputStream(new GZIPInputStream(raw)))) {
+                palette = readTile(in, x, y, z, reader);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
-        if (palette == null) throw new IOException("no tiles for " + name);
         return palette;
     }
 
-    static Columns columns(String folder, String name, CompoundTag data) throws IOException {
-        int[] size = data.getIntArray("size");
-        int sx = size[0], sz = size[2], height = data.getInt("height"), bottom = data.getInt("bottom");
-        short[] cells = new short[sx * sz * height];
-        String[] palette = read(folder, name, data, (x, y, z, state) -> cells[(x * sz + z) * height + y] = (short) (state + 1));
-        int[] unsorted = data.getIntArray("unsorted");
-        int[] start = new int[sx * sz + 1];
-        short[] runs = new short[1 << 16];
-        int used = 0, next = 0;
-        for (int column = 0; column < sx * sz; column++) {
-            start[column] = used;
-            if (used + 3 * height > runs.length) runs = Arrays.copyOf(runs, Math.max(runs.length * 2, used + 3 * height));
-            if (next < unsorted.length && unsorted[next] == column) {
-                int count = unsorted[next + 1] * 3;
-                for (int i = 0; i < count; i++) runs[used++] = (short) unsorted[next + 2 + i];
-                next += 2 + count;
-                continue;
-            }
-            int base = column * height;
-            int y = 0;
-            while (y < height) {
-                short cell = cells[base + y];
-                int top = y + 1;
-                while (top < height && cells[base + top] == cell) top++;
-                if (cell != 0) {
-                    runs[used++] = (short) (y + bottom);
-                    runs[used++] = (short) (top - y);
-                    runs[used++] = (short) (cell - 1);
-                }
-                y = top;
-            }
-        }
-        start[sx * sz] = used;
-        return new Columns(palette, start, Arrays.copyOf(runs, used));
-    }
-
-    private static String[] readTile(String path, byte[][] buffer, int ox, int oy, int oz, Blocks blocks) throws IOException {
-        ByteBuffer in = unzip(path, buffer);
-        if (in.get() != Tag.TAG_COMPOUND) throw new IOException("not a template: " + path);
-        skipText(in);
-        String[] palette = null;
-        for (int type = in.get(); type != Tag.TAG_END; type = in.get()) {
-            String key = readText(in);
+    // Zones have too many blocks to load them all as tags. This goes through the file by hand
+    private static ListTag readTile(DataInput in, int x, int y, int z, BlockReader reader) throws IOException {
+        ListTag palette = new ListTag();
+        in.readByte();
+        in.readUTF();
+        for (byte type = in.readByte(); type != Tag.TAG_END; type = in.readByte()) {
+            String key = in.readUTF();
             if (key.equals("palette")) {
-                palette = readPalette(in);
+                palette = ListTag.TYPE.load(in, NbtAccounter.unlimitedHeap());
             } else if (key.equals("blocks")) {
-                in.get();
-                for (int left = in.getInt(); left > 0; left--) readBlock(in, ox, oy, oz, blocks);
+                in.readByte();
+                for (int left = in.readInt(); left > 0; left--) readBlock(in, x, y, z, reader);
             } else {
-                skip(in, type);
+                TagTypes.getType(type).skip(in, NbtAccounter.unlimitedHeap());
             }
         }
-        if (palette == null) throw new IOException("no palette in " + path);
         return palette;
     }
 
-    private static ByteBuffer unzip(String path, byte[][] buffer) throws IOException {
-        try (InputStream raw = TemplateTiles.class.getResourceAsStream(path)) {
-            if (raw == null) throw new IOException("missing " + path);
-            InputStream in = new GZIPInputStream(raw);
-            int used = 0;
-            int count;
-            while ((count = in.read(buffer[0], used, buffer[0].length - used)) >= 0) {
-                used += count;
-                if (used == buffer[0].length) buffer[0] = Arrays.copyOf(buffer[0], buffer[0].length * 2);
-            }
-            return ByteBuffer.wrap(buffer[0], 0, used);
-        }
-    }
-
-    private static void readBlock(ByteBuffer in, int ox, int oy, int oz, Blocks blocks) {
-        int x = 0, y = 0, z = 0, state = 0;
-        for (int type = in.get(); type != Tag.TAG_END; type = in.get()) {
-            skipText(in);
+    // Only the position is a list and only the state is an int. No need to read the names
+    private static void readBlock(DataInput in, int ox, int oy, int oz, BlockReader reader) throws IOException {
+        int x = 0;
+        int y = 0;
+        int z = 0;
+        int state = 0;
+        for (byte type = in.readByte(); type != Tag.TAG_END; type = in.readByte()) {
+            in.skipBytes(in.readUnsignedShort());
             if (type == Tag.TAG_LIST) {
-                in.position(in.position() + 5);
-                x = in.getInt();
-                y = in.getInt();
-                z = in.getInt();
+                in.skipBytes(5);
+                x = in.readInt();
+                y = in.readInt();
+                z = in.readInt();
             } else if (type == Tag.TAG_INT) {
-                state = in.getInt();
+                state = in.readInt();
             } else {
-                skip(in, type);
+                TagTypes.getType(type).skip(in, NbtAccounter.unlimitedHeap());
             }
         }
-        blocks.at(ox + x, oy + y, oz + z, state);
+        reader.onBlock(ox + x, oy + y, oz + z, state);
     }
 
-    private static String[] readPalette(ByteBuffer in) {
-        in.get();
-        String[] palette = new String[in.getInt()];
-        for (int i = 0; i < palette.length; i++) {
-            String id = "";
-            StringBuilder properties = new StringBuilder();
-            for (int type = in.get(); type != Tag.TAG_END; type = in.get()) {
-                String key = readText(in);
-                if (key.equals("Name")) {
-                    id = readText(in);
-                } else if (key.equals("Properties")) {
-                    for (int inner = in.get(); inner != Tag.TAG_END; inner = in.get()) {
-                        properties.append(properties.isEmpty() ? '[' : ',').append(readText(in)).append('=').append(readText(in));
-                    }
-                    properties.append(']');
-                } else {
-                    skip(in, type);
-                }
+    static Columns readColumns(String path, CompoundTag data) {
+        int[] size = data.getIntArray("size");
+        int[] unsorted = data.getIntArray("unsorted");
+        int sz = size[2];
+        int count = size[0] * sz;
+        int height = data.getInt("height");
+        int bottom = data.getInt("bottom");
+        short[] cells = new short[count * height];
+        ListTag palette = readTiles(path, data, (x, y, z, state) -> cells[(x * sz + z) * height + y] = (short) (state + 1));
+
+        int next = 0;
+        int[] start = new int[count + 1];
+        ShortArrayList runs = new ShortArrayList();
+        for (int column = 0; column < count; column++) {
+            // Some columns have runs that overlap and those get saved separately: column, how many, then the runs
+            if (next < unsorted.length && unsorted[next] == column) {
+                int end = next + 2 + unsorted[next + 1] * 3;
+                for (int i = next + 2; i < end; i++) runs.add((short) unsorted[i]);
+                next = end;
+            } else {
+                addRuns(runs, cells, column * height, height, bottom);
             }
-            palette[i] = id + properties;
+            start[column + 1] = runs.size();
         }
-        return palette;
+        BlockState[] blocks = palette.stream()
+                .map(state -> NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), (CompoundTag) state)).toArray(BlockState[]::new);
+        return new Columns(blocks, start, runs.toShortArray());
     }
 
-    private static void skip(ByteBuffer in, int type) {
-        switch (type) {
-            case Tag.TAG_BYTE -> in.get();
-            case Tag.TAG_SHORT -> in.getShort();
-            case Tag.TAG_INT, Tag.TAG_FLOAT -> in.getInt();
-            case Tag.TAG_LONG, Tag.TAG_DOUBLE -> in.getLong();
-            case Tag.TAG_BYTE_ARRAY -> in.position(in.getInt() + in.position());
-            case Tag.TAG_STRING -> skipText(in);
-            case Tag.TAG_LIST -> {
-                int inner = in.get();
-                for (int left = in.getInt(); left > 0; left--) skip(in, inner);
+    private static void addRuns(ShortArrayList runs, short[] cells, int start, int height, int bottom) {
+        int y = 0;
+        while (y < height) {
+            short cell = cells[start + y];
+            int top = y + 1;
+            while (top < height && cells[start + top] == cell) top++;
+            if (cell != 0) {
+                runs.add((short) (y + bottom));
+                runs.add((short) (top - y));
+                runs.add((short) (cell - 1));
             }
-            case Tag.TAG_COMPOUND -> {
-                for (int inner = in.get(); inner != Tag.TAG_END; inner = in.get()) {
-                    skipText(in);
-                    skip(in, inner);
-                }
-            }
-            case Tag.TAG_INT_ARRAY -> in.position(in.getInt() * 4 + in.position());
-            case Tag.TAG_LONG_ARRAY -> in.position(in.getInt() * 8 + in.position());
-            default -> throw new IllegalStateException("bad tag type " + type);
+            y = top;
         }
-    }
-
-    private static void skipText(ByteBuffer in) {
-        in.position((in.getShort() & 0xFFFF) + in.position());
-    }
-
-    private static String readText(ByteBuffer in) {
-        int length = in.getShort() & 0xFFFF;
-        String text = new String(in.array(), in.position(), length, StandardCharsets.UTF_8);
-        in.position(in.position() + length);
-        return text;
     }
 }

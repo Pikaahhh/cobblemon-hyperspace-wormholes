@@ -2,13 +2,10 @@ package dev.hyperspacewormholes.wormholes.mixin;
 
 import dev.hyperspacewormholes.wormholes.ride.UltraZones;
 import net.minecraft.client.Minecraft;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Hides Xaero's minimap in Ultra Space. */
 @Pseudo
 @Mixin(targets = "xaero.hud.minimap.module.MinimapRenderer", remap = false)
 public class UltraNoXaeroMinimapMixin {

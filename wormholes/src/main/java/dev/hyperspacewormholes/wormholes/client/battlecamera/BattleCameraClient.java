@@ -1,22 +1,14 @@
 package dev.hyperspacewormholes.wormholes.client.battlecamera;
 
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.*;
+import dev.hyperspacewormholes.wormholes.Wormholes;
+import java.io.*;
+import java.nio.file.*;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
-/** Starts the boss fight camera and reads its on/off setting. */
 public final class BattleCameraClient implements ClientModInitializer {
-    private static final String FILE = "horizons_movefx_camera.json";
     private static boolean enabled = true;
 
     @Override
@@ -25,28 +17,26 @@ public final class BattleCameraClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(BattleCamera::tick);
     }
 
-    public static boolean enabled() {
-        return enabled;
-    }
+    public static boolean isEnabled() { return enabled; }
 
     private static void loadConfig() {
-        Path file = FabricLoader.getInstance().getConfigDir().resolve(FILE);
+        Path file = FabricLoader.getInstance().getConfigDir().resolve("horizons_movefx_camera.json");
         JsonObject json = new JsonObject();
-        if (Files.exists(file)) {
-            try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                JsonElement read = JsonParser.parseReader(reader);
-                if (read.isJsonObject()) json = read.getAsJsonObject();
-            } catch (IOException | RuntimeException e) {
-                json = new JsonObject();
+        try (Reader reader = Files.newBufferedReader(file)) {
+            json = JsonParser.parseReader(reader).getAsJsonObject();
+            if (json.has("battleCamera")) {
+                enabled = json.get("battleCamera").getAsBoolean();
+                return;
             }
+        } catch (NoSuchFileException ignored) {
+            // Gets written below
+        } catch (IOException | RuntimeException e) {
+            Wormholes.LOGGER.warn("Can't read {}, using the default: {}", file, e.toString());
+            return;
         }
-        boolean complete = json.has("battleCamera") && json.get("battleCamera").isJsonPrimitive();
-        enabled = !complete || json.get("battleCamera").getAsBoolean();
-        if (complete) return;
-        json.addProperty("battleCamera", enabled);
+        json.addProperty("battleCamera", true);
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n", StandardCharsets.UTF_8);
+            Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n");
         } catch (IOException ignored) {
         }
     }

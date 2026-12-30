@@ -1,50 +1,31 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import dev.hyperspacewormholes.wormholes.PokemonEntry;
-import dev.hyperspacewormholes.wormholes.UltraBeastProviders;
-import dev.hyperspacewormholes.wormholes.Wormholes;
+import com.google.gson.*;
+import dev.hyperspacewormholes.wormholes.*;
+import java.io.*;
+import java.util.*;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
-import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
+import net.fabricmc.fabric.api.resource.*;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.*;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
-
-/** Loads the Ultra Beasts that white wormholes lead to from datapack files. */
 public final class UltraBeasts implements SimpleSynchronousResourceReloadListener {
-    private static final String DIRECTORY = Wormholes.MOD_ID + "/ultra_beasts";
-    private static final int RINGS = 4;
+    static final FileToIdConverter FILES = FileToIdConverter.json(Wormholes.MOD_ID + "/ultra_beasts");
+    private static final int RING_TIERS = 4;
     private static final List<String> ORDER = List.of("nihilego", "buzzwole", "pheromosa", "xurkitree", "kartana",
             "celesteela", "guzzlord", "necrozma", "stakataka", "blacephalon", "poipole");
-    private static final Set<String> ATM_LACKS = Set.of("celesteela");
     public static final Beast NECROZMA = new Beast(Wormholes.id("necrozma"), "cobblemon:necrozma",
-            PokemonEntry.of("cobblemon:necrozma"), "necrozma",
-            new double[]{1, 1, 1, 1}, Wormholes.ULTRA_MEGALOPOLIS, Counts.NONE, null, true, false);
+            PokemonEntry.of("cobblemon:necrozma"), "necrozma", new double[]{1, 1, 1, 1}, Wormholes.ULTRA_MEGALOPOLIS, Counts.NONE,
+            null, true, false);
     private static volatile Loaded loaded = Loaded.of(Map.of());
     private static volatile List<String> missing = List.of();
 
@@ -54,82 +35,81 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
                         @Nullable ResourceKey<Level> home, Counts counts, @Nullable String progressAs, boolean fromWormholes,
                         boolean disabled) {}
 
+    // Disabled ones aren't in the table or byName, and Necrozma is only in the table
     private record Loaded(List<Beast> table, Map<String, Beast> byName, Set<String> disabled) {
         static Loaded of(Map<ResourceLocation, Beast> files) {
             Map<String, Beast> byName = new LinkedHashMap<>();
             Set<String> disabled = new TreeSet<>();
             for (Beast beast : new TreeMap<>(files).values()) {
-                if (beast.name().equals(NECROZMA.name())) {
+                Beast previous = byName.get(beast.name());
+                if (beast.name().equals("necrozma")) {
                     Wormholes.LOGGER.warn(
                             "Skipping Ultra Beast file {}: Necrozma isn't an Ultra Beast here (ultraBeastWorldWeights can weight it)",
                             beast.id());
-                    continue;
-                }
-                if (beast.disabled()) {
+                } else if (beast.disabled()) {
                     disabled.add(beast.name());
-                    continue;
-                }
-                Beast previous = byName.get(beast.name());
-                if (previous != null) {
+                } else if (previous == null) {
+                    byName.put(beast.name(), beast);
+                } else {
                     Beast kept = previous.id().getNamespace().equals(Wormholes.MOD_ID) ? beast : previous;
                     Wormholes.LOGGER.warn("Ultra Beast files {} and {} are both {}: using {}",
                             previous.id(), beast.id(), beast.species(), kept.id());
-                    beast = kept;
+                    byName.put(beast.name(), kept);
                 }
-                byName.put(beast.name(), beast);
             }
             byName.keySet().removeAll(disabled);
             List<Beast> table = new ArrayList<>(byName.values());
             table.add(NECROZMA);
-            table.sort(Comparator.comparingInt((Beast b) -> ORDER.contains(b.name()) ? ORDER.indexOf(b.name()) : ORDER.size())
-                    .thenComparing(b -> b.id().toString()));
+            table.sort(Comparator.comparingInt(Loaded::getPlace).thenComparing(beast -> beast.id().toString()));
             return new Loaded(List.copyOf(table), Map.copyOf(byName), Set.copyOf(disabled));
+        }
+
+        private static int getPlace(Beast beast) {
+            if (!ORDER.contains(beast.name())) return ORDER.size();
+            return ORDER.indexOf(beast.name());
         }
     }
 
     public static void register() {
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(new UltraBeasts());
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> check());
-        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> check());
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> warnAboutMistakes());
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> warnAboutMistakes());
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             loaded = Loaded.of(Map.of());
             missing = List.of();
         });
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> tellOp(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> warnOperator(handler.getPlayer()));
     }
 
     public static List<Beast> table() {
         return loaded.table();
     }
 
-    public static @Nullable Beast named(String species) {
-        return loaded.byName().get(nameOf(species));
+    public static @Nullable Beast getBeast(String species) {
+        return loaded.byName().get(getName(species));
     }
 
-    public static boolean disabled(String species) {
-        return loaded.disabled().contains(nameOf(species));
+    public static boolean isDisabled(String species) {
+        return loaded.disabled().contains(getName(species));
     }
 
-    public static boolean listed(String species) {
-        return loaded.byName().containsKey(nameOf(species));
+    public static boolean isListed(String species) {
+        return loaded.byName().containsKey(getName(species));
     }
 
-    static ResourceLocation file(Beast beast) {
-        return beast.id().withPath(DIRECTORY + "/" + beast.id().getPath() + ".json");
-    }
-
-    public static @Nullable ResourceKey<Level> homeOf(String species) {
-        String name = nameOf(species);
-        Beast beast = name.equals(NECROZMA.name()) ? NECROZMA : loaded.byName().get(name);
-        return beast == null ? null : beast.home();
-    }
-
-    public static List<Beast> livingIn(ResourceKey<Level> world) {
-        return loaded.table().stream().filter(beast -> beast.home() == world).toList();
-    }
-
-    public static String nameOf(String species) {
+    public static String getName(String species) {
         return species.substring(species.indexOf(':') + 1).trim().toLowerCase(Locale.ROOT);
+    }
+
+    public static @Nullable ResourceKey<Level> getHome(String species) {
+        Beast beast = NECROZMA;
+        if (!getName(species).equals("necrozma")) beast = getBeast(species);
+        if (beast == null) return null;
+        return beast.home();
+    }
+
+    public static List<Beast> getBeastsIn(ResourceKey<Level> world) {
+        return table().stream().filter(beast -> beast.home() == world).toList();
     }
 
     @Override
@@ -139,63 +119,66 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
 
     @Override
     public void onResourceManagerReload(ResourceManager manager) {
-        Map<ResourceLocation, Beast> files = new LinkedHashMap<>();
-        Map<ResourceLocation, Resource> resources = manager.listResources(DIRECTORY, file -> file.getPath().endsWith(".json"));
-        for (Map.Entry<ResourceLocation, Resource> entry : resources.entrySet()) {
-            ResourceLocation file = entry.getKey();
-            String path = file.getPath();
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(),
-                    path.substring(DIRECTORY.length() + 1, path.length() - ".json".length()));
-            try (Reader reader = entry.getValue().openAsReader()) {
+        Map<ResourceLocation, Beast> files = new HashMap<>();
+        FILES.listMatchingResources(manager).forEach((file, resource) -> {
+            ResourceLocation id = FILES.fileToId(file);
+            try (Reader reader = resource.openAsReader()) {
                 files.put(id, parse(id, JsonParser.parseReader(reader).getAsJsonObject()));
             } catch (IOException | RuntimeException e) {
-                Wormholes.LOGGER.error("Skipping Ultra Beast file {} from {}: {}",
-                        file, entry.getValue().sourcePackId(), e.getMessage());
+                Wormholes.LOGGER.error("Skipping Ultra Beast file {} from {}: {}", file, resource.sourcePackId(), e.getMessage());
             }
-        }
-        Loaded now = Loaded.of(files);
-        loaded = now;
-        Wormholes.LOGGER.info("Loaded {} Ultra Beasts: {}{}", now.byName().size(), String.join(", ", now.byName().keySet()),
-                now.disabled().isEmpty() ? "" : " (disabled: " + String.join(", ", now.disabled()) + ")");
+        });
+        Loaded beasts = Loaded.of(files);
+        loaded = beasts;
+        String names = String.join(", ", beasts.byName().keySet());
+        if (!beasts.disabled().isEmpty()) names += " (disabled: " + String.join(", ", beasts.disabled()) + ")";
+        Wormholes.LOGGER.info("Loaded {} Ultra Beasts: {}", beasts.byName().size(), names);
     }
 
     private static Beast parse(ResourceLocation id, JsonObject json) {
-        String pokemon = PokemonEntry.clean(json.has("species") ? json.get("species").getAsString() : id.getPath());
+        String pokemon = PokemonEntry.normalise(json.has("species") ? json.get("species").getAsString() : id.getPath());
         if (!pokemon.split(" ")[0].contains(":")) pokemon = "cobblemon:" + pokemon;
         String species = pokemon.split(" ")[0];
         if (ResourceLocation.tryParse(species) == null) throw new IllegalArgumentException("bad species " + species);
+
         boolean disabled = json.has("disabled") && json.get("disabled").getAsBoolean();
         boolean fromWormholes = !json.has("from_wormholes") || json.get("from_wormholes").getAsBoolean();
-        double[] odds = new double[RINGS];
-        if (json.has("white_wormhole_odds")) {
-            odds = odds(json.getAsJsonArray("white_wormhole_odds"));
-        } else if (fromWormholes && !disabled) {
-            throw new IllegalArgumentException("no white_wormhole_odds");
-        }
-        ResourceKey<Level> home = null;
-        if (json.has("home")) {
-            ResourceLocation world = ResourceLocation.tryParse(json.get("home").getAsString().trim().toLowerCase(Locale.ROOT));
-            if (world == null) throw new IllegalArgumentException("bad home " + json.get("home"));
-            home = ResourceKey.create(Registries.DIMENSION, world);
-        }
-        Counts counts = json.has("progression") ? counts(json.get("progression").getAsString()) : Counts.POST_GAME;
-        String progressAs = json.has("progress_as") ? nameOf(json.get("progress_as").getAsString()) : null;
-        int[] levels = PokemonEntry.levels(json);
+        double[] odds = new double[RING_TIERS];
+        if (json.has("white_wormhole_odds")) odds = parseOdds(json.getAsJsonArray("white_wormhole_odds"));
+        else if (fromWormholes && !disabled) throw new IllegalArgumentException("no white_wormhole_odds");
+
+        ResourceKey<Level> home = json.has("home") ? parseHome(json.get("home")) : null;
+        Counts counts = Counts.POST_GAME;
+        if (json.has("progression")) counts = parseCounts(json.get("progression").getAsString());
+        String progressAs = null;
+        if (json.has("progress_as")) progressAs = getName(json.get("progress_as").getAsString());
+
+        int[] levels = PokemonEntry.readLevels(json);
         PokemonEntry entry = new PokemonEntry(pokemon, 1, levels[0], levels[1], List.of());
-        return new Beast(id, species, entry, nameOf(species), odds, home, counts, progressAs, fromWormholes, disabled);
+        return new Beast(id, species, entry, getName(species), odds, home, counts, progressAs, fromWormholes, disabled);
     }
 
-    private static double[] odds(JsonArray list) {
-        if (list.size() != RINGS) throw new IllegalArgumentException("white_wormhole_odds needs " + RINGS + " numbers (no rings to three)");
-        double[] odds = new double[RINGS];
-        for (int i = 0; i < RINGS; i++) {
+    private static ResourceKey<Level> parseHome(JsonElement home) {
+        ResourceLocation world = ResourceLocation.tryParse(home.getAsString().trim().toLowerCase(Locale.ROOT));
+        if (world == null) throw new IllegalArgumentException("bad home " + home);
+        return ResourceKey.create(Registries.DIMENSION, world);
+    }
+
+    private static double[] parseOdds(JsonArray list) {
+        if (list.size() != RING_TIERS) {
+            throw new IllegalArgumentException("white_wormhole_odds needs " + RING_TIERS + " numbers (no rings to three)");
+        }
+        double[] odds = new double[RING_TIERS];
+        for (int i = 0; i < RING_TIERS; i++) {
             odds[i] = list.get(i).getAsDouble();
-            if (!Double.isFinite(odds[i]) || odds[i] < 0) throw new IllegalArgumentException("white_wormhole_odds can't be below 0");
+            if (!Double.isFinite(odds[i]) || odds[i] < 0) {
+                throw new IllegalArgumentException("white_wormhole_odds can't be below 0");
+            }
         }
         return odds;
     }
 
-    private static Counts counts(String progression) {
+    private static Counts parseCounts(String progression) {
         String value = progression.trim().toLowerCase(Locale.ROOT);
         return switch (value) {
             case "required" -> Counts.REQUIRED;
@@ -205,38 +188,38 @@ public final class UltraBeasts implements SimpleSynchronousResourceReloadListene
         };
     }
 
-    private static void check() {
-        WormholePools.check();
-        List<String> skipped = new ArrayList<>(), expected = new ArrayList<>();
-        boolean atmOnly = !UltraBeastProviders.cccLoaded();
+    private static void warnAboutMistakes() {
+        WormholePools.validate();
+        List<String> skipped = new ArrayList<>();
+        boolean noCelesteela = false;
         for (Beast beast : loaded.byName().values()) {
-            if (!WormholePokemon.known(beast.species())) {
-                if (atmOnly && ATM_LACKS.contains(beast.name())) expected.add(beast.name());
+            if (!WormholePokemon.isImplemented(beast.species())) {
+                if (beast.name().equals("celesteela") && !UltraBeastProviders.isCccLoaded()) noCelesteela = true;
                 else skipped.add(beast.name());
             }
-            if (beast.progressAs() != null && named(beast.progressAs()) == null) {
+            if (beast.progressAs() != null && !isListed(beast.progressAs())) {
                 Wormholes.LOGGER.warn("Ultra Beast {} counts as {} in Progression, which has no Ultra Beast file",
                         beast.id(), beast.progressAs());
             }
         }
         missing = List.copyOf(skipped);
-        if (!skipped.isEmpty()) Wormholes.LOGGER.warn(missingMessage(skipped));
-        if (!expected.isEmpty()) {
-            Wormholes.LOGGER.info("AllTheMons x Mega Showdown has no model for {}, so no wormhole leads there. The mod version of Complete"
-                    + " Cobblemon Collection has one.", String.join(", ", expected));
+        if (!skipped.isEmpty()) Wormholes.LOGGER.warn(getMissingMessage());
+        if (noCelesteela) {
+            Wormholes.LOGGER.info("AllTheMons x Mega Showdown has no model for celesteela, so no wormhole leads there. The mod version of"
+                    + " Complete Cobblemon Collection has one.");
         }
     }
 
-    private static String missingMessage(List<String> names) {
-        return "Hyperspace & Wormholes can't find these Ultra Beasts in Cobblemon (missing, or without a model), so no wormhole leads to them: "
-                + String.join(", ", names) + ". They come from AllTheMons x Mega Showdown or the mod version of Complete Cobblemon Collection:"
-                + " check that one of them is installed and up to date. To leave one out on purpose, set \"disabled\": true in its"
-                + " hyperspace_wormholes/ultra_beasts file.";
+    private static String getMissingMessage() {
+        return "Hyperspace & Wormholes can't find these Ultra Beasts in Cobblemon (missing, or without a model), so no wormhole"
+                + " leads to them: " + String.join(", ", missing) + ". They come from AllTheMons x Mega Showdown or the mod version of"
+                + " Complete Cobblemon Collection: check that one of them is installed and up to date. To leave one out on purpose,"
+                + " set \"disabled\": true in its hyperspace_wormholes/ultra_beasts file.";
     }
 
-    private static void tellOp(ServerPlayer player) {
-        List<String> names = missing;
-        if (names.isEmpty() || !player.createCommandSourceStack().hasPermission(Commands.LEVEL_GAMEMASTERS)) return;
-        player.sendSystemMessage(Component.literal("[Hyperspace & Wormholes] " + missingMessage(names)).withStyle(ChatFormatting.YELLOW));
+    private static void warnOperator(ServerPlayer player) {
+        if (missing.isEmpty() || !player.createCommandSourceStack().hasPermission(Commands.LEVEL_GAMEMASTERS)) return;
+        String message = "[Hyperspace & Wormholes] " + getMissingMessage();
+        player.sendSystemMessage(Component.literal(message).withStyle(ChatFormatting.YELLOW));
     }
 }

@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "hyperspace_wormholes:item/hyperspace_payapa_berry"
+    "layer0": "cobblemon:item/berries/payapa_berry_hyperspace"
   }
 }

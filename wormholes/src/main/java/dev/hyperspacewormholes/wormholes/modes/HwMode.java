@@ -1,10 +1,8 @@
 package dev.hyperspacewormholes.wormholes.modes;
 
+import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Locale;
-
-/** The two ways to play H&W, Standard and Progression. */
 public enum HwMode {
     STANDARD,
     PROGRESSION;
@@ -18,10 +16,6 @@ public enum HwMode {
     }
 
     public static @Nullable HwMode byId(@Nullable String id) {
-        if (id == null) return null;
-        for (HwMode mode : values()) {
-            if (mode.id().equals(id.trim().toLowerCase(Locale.ROOT))) return mode;
-        }
-        return null;
+        return Arrays.stream(values()).filter(mode -> id != null && mode.name().equalsIgnoreCase(id.trim())).findFirst().orElse(null);
     }
 }

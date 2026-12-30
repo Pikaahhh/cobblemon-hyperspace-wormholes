@@ -6,7 +6,7 @@
   "client": [
     "BodyLocatorMixin",
     "CameraShakeMixin",
-    "HitCheckMixin",
+    "EmitterScaleMixin",
     "LocatorFallbackMixin",
     "ModelMotionMixin"
   ],

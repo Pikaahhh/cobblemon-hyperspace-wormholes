@@ -1,82 +1,97 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import dev.hyperspacewormholes.wormholes.client.WormholesClient;
+import net.fabricmc.fabric.api.client.networking.v1.*;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.util.RandomSource;
+import net.minecraft.util.*;
 
-/** Makes the task list glitch out when the Hoopa Unbound event gives itself away. */
 public final class HoopaGlitch {
     private static final int[] COLOURS = {0xFF00FF, 0x00FFFF, 0x000000, 0x6A00FF, 0xFFFFFF, 0xF3FF00};
     private static final int LINGER_MS = 660;
-    private static long until = -1, glitchEnd = -1;
-    private static int length;
+
+    private static long hideAt = -1;
+    private static long glitchEndsAt = -1;
+    private static int glitchMs;
     private static boolean hidden;
 
-    private HoopaGlitch() {
-    }
+    private HoopaGlitch() {}
 
     public static void register() {
-        ClientPlayNetworking.registerGlobalReceiver(HoopaEvent.Glitch.TYPE, (payload, context) -> {
-            HyperspaceMusic.glitch(payload.ticks());
-            hidden = false;
-            length = Math.max(1, payload.ticks());
-            until = payload.ticks() > 0 ? System.currentTimeMillis() + length * 50L : -1;
-            glitchEnd = until < 0 ? -1 : until + LINGER_MS;
+        ClientPlayNetworking.registerGlobalReceiver(HoopaEvent.GlitchPacket.TYPE, (packet, context) -> {
+            HyperspaceMusic.startGlitch(packet.ticks());
+            reset();
+            glitchMs = Math.max(1, packet.ticks()) * 50;
+            if (packet.ticks() <= 0) return;
+            hideAt = System.currentTimeMillis() + glitchMs;
+            glitchEndsAt = hideAt + LINGER_MS;
         });
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            until = -1;
-            glitchEnd = -1;
-            hidden = false;
-        });
+        WormholesClient.onDisconnect(HoopaGlitch::reset);
     }
 
-    static boolean hidden() {
+    private static void reset() {
+        hideAt = -1;
+        glitchEndsAt = -1;
+        hidden = false;
+    }
+
+    // The task list asks every frame. That's also what keeps hidden up to date
+    static boolean isTaskListHidden() {
         Minecraft mc = Minecraft.getInstance();
-        if (hidden && (mc.level == null || mc.level.dimension() != Hyperspace.HYPERSPACE)) hidden = false;
-        if (until >= 0 && System.currentTimeMillis() >= until) {
-            until = -1;
+        if (mc.level == null || mc.level.dimension() != Hyperspace.HYPERSPACE) hidden = false;
+        if (hideAt >= 0 && System.currentTimeMillis() >= hideAt) {
+            hideAt = -1;
             hidden = true;
         }
         return hidden;
     }
 
-    static int eaten(int total, int step) {
-        if (until < 0) return 0;
-        float progress = 1 - (until - System.currentTimeMillis()) / (length * 50f);
+    static int getGlitchedChars(int total, int step) {
+        if (hideAt < 0) return 0;
+        float progress = 1 - (hideAt - System.currentTimeMillis()) / (float) glitchMs;
         return Math.min(total, (int) Math.ceil(total * progress / step) * step);
     }
 
-    static void draw(GuiGraphics graphics, int left, int top, int w, int h) {
+    static void draw(GuiGraphics graphics, int width, int height) {
         long now = System.currentTimeMillis();
-        if (now >= glitchEnd || w <= 0 || h <= 0) return;
-        float progress = 1 - (glitchEnd - now) / (length * 50f + LINGER_MS);
+        if (now >= glitchEndsAt || width <= 0 || height <= 0) return;
+        float progress = 1 - (glitchEndsAt - now) / (float) (glitchMs + LINGER_MS);
         float strength = (float) Math.sin(Math.PI * progress);
         RandomSource random = RandomSource.create(now / 33);
-        graphics.fill(left, top, left + w, top + h, argb(0x1A0033, 0.25f * strength));
-        int bands = 4 + (int) (14 * strength);
-        for (int i = 0; i < bands; i++) {
-            int y = top + random.nextInt(h);
-            int height = Math.min(1 + random.nextInt(Math.max(2, h / 14)), top + h - y);
-            int shift = (int) ((random.nextFloat() - 0.5f) * w * 0.3f * strength);
-            int colour = COLOURS[random.nextInt(COLOURS.length)];
+        graphics.fill(0, 0, width, height, argb(0x1A0033, 0.25f * strength));
+        drawTears(graphics, width, height, strength, random);
+        drawSpecks(graphics, width, height, strength, random);
+    }
+
+    private static void drawTears(GuiGraphics graphics, int width, int height, float strength, RandomSource random) {
+        int amount = 4 + (int) (14 * strength);
+        for (int i = 0; i < amount; i++) {
+            int y = random.nextInt(height);
+            int endY = Math.min(y + 1 + random.nextInt(Math.max(2, height / 14)), height);
+            int shift = (int) ((random.nextFloat() - 0.5f) * width * 0.3f * strength);
+            int colour = Util.getRandom(COLOURS, random);
             float alpha = (0.25f + 0.6f * random.nextFloat()) * strength;
-            int from = left + Math.max(0, shift), to = left + Math.min(w, w + shift);
-            graphics.fill(from, y, to, y + height, argb(colour, alpha));
-            int below = y + height;
-            if (below < top + h) {
-                graphics.fill(from + 3, below, Math.min(left + w, to + 3), below + 1, argb(colour ^ 0xFFFFFF, alpha * 0.7f));
-            }
+            int from = Math.max(0, shift);
+            int to = Math.min(width, width + shift);
+            graphics.fill(from, y, to, endY, argb(colour, alpha));
+            if (endY >= height) continue;
+            int opposite = argb(colour ^ 0xFFFFFF, alpha * 0.7f);
+            graphics.fill(from + 3, endY, Math.min(width, to + 3), endY + 1, opposite);
         }
+    }
+
+    private static void drawSpecks(GuiGraphics graphics, int width, int height, float strength, RandomSource random) {
         for (int i = 0; i < 30 * strength; i++) {
-            int x = left + random.nextInt(w), y = top + random.nextInt(h), size = 1 + random.nextInt(4);
-            int colour = argb(COLOURS[random.nextInt(COLOURS.length)], 0.8f * strength);
-            graphics.fill(x, y, Math.min(left + w, x + size * 3), Math.min(top + h, y + size), colour);
+            int x = random.nextInt(width);
+            int y = random.nextInt(height);
+            int size = 1 + random.nextInt(4);
+            int colour = argb(Util.getRandom(COLOURS, random), 0.8f * strength);
+            graphics.fill(x, y, Math.min(width, x + size * 3), Math.min(height, y + size), colour);
         }
     }
 
     private static int argb(int rgb, float alpha) {
-        return ((int) (Math.min(1f, Math.max(0f, alpha)) * 255) << 24) | (rgb & 0xFFFFFF);
+        return FastColor.ARGB32.color((int) (Mth.clamp(alpha, 0f, 1f) * 255), rgb);
     }
 }

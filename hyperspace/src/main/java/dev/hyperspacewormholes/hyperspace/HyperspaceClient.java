@@ -1,27 +1,20 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.client.settings.ServerSettings;
-import com.cobblemon.mod.common.client.tooltips.TooltipGenerator;
-import com.cobblemon.mod.common.client.tooltips.TooltipManager;
+import com.cobblemon.mod.common.client.tooltips.*;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.fabricmc.fabric.api.client.networking.v1.*;
+import net.fabricmc.fabric.api.client.rendering.v1.*;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.List;
-
-/** Starts up the client side of the Hyperspace half of the mod. */
 public class HyperspaceClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
@@ -37,46 +30,60 @@ public class HyperspaceClient implements ClientModInitializer {
         HoopaTracks.register();
         HoopaGlitch.register();
         MapIcons.register();
+        registerEntities();
+        registerHiddenBosses();
+        registerTooltips();
+        registerDonutModel();
+        ClientPlayConnectionEvents.INIT.register((handler, client) -> {
+            LevelScaling.raiseLevelCap();
+            int maxLevel = Math.max(ServerSettings.INSTANCE.getMaxPokemonLevel(), LevelScaling.MAX_LEVEL);
+            ServerSettings.INSTANCE.setMaxPokemonLevel(maxLevel);
+        });
+    }
+
+    private static void registerEntities() {
         EntityRendererRegistry.register(FloatingBalls.TYPE, FloatingBallRenderer::new);
         EntityRendererRegistry.register(FloatingBalls.GOLDEN, FloatingBallRenderer::new);
         EntityRendererRegistry.register(Rift.TYPE, RiftRenderer::new);
         RiftRenderer.register();
         FloatingBall.clientDelegate = BallPose::new;
-        FloatingBall.seen = ball -> ball.belongsTo(Minecraft.getInstance().player);
-        ClientPlayNetworking.registerGlobalReceiver(OtherPlayersLegendaries.Payload.TYPE, (payload, context) -> {
-            OtherPlayersLegendaries.hidden.clear();
-            OtherPlayersLegendaries.hidden.addAll(payload.ids());
+        FloatingBall.canSeeBall = ball -> ball.belongsTo(Minecraft.getInstance().player);
+    }
+
+    private static void registerHiddenBosses() {
+        ClientPlayNetworking.registerGlobalReceiver(OtherPlayersLegendaries.HiddenBossesPacket.TYPE, (payload, context) -> {
+            OtherPlayersLegendaries.hiddenIds.clear();
+            OtherPlayersLegendaries.hiddenIds.addAll(payload.ids());
         });
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> OtherPlayersLegendaries.hidden.clear());
-        ClientPlayConnectionEvents.INIT.register((handler, client) -> {
-            if (ServerSettings.INSTANCE.getMaxPokemonLevel() < LevelScaling.maxLevel) {
-                ServerSettings.INSTANCE.setMaxPokemonLevel(LevelScaling.maxLevel);
-            }
-            if (Cobblemon.INSTANCE.getConfig().getMaxPokemonLevel() < LevelScaling.maxLevel) {
-                Cobblemon.INSTANCE.getConfig().setMaxPokemonLevel(LevelScaling.maxLevel);
-            }
-        });
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> OtherPlayersLegendaries.hiddenIds.clear());
+    }
+
+    private static void registerTooltips() {
         TooltipManager.INSTANCE.registerTooltipGenerator(new TooltipGenerator() {
             @Override
             public List<Component> generateAdditionalTooltip(ItemStack stack, List<Component> lines) {
-                return DonutBoosts.berryInfo(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                return DonutTooltips.getBerryTooltip(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
             }
         });
         ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
-            ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-            if (ModItems.HYPERSPACE_BERRIES.containsValue(stack.getItem())) {
-                String berry = id.getPath().substring("hyperspace_".length());
-                lines.add(Math.min(1, lines.size()), Component.translatable("item.cobblemon." + berry + ".tooltip").withStyle(ChatFormatting.GRAY));
-            }
+            if (!ModItems.HYPERSPACE_BERRIES.containsValue(stack.getItem())) return;
+            String berry = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().replaceFirst("hyperspace_", "");
+            lines.add(Math.min(1, lines.size()),
+                    Component.translatable("item.cobblemon." + berry + ".tooltip").withStyle(ChatFormatting.GRAY));
         });
-        ItemProperties.register(ModItems.DONUT, ResourceLocation.fromNamespaceAndPath(Hyperspace.MOD_ID, "icing"),
-                (stack, level, entity, seed) -> DonutItem.icing(stack) / 100f);
-        ItemProperties.register(ModItems.DONUT, ResourceLocation.fromNamespaceAndPath(Hyperspace.MOD_ID, "sprinkles"),
-                (stack, level, entity, seed) -> DonutItem.sprinkles(stack) >= 0 ? 1f : 0f);
+    }
+
+    private static void registerDonutModel() {
+        ItemProperties.register(ModItems.DONUT, Hyperspace.id("icing"),
+                (stack, level, entity, seed) -> DonutItem.getIcing(stack) / 100f);
+        ItemProperties.register(ModItems.DONUT, Hyperspace.id("sprinkles"),
+                (stack, level, entity, seed) -> DonutItem.getSprinkleColour(stack) >= 0 ? 1 : 0);
+        // Plain donuts have no icing layer, which moves their sprinkles down one
         ColorProviderRegistry.ITEM.register((stack, layer) -> {
-            int sprinkles = DonutItem.sprinkles(stack);
-            int sprinkleLayer = DonutItem.icing(stack) == 0 ? 1 : 2;
-            return sprinkles >= 0 && layer == sprinkleLayer ? FastColor.ARGB32.opaque(sprinkles) : -1;
+            int sprinkles = DonutItem.getSprinkleColour(stack);
+            int sprinkleLayer = DonutItem.getIcing(stack) == 0 ? 1 : 2;
+            if (sprinkles >= 0 && layer == sprinkleLayer) return FastColor.ARGB32.opaque(sprinkles);
+            return -1;
         }, ModItems.DONUT);
     }
 }

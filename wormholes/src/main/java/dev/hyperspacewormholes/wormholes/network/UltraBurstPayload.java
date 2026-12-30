@@ -2,11 +2,9 @@ package dev.hyperspacewormholes.wormholes.network;
 
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.*;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** Starts Necrozma's Ultra Burst scene. */
 public record UltraBurstPayload(int entityId, int ticks) implements CustomPacketPayload {
     public static final Type<UltraBurstPayload> TYPE = new Type<>(Wormholes.id("ultra_burst"));
     public static final StreamCodec<ByteBuf, UltraBurstPayload> CODEC = StreamCodec.composite(
@@ -15,7 +13,5 @@ public record UltraBurstPayload(int entityId, int ticks) implements CustomPacket
             UltraBurstPayload::new);
 
     @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
-    }
+    public Type<UltraBurstPayload> type() { return TYPE; }
 }

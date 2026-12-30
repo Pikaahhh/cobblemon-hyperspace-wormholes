@@ -1,21 +1,14 @@
 package dev.hyperspacewormholes.wormholes.mixin;
 
+import com.cobblemon.mod.common.api.riding.behaviour.*;
 import com.cobblemon.mod.common.api.riding.RidingStyle;
-import com.cobblemon.mod.common.api.riding.behaviour.ActiveRidingContext;
-import com.cobblemon.mod.common.api.riding.behaviour.RidingController;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import dev.hyperspacewormholes.wormholes.ride.Mounts;
-import dev.hyperspacewormholes.wormholes.ride.UltraWarpRules;
-import dev.hyperspacewormholes.wormholes.ride.UltraZones;
+import dev.hyperspacewormholes.wormholes.ride.*;
 import net.minecraft.world.entity.LivingEntity;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Makes legends fly when they're mounted in mid-air. */
 @Mixin(value = RidingController.class, remap = false)
 public abstract class RidingTakeOffMixin {
     @Shadow @Final private PokemonEntity entity;
@@ -24,13 +17,15 @@ public abstract class RidingTakeOffMixin {
     @Inject(method = "checkForNewTransition", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$startFlyingInMidAir(LivingEntity driver, CallbackInfoReturnable<RidingStyle> cir) {
         if (context != null || driver == null || UltraWarpRules.isPinned(entity)) return;
-        if (UltraZones.noFlying(entity.level(), entity.getX(), entity.getZ())) return;
+        if (UltraZones.isNoFlyArea(entity.level(), entity.getX(), entity.getZ())) return;
         if (entity.onGround() || entity.isInWater() || entity.isInLava()) return;
-        if (Mounts.isAllowed(entity.getPokemon()) && Mounts.canFly(entity.getPokemon())) cir.setReturnValue(RidingStyle.AIR);
+        if (Mounts.isAllowedMount(entity.getPokemon()) && Mounts.canFly(entity.getPokemon())) {
+            cir.setReturnValue(RidingStyle.AIR);
+        }
     }
 
     @Inject(method = "canTransitionToAir", at = @At("HEAD"), cancellable = true)
-    private void hyperspace_wormholes$noTakingOff(LivingEntity driver, CallbackInfoReturnable<Boolean> cir) {
-        if (UltraZones.noFlying(entity.level(), entity.getX(), entity.getZ())) cir.setReturnValue(false);
+    private void hyperspace_wormholes$noTakingOff(CallbackInfoReturnable<Boolean> cir) {
+        if (UltraZones.isNoFlyArea(entity.level(), entity.getX(), entity.getZ())) cir.setReturnValue(false);
     }
 }

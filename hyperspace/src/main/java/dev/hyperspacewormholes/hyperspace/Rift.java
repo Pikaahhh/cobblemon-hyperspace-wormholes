@@ -4,44 +4,41 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.network.syncher.EntityDataSerializers;
-import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.network.syncher.*;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.*;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.level.Explosion;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.level.*;
 import net.minecraft.world.phys.Vec3;
 
-/** The entity for a spatial distortion or portal on a wall. */
 public class Rift extends Entity {
-    public static final EntityType<Rift> TYPE = register("rift", EntityType.Builder.<Rift>of(Rift::new, MobCategory.MISC)
-            .sized(0.5f, 0.5f).fireImmune().noSave().noSummon().clientTrackingRange(10).updateInterval(20));
-    public static final double HEIGHT = 1.5;
-    public static final int FADE = 100;
-    public static final int OPENING = 61;
+    public static final EntityType<Rift> TYPE = Registry.register(BuiltInRegistries.ENTITY_TYPE, Hyperspace.id("rift"),
+            EntityType.Builder.<Rift>of(Rift::new, MobCategory.MISC).sized(0.5f, 0.5f).fireImmune().noSave().noSummon()
+                    .clientTrackingRange(10).updateInterval(20).build("rift"));
+    private static final double HEIGHT = 1.5;
+
+    public static final int FADE_TICKS = 100;
+    public static final int STIR_TICKS = 200;
+    public static final int LOCK_TICKS = 20;
+    public static final int OPENING_TICKS = 61;
+    public static final int GATE_OPENS_AT = 45;
+    public static final int CLOSING_TICKS = 20;
     public static final int SPLICE_HEAD_START = 30;
-    public static final int GATE = 45;
-    public static final int CLOSING = 20;
-    public static final int STIR = 200;
-    public static final int LOCK_TIME = 20;
-    private static final EntityDataAccessor<Boolean> PORTAL = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Long> SINCE = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.LONG);
-    private static final EntityDataAccessor<Long> ENDS = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.LONG);
-    private static final EntityDataAccessor<Long> STIRRED = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.LONG);
+
+    private static final EntityDataAccessor<Boolean> IS_PORTAL = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Long> START_TIME = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> END_TIME = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> STIRRED_TIME = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> UNSTABLE = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> LOCKED = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Long> LOCKED_AT = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> LOCKED_TIME = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Component> LABEL = SynchedEntityData.defineId(Rift.class, EntityDataSerializers.COMPONENT);
+
     float labelFade;
-    double labelAt;
-    private float shownTime;
-    private long shownSince;
+    double labelUpdatedAt;
+    private float lastTime;
+    private long lastStartTime;
 
     public Rift(EntityType<? extends Rift> type, Level level) {
         super(type, level);
@@ -49,31 +46,30 @@ public class Rift extends Entity {
         setNoGravity(true);
     }
 
-    public static void register() {
+    // Just loading the class registers the entity
+    public static void register() {}
+
+    public static Rift spawnDistortion(ServerLevel level, Vec3 base, Vec3 normal, long startTime, Component label) {
+        return spawn(level, base, normal, false, startTime, false, label);
     }
 
-    private static EntityType<Rift> register(String name, EntityType.Builder<Rift> builder) {
-        return Registry.register(BuiltInRegistries.ENTITY_TYPE, Hyperspace.id(name), builder.build(name));
+    public static Rift spawnPortal(ServerLevel level, Vec3 base, Vec3 normal, boolean unstable) {
+        long startTime = level.getGameTime();
+        if (unstable) startTime -= SPLICE_HEAD_START;
+        return spawn(level, base, normal, true, startTime, unstable, Component.empty());
     }
 
-    public static Rift distortion(ServerLevel level, Vec3 base, Vec3 normal, long born, Component label) {
-        return spawn(level, base, normal, false, born, false, label);
+    public static Rift spawnOpened(ServerLevel level, Vec3 base, Vec3 normal, boolean unstable) {
+        return spawn(level, base, normal, true, level.getGameTime() - OPENING_TICKS, unstable, Component.empty());
     }
 
-    public static Rift portal(ServerLevel level, Vec3 base, Vec3 normal, boolean unstable) {
-        return spawn(level, base, normal, true, level.getGameTime() - (unstable ? SPLICE_HEAD_START : 0), unstable, Component.empty());
-    }
-
-    public static Rift opened(ServerLevel level, Vec3 base, Vec3 normal, boolean unstable) {
-        return spawn(level, base, normal, true, level.getGameTime() - OPENING, unstable, Component.empty());
-    }
-
-    private static Rift spawn(ServerLevel level, Vec3 base, Vec3 normal, boolean portal, long since, boolean unstable, Component label) {
-        Rift rift = TYPE.create(level);
+    private static Rift spawn(ServerLevel level, Vec3 base, Vec3 normal, boolean portal, long startTime, boolean unstable,
+                              Component label) {
+        Rift rift = new Rift(TYPE, level);
         rift.setPos(base.x, base.y + HEIGHT, base.z);
-        rift.setYRot((float) Math.toDegrees(Math.atan2(-normal.x, normal.z)));
-        rift.entityData.set(PORTAL, portal);
-        rift.entityData.set(SINCE, since);
+        rift.setYRot(HoopaFeed.getYawTo(Vec3.ZERO, normal));
+        rift.entityData.set(IS_PORTAL, portal);
+        rift.entityData.set(START_TIME, startTime);
         rift.entityData.set(UNSTABLE, unstable);
         rift.entityData.set(LABEL, label);
         level.addFreshEntity(rift);
@@ -82,75 +78,77 @@ public class Rift extends Entity {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        builder.define(PORTAL, false);
-        builder.define(SINCE, 0L);
-        builder.define(ENDS, 0L);
-        builder.define(STIRRED, 0L);
+        builder.define(IS_PORTAL, false);
+        builder.define(START_TIME, 0L);
+        builder.define(END_TIME, 0L);
+        builder.define(STIRRED_TIME, 0L);
         builder.define(UNSTABLE, false);
         builder.define(LOCKED, false);
-        builder.define(LOCKED_AT, 0L);
+        builder.define(LOCKED_TIME, 0L);
         builder.define(LABEL, Component.empty());
     }
 
-    float steady(float time) {
-        if (since() != shownSince) {
-            shownSince = since();
-            shownTime = time;
-        }
-        shownTime = Math.max(shownTime, time);
-        return shownTime;
+    // The animation jumps back when the server corrects the time
+    float keepSteady(float time) {
+        lastTime = getStartTime() == lastStartTime ? Math.max(lastTime, time) : time;
+        lastStartTime = getStartTime();
+        return lastTime;
     }
 
-    public boolean portal() {
-        return entityData.get(PORTAL);
+    public boolean isPortal() {
+        return entityData.get(IS_PORTAL);
     }
 
-    public long since() {
-        return entityData.get(SINCE);
+    public long getStartTime() {
+        return entityData.get(START_TIME);
     }
 
-    public long ends() {
-        return entityData.get(ENDS);
+    public long getEndTime() {
+        return entityData.get(END_TIME);
     }
 
-    public long stirred() {
-        return entityData.get(STIRRED);
+    public long getStirredTime() {
+        return entityData.get(STIRRED_TIME);
     }
 
-    public boolean unstable() {
+    public boolean isUnstable() {
         return entityData.get(UNSTABLE);
     }
 
-    public boolean locked() {
+    public boolean isLocked() {
         return entityData.get(LOCKED);
     }
 
-    public long lockedAt() {
-        return entityData.get(LOCKED_AT);
+    public long getLockedTime() {
+        return entityData.get(LOCKED_TIME);
     }
 
-    public Component label() {
+    public Component getLabel() {
         return entityData.get(LABEL);
     }
 
-    public void lock(boolean locked) {
-        if (locked == locked()) return;
+    public void setLocked(boolean locked) {
+        if (locked == isLocked()) return;
         entityData.set(LOCKED, locked);
-        entityData.set(LOCKED_AT, level().getGameTime());
+        entityData.set(LOCKED_TIME, level().getGameTime());
     }
 
-    public boolean open() {
-        return portal() && ends() == 0 && level().getGameTime() - since() >= OPENING;
-    }
-
-    public void end() {
-        if (ends() != 0) return;
-        entityData.set(ENDS, level().getGameTime());
-        if (portal()) level().playSound(null, getX(), getY(), getZ(), SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 0.8f, 1.6f);
+    public boolean isOpen() {
+        return isPortal() && getEndTime() == 0 && level().getGameTime() - getStartTime() >= OPENING_TICKS;
     }
 
     public void stir() {
-        entityData.set(STIRRED, level().getGameTime());
+        entityData.set(STIRRED_TIME, level().getGameTime());
+    }
+
+    public void end() {
+        if (getEndTime() != 0) return;
+        entityData.set(END_TIME, level().getGameTime());
+        if (isPortal()) playRiftSound(SoundEvents.BEACON_DEACTIVATE, 0.8f, 1.6f);
+    }
+
+    private void playRiftSound(SoundEvent sound, float volume, float pitch) {
+        level().playSound(null, getX(), getY(), getZ(), sound, SoundSource.BLOCKS, volume, pitch);
     }
 
     @Override
@@ -158,11 +156,13 @@ public class Rift extends Entity {
         super.tick();
         if (level().isClientSide()) return;
         long now = level().getGameTime();
-        if (portal() && ends() == 0 && now - since() == GATE) {
-            level().playSound(null, getX(), getY(), getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1f, 1.5f);
-            level().playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.BLOCKS, 1.5f, 0.7f);
+        if (isPortal() && getEndTime() == 0 && now - getStartTime() == GATE_OPENS_AT) {
+            playRiftSound(SoundEvents.BEACON_ACTIVATE, 1f, 1.5f);
+            playRiftSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.5f, 0.7f);
         }
-        if (ends() != 0 && now - ends() > (portal() ? CLOSING : FADE) + 2) discard();
+
+        int endTicks = isPortal() ? CLOSING_TICKS : FADE_TICKS;
+        if (getEndTime() != 0 && now - getEndTime() > endTicks + 2) discard();
     }
 
     @Override
@@ -176,22 +176,7 @@ public class Rift extends Entity {
     }
 
     @Override
-    public boolean isPickable() {
-        return false;
-    }
-
-    @Override
-    public boolean isPushable() {
-        return false;
-    }
-
-    @Override
     public boolean isAttackable() {
-        return false;
-    }
-
-    @Override
-    public boolean canBeHitByProjectile() {
         return false;
     }
 
@@ -201,10 +186,8 @@ public class Rift extends Entity {
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
-    }
+    protected void readAdditionalSaveData(CompoundTag tag) {}
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
-    }
+    protected void addAdditionalSaveData(CompoundTag tag) {}
 }

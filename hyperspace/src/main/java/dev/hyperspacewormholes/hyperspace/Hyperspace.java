@@ -2,18 +2,14 @@ package dev.hyperspacewormholes.hyperspace;
 
 import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.resources.*;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.*;
 
-/** Starts up the Hyperspace half of the mod. */
 public class Hyperspace implements ModInitializer {
     public static final String MOD_ID = "hyperspace_wormholes";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-
     public static final ResourceKey<Level> HYPERSPACE = ResourceKey.create(Registries.DIMENSION, id("hyperspace"));
 
     @Override
@@ -22,7 +18,6 @@ public class Hyperspace implements ModInitializer {
         Zones.register();
         ModItems.register();
         HoopaStars.register();
-        HoopaStarsCount.register();
         ModSounds.register();
         LevelScaling.register();
         Trips.register();
@@ -33,11 +28,9 @@ public class Hyperspace implements ModInitializer {
         Feeding.register();
         Distortions.register();
         MapDistortions.register();
-        NoBlockBreaking.register();
         Spawns.register();
         HyperspaceCommand.register();
-        StuckCommand.register();
-        HyperspaceLegendaries.register();
+        HyperspaceBosses.register();
         FloatingBalls.register();
         QuickBattles.register();
         Tasks.register();
@@ -49,7 +42,7 @@ public class Hyperspace implements ModInitializer {
         return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
     }
 
-    public static boolean inHyperspace(ServerPlayer player) {
-        return player.level().dimension().equals(HYPERSPACE);
+    public static boolean inHyperspace(Entity entity) {
+        return entity.level().dimension().equals(HYPERSPACE);
     }
 }

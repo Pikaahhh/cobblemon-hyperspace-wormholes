@@ -1,61 +1,30 @@
 package dev.hyperspacewormholes.wormholes.world;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.chunk.ChunkGenerator;
+import java.util.Arrays;
+import net.minecraft.world.level.*;
 
-import java.util.stream.IntStream;
-
-/** Generates the Ultra Desert's rock formations. */
 public class UltraDesertFeature extends CellFeature {
     private static final String ZONE = "desert_284";
-    private static final int PIECES = 41;
     private static final int CLEARANCE = 6;
-    private static final int WEIGHT = 60;
-    private static final double GAME_GROUND = 0.02;
 
     private static final class Layers {
-        static final PieceLayer PLAZA = layer(1, 1, 35, 384, 0x91A2A5L, (ground, x, z, reach) -> !onGameGround(x, z, reach));
-        static final PieceLayer ROCKS = layer(2, PIECES, 55, 56, 0xD0C25L,
-                (ground, x, z, reach) -> !onGameGround(x, z, reach) && !nearPlaza(ground, x, z, reach + CLEARANCE));
-
-        static PieceLayer layer(int first, int last, int chance, int minCell, long salt, PieceLayer.Fits fits) {
-            return new PieceLayer(IntStream.rangeClosed(first, last).mapToObj(i -> Zone.get(ZONE + "_rock" + i))
-                    .map(shape -> new PieceLayer.Kind(shape, Math.max(1, WEIGHT / Math.max(1, shape.reach())))).toList(),
-                    chance, minCell, salt, fits);
-        }
+        static final PieceLayer PLAZA = new PieceLayer(ZONE + "_rock", 1, 1, 60, 35, 384, 0x91A2A5L,
+                UltraDesertFeature::hasRoom);
+        static final PieceLayer ROCKS = new PieceLayer(ZONE + "_rock", 2, 41, 60, 55, 56, 0xD0C25L,
+                (ground, x, z, reach) -> hasRoom(ground, x, z, reach) && !PLAZA.coversAny(ground, x, z, reach + CLEARANCE, 3));
     }
 
     @Override
-    public boolean place(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin) {
-        Ground ground = Ground.of(level, chunkGenerator);
-        ChunkPos chunk = new ChunkPos(origin);
+    protected void place(WorldGenLevel level, ChunkPos chunk, Ground ground) {
         Layers.PLAZA.place(level, chunk, ground);
         Layers.ROCKS.place(level, chunk, ground);
-        return true;
     }
 
-    private static boolean onGameGround(int x, int z, int r) {
+    private static boolean hasRoom(Ground ground, int x, int z, int reach) {
+        if (!ScatteredZones.hasRoom(ground.level(), ZONE, x, z, reach)) return false;
+        if (ScatteredZones.isUsedIn(ground.level())) return true;
         Zone zone = Zone.get(ZONE);
-        for (int[] offset : PieceLayer.spread(r)) {
-            if (zone.surrounds(x + offset[0], z + offset[1]) > GAME_GROUND) return true;
-        }
-        return false;
-    }
-
-    private static boolean nearPlaza(Ground ground, int x, int z, int r) {
-        int cell = Layers.PLAZA.cell;
-        for (int cx = Math.floorDiv(x, cell) - 1; cx <= Math.floorDiv(x, cell) + 1; cx++) {
-            for (int cz = Math.floorDiv(z, cell) - 1; cz <= Math.floorDiv(z, cell) + 1; cz++) {
-                PieceLayer.Piece plaza = Layers.PLAZA.piece(ground, cx, cz);
-                if (plaza == null) continue;
-                for (int[] offset : PieceLayer.spread(r)) {
-                    if (plaza.covers(x + offset[0], z + offset[1], 3)) return true;
-                }
-            }
-        }
-        return false;
+        return Arrays.stream(PieceLayer.getCheckOffsets(reach))
+                .noneMatch(offset -> zone.getGroundWeight(x + offset[0], z + offset[1]) > 0.02);
     }
 }

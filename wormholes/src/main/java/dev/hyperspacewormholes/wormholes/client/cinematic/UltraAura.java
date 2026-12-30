@@ -1,158 +1,124 @@
 package dev.hyperspacewormholes.wormholes.client.cinematic;
 
-import com.cobblemon.mod.common.client.render.MatrixWrapper;
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableModel;
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
-import com.cobblemon.mod.common.client.render.models.blockbench.pose.Bone;
+import com.cobblemon.mod.common.client.render.models.blockbench.*;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
-import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import dev.hyperspacewormholes.wormholes.client.AfterShaders;
+import java.util.*;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.util.Mth;
+import net.minecraft.client.renderer.*;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-/** The gold sparks around a powered-up Ultra Necrozma. */
-public final class UltraAura {
-    private static final int SPARKS = 110, CUBE_STEP = 2, STEPS = 7;
-    private static final double RISE = 0.2, PIXEL = 0.011;
-    private static final float[][] COLOURS = {{1f, 0.97f, 0.72f}, {1f, 0.8f, 0.22f}, {0.93f, 0.52f, 0.1f}};
-    private static final float[][] CORNERS = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-    private static final Map<Integer, Body> BODIES = new HashMap<>();
-    private static final Set<Integer> POWERED = new HashSet<>();
-    private static boolean registered;
-
+final class UltraAura {
     private record Body(List<Vec3> points, double size, long frame) {}
 
-    private UltraAura() {}
+    private static final int SPARKS = 110;
+    private static final int CUBE_STEP = 2;
+    private static final int ANIMATION_STEPS = 7;
+    private static final double RISE = 0.2;
+    private static final double PIXEL_SIZE = 0.011;
+    private static final float[][] COLOURS = {{1f, 0.97f, 0.72f}, {1f, 0.8f, 0.22f}, {0.93f, 0.52f, 0.1f}};
+    private static final float[][] CORNERS = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+    private static final Map<Integer, Body> BODIES = new HashMap<>();
+    private static final Set<Integer> POWERED_UP = new HashSet<>();
 
-    public static void register() {
-        if (registered) return;
-        registered = true;
-        WorldRenderEvents.LAST.register(context -> {
-            if (!ShaderPacks.inUse()) collect(context);
-        });
-        ShaderPacks.onFinished(UltraAura::collect);
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.level == null) {
-                BODIES.clear();
-                POWERED.clear();
-                return;
-            }
-            POWERED.removeIf(id -> !(client.level.getEntity(id) instanceof PokemonEntity p) || p.isRemoved() || !ultra(p));
-            BODIES.keySet().removeIf(id -> !(client.level.getEntity(id) instanceof PokemonEntity p) || !shows(p));
-        });
+    static void tick() {
+        POWERED_UP.removeIf(id -> !(Cutscene.findNecrozma(id) instanceof PokemonEntity necrozma) || !isUltra(necrozma));
+        BODIES.keySet().removeIf(id -> !(Cutscene.findNecrozma(id) instanceof PokemonEntity necrozma) || !hasAura(necrozma));
     }
 
-    static void powered(int entityId) {
-        POWERED.add(entityId);
+    static void setPowered(PokemonEntity necrozma, boolean powered) {
+        if (powered) POWERED_UP.add(necrozma.getId());
+        else POWERED_UP.remove(necrozma.getId());
     }
 
-    static void release(int entityId) {
-        POWERED.remove(entityId);
-    }
-
-    private static boolean ultra(PokemonEntity pokemon) {
+    private static boolean isUltra(PokemonEntity pokemon) {
         return pokemon.getEntityData().get(PokemonEntity.getASPECTS()).contains("ultra-fusion");
     }
 
-    static boolean shows(PokemonEntity pokemon) {
-        if (!ultra(pokemon) || pokemon.getOwner() != null || UltraBurstCinematic.isBoss(pokemon)) return false;
-        if (NecrozmaSceneCinematic.isBoss(pokemon)) {
-            return NecrozmaSceneCinematic.kind() != NecrozmaScenePayload.DEFEAT
-                    && NecrozmaSceneCinematic.frame(0) >= PowerUpEffects.AURA_ON;
-        }
-        return POWERED.contains(pokemon.getId()) || pokemon.isBattling();
+    private static boolean hasAura(PokemonEntity pokemon) {
+        if (!isUltra(pokemon) || pokemon.getOwner() != null || UltraBurstCinematic.isBoss(pokemon)) return false;
+        NecrozmaSceneCinematic scene = NecrozmaSceneCinematic.SCENE;
+        if (scene.isFor(pokemon)) return scene.hasAura();
+        return POWERED_UP.contains(pokemon.getId()) || pokemon.isBattling();
     }
 
-    public static void track(Entity entity, PosableModel model, PosableState state) {
-        if (!(entity instanceof PokemonEntity pokemon) || !shows(pokemon)) return;
-        MatrixWrapper root = state.getLocatorStates().get("root");
-        if (root == null) return;
-        PoseStack pose = new PoseStack();
-        pose.last().pose().set(root.getMatrix()).rotateZ(-180f * Mth.DEG_TO_RAD);
+    static void trackBody(Entity entity, PosableModel model, PosableState state) {
+        if (!(entity instanceof PokemonEntity pokemon) || !hasAura(pokemon)) return;
         List<Vec3> points = new ArrayList<>();
+        Vec3 pos = entity.getPosition(state.getPartialTicks());
         Vector3f centre = new Vector3f();
+        Vector3f lowest = new Vector3f(Float.MAX_VALUE);
+        Vector3f highest = new Vector3f(-Float.MAX_VALUE);
         int[] count = {0};
-        float[] box = {Float.MAX_VALUE, -Float.MAX_VALUE};
-        Vec3 at = entity.getPosition(state.getPartialTicks());
-        for (Map.Entry<String, Bone> top : model.getRootPart().getChildren().entrySet()) {
-            if (!(top.getValue() instanceof ModelPart part)) continue;
-            part.visit(pose, (p, path, index, cube) -> {
-                if (count[0]++ % CUBE_STEP != 0) return;
-                p.pose().transformPosition((cube.minX + cube.maxX) / 32f, (cube.minY + cube.maxY) / 32f,
-                        (cube.minZ + cube.maxZ) / 32f, centre);
-                points.add(at.add(centre.x, centre.y, centre.z));
-                box[0] = Math.min(box[0], centre.y);
-                box[1] = Math.max(box[1], centre.y);
-            });
-        }
+        Fx.forEachCube(model, state, (pose, cube, isCore) -> {
+            int index = count[0];
+            count[0]++;
+            if (index % CUBE_STEP != 0) return;
+            float x = (cube.minX + cube.maxX) / 2;
+            float y = (cube.minY + cube.maxY) / 2;
+            float z = (cube.minZ + cube.maxZ) / 2;
+            pose.transformPosition(x / 16, y / 16, z / 16, centre);
+            lowest.min(centre);
+            highest.max(centre);
+            points.add(pos.add(centre.x, centre.y, centre.z));
+        });
         if (points.isEmpty()) return;
-        BODIES.put(entity.getId(), new Body(points, Math.max(1, box[1] - box[0]), Minecraft.getInstance().level.getGameTime()));
+        double size = Math.max(1, highest.y - lowest.y);
+        BODIES.put(entity.getId(), new Body(points, size, entity.level().getGameTime()));
     }
 
-    private static void collect(WorldRenderContext context) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || BODIES.isEmpty()) return;
+    static void draw(WorldRenderContext context, float partialTick) {
+        if (BODIES.isEmpty()) return;
+        long now = context.world().getGameTime();
+        double time = now + (double) partialTick;
         Vec3 cam = context.camera().getPosition();
-        var orientation = context.camera().rotation();
-        Vector3f right = orientation.transform(new Vector3f(1, 0, 0)), up = orientation.transform(new Vector3f(0, 1, 0));
-        double time = mc.level.getGameTime() + context.tickCounter().getGameTimeDeltaPartialTick(false);
-        List<float[]> quads = new ArrayList<>();
-        for (Map.Entry<Integer, Body> entry : BODIES.entrySet()) {
-            Body body = entry.getValue();
-            if (mc.level.getGameTime() - body.frame > 2) continue;
-            RandomSource random = RandomSource.create(entry.getKey() * 31L);
-            double pixel = PIXEL * body.size;
-            for (int i = 0; i < SPARKS; i++) {
-                Vec3 from = body.points.get(random.nextInt(body.points.size()));
-                double period = 16 + random.nextInt(12), phase = random.nextInt(32);
-                int big = random.nextInt(3) == 0 ? 2 : 1;
-                double dx = (random.nextInt(5) - 2) * pixel, dz = (random.nextInt(5) - 2) * pixel;
-                double rise = RISE * body.size * (0.6 + random.nextDouble() * 0.8);
-                double cycle = (time + phase) / period;
-                int round = (int) Math.floor(cycle);
-                double life = cycle - round;
-                int step = (int) (life * STEPS);
-                if (Math.floorMod(round * 7 + i * 13 + (int) (time / 3), 9) == 0) continue;
-                double y = rise * step / STEPS;
-                double x = dx + Math.floorMod(round * 5 + i, 3) * pixel - pixel, z = dz;
-                float[] colour = COLOURS[Math.min(COLOURS.length - 1, step * COLOURS.length / STEPS)];
-                double half = pixel * big * 0.5;
-                Vec3 c = from.add(x, y, z).subtract(cam);
-                quads.add(new float[]{(float) c.x, (float) c.y, (float) c.z, (float) half, colour[0], colour[1], colour[2]});
-            }
+        Quaternionf facing = context.camera().rotation();
+        Vector3f right = facing.transform(new Vector3f(1, 0, 0));
+        Vector3f up = facing.transform(new Vector3f(0, 1, 0));
+        MultiBufferSource.BufferSource buffers = AfterShaders.getBuffers();
+        VertexConsumer buffer = buffers.getBuffer(RenderType.debugQuads());
+        BODIES.forEach((id, body) -> {
+            if (now - body.frame <= 2) drawSparks(buffer, cam, right, up, body, id, time);
+        });
+        buffers.endBatch(RenderType.debugQuads());
+    }
+
+    private static void drawSparks(VertexConsumer buffer, Vec3 cam, Vector3f right, Vector3f up, Body body, int id, double time) {
+        RandomSource random = RandomSource.create(id * 31L);
+        double pixel = PIXEL_SIZE * body.size;
+        for (int i = 0; i < SPARKS; i++) {
+            Vec3 from = body.points.get(random.nextInt(body.points.size()));
+            double lasts = 16 + random.nextInt(12);
+            double phase = random.nextInt(32);
+            int width = random.nextInt(3) == 0 ? 2 : 1;
+            double dx = (random.nextInt(5) - 2) * pixel;
+            double dz = (random.nextInt(5) - 2) * pixel;
+            double rise = RISE * body.size * (0.6 + random.nextDouble() * 0.8);
+
+            double cycle = (time + phase) / lasts;
+            int round = (int) Math.floor(cycle);
+            int step = (int) ((cycle - round) * ANIMATION_STEPS);
+            boolean isFlickering = Math.floorMod(round * 7 + i * 13 + (int) (time / 3), 9) == 0;
+            if (isFlickering) continue;
+
+            dx += Math.floorMod(round * 5 + i, 3) * pixel - pixel;
+            Vec3 pos = from.add(dx, rise * step / ANIMATION_STEPS, dz).subtract(cam);
+            float[] colour = COLOURS[step * COLOURS.length / ANIMATION_STEPS];
+            addSquare(buffer, pos, right, up, (float) (pixel * width * 0.5), colour);
         }
-        if (quads.isEmpty()) return;
-        float rx = right.x, ry = right.y, rz = right.z, ux = up.x, uy = up.y, uz = up.z;
-        RenderType type = RenderType.debugQuads();
-        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
-        VertexConsumer buffer = buffers.getBuffer(type);
-        for (float[] q : quads) {
-            float half = q[3];
-            for (int v = 0; v < 8; v++) {
-                float[] corner = CORNERS[v < 4 ? v : 7 - v];
-                buffer.addVertex(q[0] + (rx * corner[0] + ux * corner[1]) * half, q[1] + (ry * corner[0] + uy * corner[1]) * half,
-                        q[2] + (rz * corner[0] + uz * corner[1]) * half).setColor(q[4], q[5], q[6], 0.9f);
-            }
+    }
+
+    private static void addSquare(VertexConsumer buffer, Vec3 pos, Vector3f right, Vector3f up, float half, float[] colour) {
+        for (float[] corner : CORNERS) {
+            float x = (float) pos.x + (right.x * corner[0] + up.x * corner[1]) * half;
+            float y = (float) pos.y + (right.y * corner[0] + up.y * corner[1]) * half;
+            float z = (float) pos.z + (right.z * corner[0] + up.z * corner[1]) * half;
+            buffer.addVertex(x, y, z).setColor(colour[0], colour[1], colour[2], 0.9f);
         }
-        buffers.endBatch(type);
     }
 }

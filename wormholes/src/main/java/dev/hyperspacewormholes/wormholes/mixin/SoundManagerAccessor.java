@@ -1,11 +1,9 @@
 package dev.hyperspacewormholes.wormholes.mixin;
 
-import net.minecraft.client.sounds.SoundEngine;
-import net.minecraft.client.sounds.SoundManager;
-import org.spongepowered.asm.mixin.Mixin;
+import net.minecraft.client.sounds.*;
 import org.spongepowered.asm.mixin.gen.Accessor;
+import org.spongepowered.asm.mixin.Mixin;
 
-/** Gives access to the sound manager's engine. */
 @Mixin(SoundManager.class)
 public interface SoundManagerAccessor {
     @Accessor("soundEngine")

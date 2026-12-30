@@ -1,24 +1,19 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import com.bawnorton.mixinsquared.api.MixinCanceller;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.tree.AnnotationNode;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodNode;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.*;
 import java.util.List;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.tree.*;
+import org.slf4j.*;
 
-/** Skips an old Veil mixin that crashes the game with newer Sodium versions. */
+// Skips an old Veil mixin that crashes with newer Sodium versions
 public class VeilShaderFix implements MixinCanceller {
     private static final String VEIL_MIXIN = "foundry.veil.fabric.mixin.compat.sodium.ShaderLoaderMixin";
     private static final String GL_SHADER = "net/caffeinemc/mods/sodium/client/gl/shader/GlShader";
     private static final String STRING_END = "Ljava/lang/String;)V";
+    // Hyperspace.LOGGER would load Minecraft classes before their mixins
     private static final Logger LOGGER = LoggerFactory.getLogger("hyperspace_wormholes");
-
     private Boolean cancel;
 
     @Override
@@ -26,64 +21,35 @@ public class VeilShaderFix implements MixinCanceller {
         if (!VEIL_MIXIN.equals(mixinClassName)) return false;
         if (cancel == null) {
             cancel = veilWantsStringShader() && !sodiumHasStringShader();
-            if (cancel) {
-                LOGGER.warn("Skipping Veil's Sodium ShaderLoaderMixin: this Veil (bundled with Effective) hooks a "
-                        + "GlShader(String) constructor this Sodium doesn't have, and would crash the game when "
-                        + "shaders are off");
-            }
+            if (cancel) LOGGER.warn("Skipping Veil's Sodium ShaderLoaderMixin: this Veil (bundled with Effective) hooks a GlShader(String) "
+                    + "constructor this Sodium doesn't have, and would crash the game when shaders are off");
         }
         return cancel;
     }
 
     private static boolean veilWantsStringShader() {
-        ClassNode mixin = read(VEIL_MIXIN.replace('.', '/'));
-        if (mixin == null) return false;
-        for (MethodNode method : mixin.methods) {
-            if (aimsAtStringShader(method.visibleAnnotations) || aimsAtStringShader(method.invisibleAnnotations)) {
-                return true;
-            }
-        }
-        return false;
+        return readMethods(VEIL_MIXIN.replace('.', '/')).stream()
+                .anyMatch(method -> targetsStringShader(method.visibleAnnotations) || targetsStringShader(method.invisibleAnnotations));
     }
 
-    private static boolean aimsAtStringShader(List<AnnotationNode> annotations) {
-        if (annotations == null) return false;
-        for (AnnotationNode annotation : annotations) {
-            if (aimsAtStringShader(annotation.values)) return true;
-        }
-        return false;
-    }
-
-    private static boolean aimsAtStringShader(Object value) {
-        if (value instanceof String text) {
-            return text.contains(GL_SHADER + ";<init>(") && text.endsWith(STRING_END);
-        }
-        if (value instanceof AnnotationNode annotation) return aimsAtStringShader(annotation.values);
-        if (value instanceof List<?> list) {
-            for (Object item : list) {
-                if (aimsAtStringShader(item)) return true;
-            }
-        }
-        return false;
+    private static boolean targetsStringShader(Object value) {
+        if (value instanceof String text) return text.contains(GL_SHADER + ";<init>(") && text.endsWith(STRING_END);
+        if (value instanceof AnnotationNode annotation) return targetsStringShader(annotation.values);
+        return value instanceof List<?> list && list.stream().anyMatch(VeilShaderFix::targetsStringShader);
     }
 
     private static boolean sodiumHasStringShader() {
-        ClassNode shader = read(GL_SHADER);
-        if (shader == null) return true;
-        for (MethodNode method : shader.methods) {
-            if (method.name.equals("<init>") && method.desc.endsWith(STRING_END)) return true;
-        }
-        return false;
+        List<MethodNode> methods = readMethods(GL_SHADER);
+        return methods.isEmpty() || methods.stream().anyMatch(method -> method.name.equals("<init>") && method.desc.endsWith(STRING_END));
     }
 
-    private static ClassNode read(String internalName) {
-        try (InputStream in = VeilShaderFix.class.getClassLoader().getResourceAsStream(internalName + ".class")) {
-            if (in == null) return null;
+    private static List<MethodNode> readMethods(String className) {
+        try (InputStream in = VeilShaderFix.class.getClassLoader().getResourceAsStream(className + ".class")) {
             ClassNode node = new ClassNode();
-            new ClassReader(in.readAllBytes()).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
-            return node;
+            new ClassReader(in).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
+            return node.methods;
         } catch (IOException | RuntimeException e) {
-            return null;
+            return List.of();
         }
     }
 }

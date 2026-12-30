@@ -2,18 +2,14 @@ package dev.hyperspacewormholes.hyperspace.mixin;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import dev.hyperspacewormholes.hyperspace.MapIcons;
-import dev.hyperspacewormholes.hyperspace.MinimapIcons;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Draws our icons on Xaero's Minimap. */
 @Pseudo
 @Mixin(targets = "xaero.hud.minimap.element.render.MinimapElementRendererHandler", remap = false)
 public class XaeroMinimapMixin {
@@ -22,7 +18,7 @@ public class XaeroMinimapMixin {
             at = @At("RETURN"), require = 0)
     private void hyperspace_wormholes$icons(GuiGraphics graphics, Vec3 renderPos, float partialTick, RenderTarget framebuffer,
                                             double backgroundCoordinateScale, ResourceKey<Level> mapDimension, CallbackInfo ci) {
-        MapIcons.hooked("Xaero's Minimap render");
-        MinimapIcons.render(this, graphics, renderPos, mapDimension);
+        MapIcons.logHook("Xaero's Minimap render");
+        MapIcons.drawMinimap(this, graphics, renderPos, mapDimension);
     }
 }

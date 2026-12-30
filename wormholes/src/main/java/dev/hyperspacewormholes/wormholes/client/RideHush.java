@@ -1,22 +1,19 @@
 package dev.hyperspacewormholes.wormholes.client;
 
-import dev.hyperspacewormholes.wormholes.mixin.SoundEngineAccessor;
-import dev.hyperspacewormholes.wormholes.mixin.SoundManagerAccessor;
+import dev.hyperspacewormholes.wormholes.mixin.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SoundInstance;
 
-/** Turns the world's sounds down as a ride fades to white. */
 public final class RideHush {
+    // Silent sounds never start and would still be missing after the ride
     private static final float MIN_VOLUME = 0.0005f;
     private static float worldVolume = 1f;
     private static boolean rideMusic;
 
-    private RideHush() {}
-
-    static void set(Minecraft mc, float quiet) {
+    static void set(Minecraft mc, float hush) {
         if (UltraWormholeMusic.isPlaying()) rideMusic = true;
-        else if (quiet <= 0) rideMusic = false;
-        float target = Math.max(MIN_VOLUME, 1 - quiet);
+        else if (hush <= 0) rideMusic = false;
+        float target = Math.max(MIN_VOLUME, 1 - hush);
         if (target == worldVolume) return;
         worldVolume = target;
         var engine = (SoundEngineAccessor) ((SoundManagerAccessor) mc.getSoundManager()).hyperspace_wormholes$getSoundEngine();
@@ -27,7 +24,8 @@ public final class RideHush {
         });
     }
 
-    public static float volumeFor(SoundInstance sound) {
-        return sound instanceof UltraWormholeMusic || rideMusic && sound instanceof UltraWorldMusic ? 1f : worldVolume;
+    public static float getVolume(SoundInstance sound) {
+        boolean belongsToRide = sound instanceof UltraWormholeMusic || rideMusic && sound instanceof UltraWorldMusic;
+        return belongsToRide ? 1f : worldVolume;
     }
 }

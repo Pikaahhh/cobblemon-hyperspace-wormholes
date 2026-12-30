@@ -1,163 +1,115 @@
 package dev.hyperspacewormholes.wormholes.msd;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
+import com.google.common.hash.Hashing;
+import com.google.gson.*;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import javax.imageio.ImageIO;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-import javax.imageio.stream.MemoryCacheImageOutputStream;
+import java.util.*;
+import java.util.function.BiConsumer;
 import org.jetbrains.annotations.Nullable;
 
-/** Builds our versions of Mega Showdown's files from the patches in msd_patches. */
 public final class MsdTransforms {
-    private static final String PATCHES = "/msd_patches/";
-    private static final String GRADIENT = "/particle_effect/components/minecraft:particle_appearance_tinting/color/gradient/";
+    private static final String GRADIENT_PATH = "/particle_effect/components/minecraft:particle_appearance_tinting/color/gradient/";
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static @Nullable JsonObject manifest;
 
-    private MsdTransforms() {}
+    // One changed file. With a sha256 it only counts if the source is still a file the patch was made for
+    public record Output(String path, String source, @Nullable String sha256, JsonObject spec) {}
+    public record Piece(String name, @Nullable String skipFile, @Nullable JsonElement skipJson, JsonObject text, List<Output> outputs) {}
 
-    public record Output(String path, String source, String sha256, JsonObject spec) {}
-
-    public record Piece(String name, @Nullable String skipFile, @Nullable JsonElement skipJson, @Nullable JsonObject text,
-                        List<Output> outputs) {}
-
-    public static synchronized List<Piece> pieces() throws IOException {
-        if (manifest == null) {
-            manifest = JsonParser.parseString(new String(patch("manifest.json"), StandardCharsets.UTF_8)).getAsJsonObject();
-        }
+    public static synchronized List<Piece> getPieces() throws IOException {
+        if (manifest == null) manifest = parse(readPatch("manifest.json")).getAsJsonObject();
         List<Piece> pieces = new ArrayList<>();
         for (JsonElement entry : manifest.getAsJsonArray("pieces")) {
             JsonObject piece = entry.getAsJsonObject();
             List<Output> outputs = new ArrayList<>();
             for (JsonElement output : piece.getAsJsonArray("outputs")) {
                 JsonObject spec = output.getAsJsonObject();
-                outputs.add(new Output(spec.get("path").getAsString(), spec.get("source").getAsString(),
-                        spec.get("sha256").getAsString(), spec));
+                outputs.add(new Output(getText(spec, "path"), getText(spec, "source"), getOptionalText(spec, "sha256"), spec));
             }
-            pieces.add(new Piece(piece.get("name").getAsString(), piece.has("skip_file") ? piece.get("skip_file").getAsString() : null,
-                    piece.get("skip_json"), piece.getAsJsonObject("text"), outputs));
+            JsonObject text = piece.has("text") ? piece.getAsJsonObject("text") : new JsonObject();
+            pieces.add(new Piece(getText(piece, "name"), getOptionalText(piece, "skip_file"), piece.get("skip_json"), text, outputs));
         }
         return pieces;
     }
 
-    public static boolean intact(@Nullable byte[] source, Output output) {
-        if (source == null) return false;
-        String hash;
-        try {
-            hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(source));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-        if (hash.equals(output.sha256())) return true;
-        if (output.spec().has("also_sha256")) {
-            for (JsonElement also : output.spec().getAsJsonArray("also_sha256")) {
-                if (hash.equals(also.getAsString())) return true;
-            }
-        }
-        return false;
+    public static boolean isUnchanged(@Nullable byte[] source, Output output) {
+        if (source == null || output.sha256 == null) return source != null;
+        String hash = Hashing.sha256().hashBytes(source).toString();
+        return hash.equals(output.sha256) || getList(output.spec, "also_sha256").contains(new JsonPrimitive(hash));
     }
 
     public static byte[] build(Piece piece, Output output, byte[] source) throws IOException {
-        return switch (output.spec().get("op").getAsString()) {
-            case "json" -> patchJson(piece, output.spec(), source);
-            case "overlay" -> overlay(output.spec(), source);
-            case "dim" -> dim(output.spec(), source);
-            case "motion" -> motion(output.spec(), source);
-            default -> throw new IOException("unknown op in " + output.path());
+        return switch (getText(output.spec, "op")) {
+            case "json" -> patchJson(piece, output.spec, source);
+            case "overlay" -> MsdTextures.addOverlay(output.spec, source);
+            case "dim" -> MsdTextures.dimGlow(manifest.getAsJsonObject("dim"), output.spec, source);
+            case "motion" -> addPose(output.spec, source);
+            case "recolour" -> MsdTextures.recolour(output.spec, source);
+            default -> throw new IOException("unknown op in " + output.path);
         };
     }
 
-    public static byte[] skipBytes(Piece piece) {
-        return GSON.toJson(piece.skipJson()).getBytes(StandardCharsets.UTF_8);
+    public static byte[] getSkipFile(Piece piece) {
+        return toBytes(piece.skipJson);
     }
 
-    private static byte[] patch(String name) throws IOException {
-        try (InputStream in = MsdTransforms.class.getResourceAsStream(PATCHES + name)) {
-            if (in == null) throw new IOException("missing " + PATCHES + name);
+    private static JsonElement parse(byte[] json) {
+        return JsonParser.parseString(new String(json, StandardCharsets.UTF_8));
+    }
+
+    private static byte[] toBytes(JsonElement json) {
+        return GSON.toJson(json).getBytes(StandardCharsets.UTF_8);
+    }
+
+    static String getText(JsonObject json, String key) {
+        return json.get(key).getAsString();
+    }
+
+    private static @Nullable String getOptionalText(JsonObject json, String key) {
+        if (!json.has(key)) return null;
+        return getText(json, key);
+    }
+
+    private static List<JsonElement> getList(JsonObject json, String key) {
+        if (json.has(key)) return json.getAsJsonArray(key).asList();
+        return List.of();
+    }
+
+    private static void forEach(JsonObject json, String key, BiConsumer<String, JsonElement> action) {
+        if (json.has(key)) json.getAsJsonObject(key).asMap().forEach(action);
+    }
+
+    static byte[] readPatch(String name) throws IOException {
+        try (InputStream in = MsdTransforms.class.getResourceAsStream("/msd_patches/" + name)) {
+            if (in == null) throw new IOException("missing /msd_patches/" + name);
             return in.readAllBytes();
         }
     }
 
     private static byte[] patchJson(Piece piece, JsonObject spec, byte[] source) {
-        JsonElement root = JsonParser.parseString(new String(source, StandardCharsets.UTF_8));
-        if (piece.text() != null) root = replaceText(root, piece.text());
-        if (spec.has("remove")) {
-            for (JsonElement pointer : spec.getAsJsonArray("remove")) {
-                String[] steps = steps(pointer.getAsString());
-                parent(root, steps).getAsJsonObject().remove(steps[steps.length - 1]);
-            }
-        }
-        if (spec.has("set")) {
-            for (Map.Entry<String, JsonElement> set : spec.getAsJsonObject("set").entrySet()) {
-                set(root, set.getKey(), set.getValue());
-            }
-        }
-        if (spec.has("rename")) {
-            for (Map.Entry<String, JsonElement> rename : spec.getAsJsonObject("rename").entrySet()) {
-                String[] steps = steps(rename.getKey());
-                JsonElement moved = parent(root, steps).getAsJsonObject().remove(steps[steps.length - 1]);
-                set(root, rename.getValue().getAsString(), moved);
-            }
-        }
-        if (spec.has("gradient")) {
-            for (Map.Entry<String, JsonElement> stop : spec.getAsJsonObject("gradient").entrySet()) {
-                set(root, GRADIENT + stop.getKey(), stop.getValue());
-            }
-        }
-        if (spec.has("append")) {
-            for (Map.Entry<String, JsonElement> append : spec.getAsJsonObject("append").entrySet()) {
-                walk(root, steps(append.getKey())).getAsJsonArray().add(append.getValue());
-            }
-        }
-        if (spec.has("insert_before")) {
-            for (JsonElement insert : spec.getAsJsonArray("insert_before")) {
-                JsonObject entry = insert.getAsJsonObject();
-                insertBefore(walk(root, steps(entry.get("at").getAsString())).getAsJsonObject(), entry.get("before").getAsString(),
-                        entry.get("key").getAsString(), entry.get("value"));
-            }
-        }
+        JsonElement root = replaceText(parse(source), piece.text);
+        for (JsonElement pointer : getList(spec, "remove")) remove(root, pointer.getAsString());
+        forEach(spec, "set", (pointer, value) -> set(root, pointer, value));
+        forEach(spec, "rename", (from, to) -> set(root, to.getAsString(), remove(root, from)));
+        forEach(spec, "gradient", (stop, colour) -> set(root, GRADIENT_PATH + stop, colour));
+        forEach(spec, "append", (pointer, value) -> findElement(root, pointer).getAsJsonArray().add(value));
+        for (JsonElement insert : getList(spec, "insert_before")) insertBefore(root, insert.getAsJsonObject());
         if (spec.has("split_bones")) {
             JsonObject split = spec.getAsJsonObject("split_bones");
-            JsonArray bones = walk(root, steps(split.get("at").getAsString())).getAsJsonArray();
+            List<JsonElement> bones = findElement(root, getText(split, "at")).getAsJsonArray().asList();
             for (JsonElement bone : split.getAsJsonArray("bones")) splitBone(bones, bone.getAsJsonObject());
         }
-        return GSON.toJson(root).getBytes(StandardCharsets.UTF_8);
+        return toBytes(root);
     }
 
     private static JsonElement replaceText(JsonElement element, JsonObject text) {
-        if (element.isJsonObject()) {
-            JsonObject out = new JsonObject();
-            for (Map.Entry<String, JsonElement> entry : element.getAsJsonObject().entrySet()) {
-                out.add(entry.getKey(), replaceText(entry.getValue(), text));
-            }
-            return out;
-        }
-        if (element.isJsonArray()) {
-            JsonArray out = new JsonArray();
-            for (JsonElement entry : element.getAsJsonArray()) out.add(replaceText(entry, text));
-            return out;
-        }
-        if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
-            String value = element.getAsString();
+        if (element instanceof JsonObject object) {
+            object.asMap().replaceAll((key, value) -> replaceText(value, text));
+        } else if (element instanceof JsonArray array) {
+            array.asList().replaceAll(value -> replaceText(value, text));
+        } else if (element instanceof JsonPrimitive primitive && primitive.isString()) {
+            String value = primitive.getAsString();
             for (Map.Entry<String, JsonElement> swap : text.entrySet()) {
                 value = value.replace(swap.getKey(), swap.getValue().getAsString());
             }
@@ -166,30 +118,48 @@ public final class MsdTransforms {
         return element;
     }
 
-    private static void set(JsonElement root, String pointer, JsonElement value) {
-        String[] steps = steps(pointer);
-        JsonElement parent = parent(root, steps);
-        String last = steps[steps.length - 1];
-        if (parent.isJsonArray()) parent.getAsJsonArray().set(Integer.parseInt(last), value);
-        else parent.getAsJsonObject().add(last, value);
+    private static String getLastKey(String pointer) {
+        return pointer.substring(pointer.lastIndexOf('/') + 1);
     }
 
-    private static void insertBefore(JsonObject object, String before, String key, JsonElement value) {
-        Map<String, JsonElement> entries = new LinkedHashMap<>();
-        for (Map.Entry<String, JsonElement> entry : object.entrySet()) entries.put(entry.getKey(), entry.getValue());
-        entries.keySet().forEach(object::remove);
+    private static JsonElement findParent(JsonElement root, String pointer) {
+        return findElement(root, pointer.substring(0, pointer.lastIndexOf('/')));
+    }
+
+    private static JsonElement remove(JsonElement root, String pointer) {
+        return findParent(root, pointer).getAsJsonObject().remove(getLastKey(pointer));
+    }
+
+    private static void set(JsonElement root, String pointer, JsonElement value) {
+        if (findParent(root, pointer) instanceof JsonArray array) array.set(Integer.parseInt(getLastKey(pointer)), value);
+        else findParent(root, pointer).getAsJsonObject().add(getLastKey(pointer), value);
+    }
+
+    private static JsonElement findElement(JsonElement root, String pointer) {
+        if (pointer.isEmpty()) return root;
+        JsonElement element = root;
+        for (String step : pointer.substring(1).split("/")) {
+            if (element instanceof JsonArray array) element = array.get(Integer.parseInt(step));
+            else element = element.getAsJsonObject().get(step);
+        }
+        return element;
+    }
+
+    // Json objects can only add to the end, so take everything out and put it back with the new one in between
+    private static void insertBefore(JsonElement root, JsonObject insert) {
+        Map<String, JsonElement> object = findElement(root, getText(insert, "at")).getAsJsonObject().asMap();
+        Map<String, JsonElement> entries = new LinkedHashMap<>(object);
+        object.clear();
         entries.forEach((name, element) -> {
-            if (name.equals(before)) object.add(key, value);
-            object.add(name, element);
+            if (name.equals(getText(insert, "before"))) object.put(getText(insert, "key"), insert.get("value"));
+            object.put(name, element);
         });
     }
 
-    private static void splitBone(JsonArray bones, JsonObject split) {
-        String parentName = split.get("parent").getAsString();
-        List<JsonElement> list = new ArrayList<>(bones.asList());
-        for (int i = 0; i < list.size(); i++) {
-            JsonObject parent = list.get(i).getAsJsonObject();
-            if (!parent.get("name").getAsString().equals(parentName)) continue;
+    private static void splitBone(List<JsonElement> bones, JsonObject split) {
+        for (int i = 0; i < bones.size(); i++) {
+            JsonObject parent = bones.get(i).getAsJsonObject();
+            if (!parent.get("name").equals(split.get("parent"))) continue;
             JsonObject bone = new JsonObject();
             bone.add("name", split.get("bone"));
             bone.add("parent", split.get("parent"));
@@ -197,116 +167,41 @@ public final class MsdTransforms {
             JsonArray cubes = new JsonArray();
             cubes.add(parent.getAsJsonArray("cubes").remove(split.get("cube").getAsInt()));
             bone.add("cubes", cubes);
-            list.add(i + 1, bone);
-            while (!bones.isEmpty()) bones.remove(bones.size() - 1);
-            list.forEach(bones::add);
+            bones.add(i + 1, bone);
             return;
         }
-        throw new IllegalStateException("no bone " + parentName);
+        throw new IllegalStateException("no bone " + getText(split, "parent"));
     }
 
-    private static String[] steps(String pointer) {
-        return pointer.substring(1).split("/");
-    }
-
-    private static JsonElement parent(JsonElement root, String[] steps) {
-        return walk(root, Arrays.copyOf(steps, steps.length - 1));
-    }
-
-    private static JsonElement walk(JsonElement root, String[] steps) {
-        JsonElement current = root;
-        for (String step : steps) {
-            current = current.isJsonArray() ? current.getAsJsonArray().get(Integer.parseInt(step)) : current.getAsJsonObject().get(step);
-        }
-        return current;
-    }
-
-    private static byte[] overlay(JsonObject spec, byte[] source) throws IOException {
-        BufferedImage image = read(source);
-        BufferedImage overlay = read(patch(spec.get("image").getAsString()));
-        int left = spec.get("x").getAsInt(), top = spec.get("y").getAsInt();
-        for (int y = 0; y < overlay.getHeight(); y++) {
-            for (int x = 0; x < overlay.getWidth(); x++) {
-                int argb = overlay.getRGB(x, y);
-                if (argb >>> 24 != 0) image.setRGB(left + x, top + y, argb);
+    // The motion starts from all zeros and needs Mega Showdown's pose added to it
+    private static byte[] addPose(JsonObject spec, byte[] source) throws IOException {
+        JsonElement root = parse(readPatch(getText(spec, "motion")));
+        JsonObject bones = findElement(root, getText(spec, "at")).getAsJsonObject();
+        findElement(parse(source), getText(spec, "pose")).getAsJsonObject().asMap().forEach((name, pose) -> {
+            if (!pose.getAsJsonObject().has("rotation")) return;
+            JsonArray first = getFirstRotation(pose.getAsJsonObject().get("rotation"));
+            if (!bones.has(name)) {
+                JsonObject held = new JsonObject();
+                held.add("rotation", first);
+                bones.add(name, held);
+                return;
             }
-        }
-        return write(image);
-    }
-
-    private static byte[] dim(JsonObject spec, byte[] source) throws IOException {
-        JsonObject rule = manifest.getAsJsonObject("dim");
-        double stage = spec.get("stage").getAsDouble(), stages = rule.get("stages").getAsDouble();
-        double[] base = doubles(rule.getAsJsonArray("dark_base"));
-        double[] perBrightness = doubles(rule.getAsJsonArray("dark_per_brightness"));
-        BufferedImage image = read(source);
-        for (JsonElement entry : rule.getAsJsonArray("glow_rects")) {
-            JsonArray rect = entry.getAsJsonArray();
-            int left = rect.get(0).getAsInt(), top = rect.get(1).getAsInt();
-            for (int y = top; y < top + rect.get(3).getAsInt(); y++) {
-                for (int x = left; x < left + rect.get(2).getAsInt(); x++) {
-                    int argb = image.getRGB(x, y);
-                    int[] rgb = {argb >> 16 & 255, argb >> 8 & 255, argb & 255};
-                    double brightness = (rgb[0] + rgb[1] + rgb[2]) / 3.0;
-                    int out = argb & 0xFF000000;
-                    for (int c = 0; c < 3; c++) {
-                        double dark = base[c] + perBrightness[c] * brightness;
-                        out |= (int) (rgb[c] + (dark - rgb[c]) * stage / stages) << (16 - 8 * c);
-                    }
-                    image.setRGB(x, y, out);
+            bones.getAsJsonObject(name).getAsJsonObject("rotation").asMap().replaceAll((time, rotation) -> {
+                JsonArray sum = new JsonArray();
+                for (int i = 0; i < 3; i++) {
+                    double degrees = rotation.getAsJsonArray().get(i).getAsDouble() + first.get(i).getAsDouble();
+                    sum.add(Math.round(degrees * 100) / 100.0);
                 }
-            }
-        }
-        return write(image);
+                return sum;
+            });
+        });
+        return toBytes(root);
     }
 
-    private static byte[] motion(JsonObject spec, byte[] source) throws IOException {
-        JsonElement root = JsonParser.parseString(new String(patch(spec.get("motion").getAsString()), StandardCharsets.UTF_8));
-        JsonObject bones = walk(root, steps(spec.get("at").getAsString())).getAsJsonObject();
-        JsonElement sourceRoot = JsonParser.parseString(new String(source, StandardCharsets.UTF_8));
-        JsonObject pose = walk(sourceRoot, steps(spec.get("pose").getAsString())).getAsJsonObject();
-        for (Map.Entry<String, JsonElement> entry : pose.entrySet()) {
-            JsonElement held = entry.getValue().getAsJsonObject().get("rotation");
-            if (held == null) continue;
-            JsonArray first = first(held);
-            if (!bones.has(entry.getKey())) {
-                JsonObject still = new JsonObject();
-                still.add("rotation", first);
-                bones.add(entry.getKey(), still);
-                continue;
-            }
-            for (Map.Entry<String, JsonElement> key : bones.getAsJsonObject(entry.getKey()).getAsJsonObject("rotation").entrySet()) {
-                JsonArray turn = key.getValue().getAsJsonArray(), sum = new JsonArray();
-                for (int i = 0; i < 3; i++) sum.add(Math.round((turn.get(i).getAsDouble() + first.get(i).getAsDouble()) * 100) / 100.0);
-                key.setValue(sum);
-            }
-        }
-        return GSON.toJson(root).getBytes(StandardCharsets.UTF_8);
-    }
-
-    private static JsonArray first(JsonElement rotation) {
-        if (rotation.isJsonArray()) return rotation.getAsJsonArray();
-        JsonElement key = rotation.getAsJsonObject().entrySet().iterator().next().getValue();
-        return key.isJsonArray() ? key.getAsJsonArray() : key.getAsJsonObject().getAsJsonArray("post");
-    }
-
-    private static double[] doubles(JsonArray array) {
-        double[] values = new double[array.size()];
-        for (int i = 0; i < values.length; i++) values[i] = array.get(i).getAsDouble();
-        return values;
-    }
-
-    private static BufferedImage read(byte[] png) throws IOException {
-        BufferedImage image = ImageIO.read(new MemoryCacheImageInputStream(new ByteArrayInputStream(png)));
-        if (image == null) throw new IOException("not a PNG");
-        return image;
-    }
-
-    private static byte[] write(BufferedImage image) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (MemoryCacheImageOutputStream out = new MemoryCacheImageOutputStream(bytes)) {
-            if (!ImageIO.write(image, "png", out)) throw new IOException("no PNG writer");
-        }
-        return bytes.toByteArray();
+    private static JsonArray getFirstRotation(JsonElement rotation) {
+        if (rotation instanceof JsonArray array) return array;
+        JsonElement key = rotation.getAsJsonObject().asMap().values().iterator().next();
+        if (key instanceof JsonArray array) return array;
+        return key.getAsJsonObject().getAsJsonArray("post");
     }
 }

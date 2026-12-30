@@ -1,18 +1,13 @@
 package dev.hyperspacewormholes.hyperspace.mixin;
 
 import dev.hyperspacewormholes.hyperspace.MapIcons;
-import dev.hyperspacewormholes.hyperspace.WorldMapIcons;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Draws our icons on Xaero's World Map. */
 @Pseudo
 @Mixin(targets = "xaero.map.gui.GuiMap", remap = false)
 public abstract class XaeroWorldMapMixin {
@@ -24,7 +19,7 @@ public abstract class XaeroWorldMapMixin {
 
     @Inject(method = {"method_25394", "render"}, at = @At("TAIL"), require = 0)
     private void hyperspace_wormholes$icons(GuiGraphics graphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
-        MapIcons.hooked("Xaero's World Map render");
-        WorldMapIcons.render(graphics, mouseX, mouseY, cameraX, cameraZ, scale, screenScale, lastViewedDimensionId);
+        MapIcons.logHook("Xaero's World Map render");
+        MapIcons.drawWorldMap(graphics, mouseX, mouseY, cameraX, cameraZ, scale, screenScale, lastViewedDimensionId);
     }
 }

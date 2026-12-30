@@ -1,74 +1,62 @@
 package dev.hyperspacewormholes.wormholes.client;
 
-import com.mojang.blaze3d.shaders.FogShape;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import java.lang.reflect.Method;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.Level;
-import org.joml.Matrix4f;
-import org.joml.Matrix4fStack;
-import org.lwjgl.opengl.GL11;
 
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-/** Checks for an Iris shader pack and draws our effects after it. */
 public final class ShaderPacks {
-    private static final float AMBIENT = 0.35f, NO_AMBIENT = 0.1f;
-
-    private static Object api;
-    private static Method inUse, shadowPass, getManager, getPipeline, getPhase, setPhase;
-    private static Object nonePhase;
+    private static final String IRIS = "net.irisshaders.iris.";
     private static boolean lookedForIris;
+    private static Object api;
+    private static Method inUseMethod;
+    private static Method shadowPassMethod;
+    private static Method getManagerMethod;
+    private static Method getPipelineMethod;
+    private static Method getPhaseMethod;
+    private static Method setPhaseMethod;
+    private static Object nonePhase;
 
-    private static final List<Consumer<WorldRenderContext>> FINISHED = new ArrayList<>();
-    private static MultiBufferSource.BufferSource finishedBuffers;
-    private static boolean finishing, drawingBehindWorld;
-    private static Fog worldFog = new Fog(0, 0, new float[]{0, 0, 0, 1}, FogShape.SPHERE);
-
-    private record Fog(float start, float end, float[] colour, FogShape shape) {
-        static Fog current() {
-            return new Fog(RenderSystem.getShaderFogStart(), RenderSystem.getShaderFogEnd(),
-                    RenderSystem.getShaderFogColor().clone(), RenderSystem.getShaderFogShape());
+    private static boolean hasIris() {
+        if (lookedForIris) return api != null;
+        lookedForIris = true;
+        try {
+            Class<?> type = Class.forName(IRIS + "api.v0.IrisApi");
+            inUseMethod = type.getMethod("isShaderPackInUse");
+            shadowPassMethod = type.getMethod("isRenderingShadowPass");
+            api = type.getMethod("getInstance").invoke(null);
+        } catch (ReflectiveOperationException | LinkageError ignored) {
         }
-
-        void apply() {
-            RenderSystem.setShaderFogStart(start);
-            RenderSystem.setShaderFogEnd(end);
-            RenderSystem.setShaderFogColor(colour[0], colour[1], colour[2], colour[3]);
-            RenderSystem.setShaderFogShape(shape);
-        }
+        return api != null;
     }
 
-    private ShaderPacks() {}
+    public static boolean isInUse() {
+        return hasIris() && callIris(inUseMethod);
+    }
 
-    public static boolean inShadowPass() {
-        if (!inUse()) return false;
+    public static boolean isInShadowPass() {
+        return isInUse() && callIris(shadowPassMethod);
+    }
+
+    private static boolean callIris(Method method) {
         try {
-            return (boolean) shadowPass.invoke(api);
+            return (boolean) method.invoke(api);
         } catch (ReflectiveOperationException e) {
             return false;
         }
     }
 
-    public static void outsideSky(Runnable draw) {
-        Object pipeline = null, phase = null;
-        if (inUse()) {
+    // Shader packs replace the sky and Iris can't tell this is part of it
+    public static void drawOutsideSky(Runnable draw) {
+        Object pipeline = null;
+        Object phase = null;
+        if (isInUse()) {
             try {
-                if (setPhase == null) findPhaseMethods();
-                pipeline = getPipeline.invoke(getManager.invoke(null));
+                if (setPhaseMethod == null) findPhaseMethods();
+                pipeline = getPipelineMethod.invoke(getManagerMethod.invoke(null));
                 if (pipeline != null) {
-                    phase = getPhase.invoke(pipeline);
-                    setPhase.invoke(pipeline, nonePhase);
+                    phase = getPhaseMethod.invoke(pipeline);
+                    setPhaseMethod.invoke(pipeline, nonePhase);
                 }
             } catch (ReflectiveOperationException | LinkageError e) {
                 pipeline = null;
@@ -77,152 +65,34 @@ public final class ShaderPacks {
         try {
             draw.run();
         } finally {
-            if (pipeline != null && phase != null) {
-                try {
-                    setPhase.invoke(pipeline, phase);
-                } catch (ReflectiveOperationException ignored) {
-                }
+            try {
+                if (pipeline != null && phase != null) setPhaseMethod.invoke(pipeline, phase);
+            } catch (ReflectiveOperationException ignored) {
             }
         }
     }
 
     private static void findPhaseMethods() throws ReflectiveOperationException {
-        Class<?> phases = Class.forName("net.irisshaders.iris.pipeline.WorldRenderingPhase");
-        Class<?> type = Class.forName("net.irisshaders.iris.pipeline.WorldRenderingPipeline");
-        getManager = Class.forName("net.irisshaders.iris.Iris").getMethod("getPipelineManager");
-        getPipeline = Class.forName("net.irisshaders.iris.pipeline.PipelineManager").getMethod("getPipelineNullable");
-        getPhase = type.getMethod("getPhase");
+        Class<?> phases = Class.forName(IRIS + "pipeline.WorldRenderingPhase");
+        Class<?> pipeline = Class.forName(IRIS + "pipeline.WorldRenderingPipeline");
+        getManagerMethod = Class.forName(IRIS + "Iris").getMethod("getPipelineManager");
+        getPipelineMethod = Class.forName(IRIS + "pipeline.PipelineManager").getMethod("getPipelineNullable");
+        getPhaseMethod = pipeline.getMethod("getPhase");
         nonePhase = phases.getField("NONE").get(null);
-        setPhase = type.getMethod("setPhase", phases);
+        setPhaseMethod = pipeline.getMethod("setPhase", phases);
     }
 
-    public static float skyScale() {
-        return inUse() ? 0.1f : 1f;
+    public static float getSkyScale() {
+        return isInUse() ? 0.1f : 1f;
     }
 
-    public static float ambient() {
+    // The least night vision Iris gives a shader pack in our worlds, to keep them from going too dark
+    public static float getAmbientLight() {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || !level.dimension().location().getNamespace().equals(Wormholes.MOD_ID)) return 0;
         float light = level.dimensionType().ambientLight();
         if (light >= 1) return 1;
-        return light > 0 ? AMBIENT : NO_AMBIENT;
-    }
-
-    public static boolean inUse() {
-        if (!lookedForIris) {
-            lookedForIris = true;
-            try {
-                Class<?> type = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-                api = type.getMethod("getInstance").invoke(null);
-                inUse = type.getMethod("isShaderPackInUse");
-                shadowPass = type.getMethod("isRenderingShadowPass");
-            } catch (ReflectiveOperationException | LinkageError e) {
-                api = null;
-            }
-        }
-        if (api == null) return false;
-        try {
-            return (boolean) inUse.invoke(api);
-        } catch (ReflectiveOperationException e) {
-            return false;
-        }
-    }
-
-    public static void onFinished(Consumer<WorldRenderContext> draw) {
-        if (FINISHED.isEmpty()) {
-            WorldRenderEvents.AFTER_ENTITIES.register(context -> keepFog());
-            WorldRenderEvents.END.register(ShaderPacks::finish);
-        }
-        FINISHED.add(draw);
-    }
-
-    public static void onFinishedSky(ResourceKey<Level> dimension, Consumer<WorldRenderContext> sky) {
-        onFinished(context -> {
-            if (context.world().dimension() == dimension) behindWorld(() -> sky.accept(context));
-        });
-    }
-
-    private static void keepFog() {
-        if (inUse()) worldFog = Fog.current();
-    }
-
-    private static void finish(WorldRenderContext context) {
-        if (!inUse()) return;
-        Fog before = Fog.current();
-        Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
-        worldFog.apply();
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(GL11.GL_LEQUAL);
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.defaultBlendFunc();
-        try {
-            inCameraView(context, () -> {
-                finishing = true;
-                try {
-                    for (Consumer<WorldRenderContext> draw : FINISHED) draw.accept(context);
-                } finally {
-                    finishing = false;
-                }
-            });
-        } finally {
-            before.apply();
-            RenderSystem.depthMask(true);
-            RenderSystem.disableBlend();
-            RenderSystem.defaultBlendFunc();
-        }
-    }
-
-    public static MultiBufferSource.BufferSource buffers() {
-        if (!finishing) return Minecraft.getInstance().renderBuffers().bufferSource();
-        if (finishedBuffers == null) finishedBuffers = MultiBufferSource.immediate(new ByteBufferBuilder(1 << 18));
-        return finishedBuffers;
-    }
-
-    public static void behindWorld(Runnable draw) {
-        Matrix4fStack modelView = RenderSystem.getModelViewStack();
-        modelView.pushMatrix();
-        modelView.identity();
-        RenderSystem.applyModelViewMatrix();
-        GL11.glDepthRange(1, 1);
-        drawingBehindWorld = true;
-        try {
-            draw.run();
-        } finally {
-            drawingBehindWorld = false;
-            GL11.glDepthRange(0, 1);
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
-            modelView.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-        }
-    }
-
-    public static void skyDepthTest() {
-        if (drawingBehindWorld) {
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
-        } else {
-            RenderSystem.disableDepthTest();
-        }
-    }
-
-    public static void inCameraView(WorldRenderContext context, Runnable draw) {
-        if (finishing) {
-            draw.run();
-            return;
-        }
-        Matrix4fStack modelView = RenderSystem.getModelViewStack();
-        RenderSystem.backupProjectionMatrix();
-        RenderSystem.setProjectionMatrix(new Matrix4f(context.projectionMatrix()), VertexSorting.DISTANCE_TO_ORIGIN);
-        modelView.pushMatrix();
-        modelView.set(context.positionMatrix());
-        RenderSystem.applyModelViewMatrix();
-        try {
-            draw.run();
-        } finally {
-            modelView.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.restoreProjectionMatrix();
-        }
+        if (light > 0) return 0.35f;
+        return 0.1f;
     }
 }

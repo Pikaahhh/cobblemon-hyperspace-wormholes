@@ -1,12 +1,10 @@
 package dev.hyperspacewormholes.wormholes.world;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.util.KeyDispatchDataCodec;
 import net.minecraft.world.level.levelgen.DensityFunction;
 
-/** Density function that blends the world's ground into a zone's own ground. */
 public record ZoneGround(String zone, DensityFunction argument) implements DensityFunction {
     public static final MapCodec<ZoneGround> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             Codec.STRING.fieldOf("zone").forGetter(ZoneGround::zone),
@@ -14,7 +12,7 @@ public record ZoneGround(String zone, DensityFunction argument) implements Densi
 
     @Override
     public double compute(FunctionContext context) {
-        return Zone.get(zone).ground(context.blockX(), context.blockZ(), argument.compute(context));
+        return Zone.get(zone).blendGround(context.blockX(), context.blockZ(), argument.compute(context));
     }
 
     @Override

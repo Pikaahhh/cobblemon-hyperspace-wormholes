@@ -1,54 +1,49 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
 import dev.hyperspacewormholes.wormholes.GameplayConfig;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.levelgen.RandomSupport;
 import org.jetbrains.annotations.Nullable;
 
-/** Where each wormhole and golden ring is in the tunnel, worked out from the ride's seed. */
 public final class WarpTunnel {
     public static final int OPENING_TICKS = 141;
-    private static final int BEND_EASE_TICKS = 60;
+    public static final int GAME_TOP_RINGS = 3;
     public static final float TUNNEL_RADIUS = 34f;
     public static final float MAX_OFFSET = 21f;
     public static final float CRUISE_SPEED = 1.6f;
     public static final float BOOST_SPEED = 2.9f;
     public static final float MAX_SPEED = 3.3f;
-    public static final int GAME_TOP_RINGS = 3;
     public static final double MAX_WARP_DISTANCE = 29_000_000;
+    static final float LATERAL_SPREAD = 11f;
 
     private static final double FIRST_WORMHOLE = 240;
     private static final double SPACING = 210;
     private static final double SPACING_JITTER = 70;
-    private static final float LATERAL_SPREAD = 11f;
     private static final double RING_CHANCE = 0.5;
     private static final double FREE_RING_EVERY = 15_000;
     private static final double WARP_DISTANCE_SCALE = 2;
     private static final double LIGHT_YEAR_BAND = 500;
-    private static final int MAX_BAND = 10;
     private static final double FIRST_RINGS_AT = 1_000;
+    // Percent for zero to three rings, one row per 500 light years after 1,000
     private static final int[][] GAME_RING_ODDS = {
             {78, 20, 2, 0}, {66, 30, 4, 0}, {52, 40, 8, 0}, {33, 50, 16, 1}, {32, 50, 16, 2}, {31, 50, 16, 3},
             {30, 50, 16, 4}, {29, 50, 16, 5}};
     private static final double GOLD_RINGS_PER_GAP = 1.2;
-    private static final double GOLD_THIN_FROM = 2_000;
-    private static final double GOLD_THIN_TO = 5_000;
+    private static final double GOLD_THIN_FROM_LIGHT_YEARS = 2_000;
+    private static final double GOLD_THIN_TO_LIGHT_YEARS = 5_000;
     private static final double GOLD_RINGS_FLOOR = 0.125;
     private static final float GOLD_RING_SPREAD = 16f;
+    private static final int BENDS_EARLY_TICKS = 15;
+    private static final int BEND_IN_TICKS = 60;
 
     public record GoldRing(int index, double distance, float x, float y) {
         public static final float RADIUS = 3.2f;
         public static final float TOUCH_RADIUS = 3.8f;
     }
 
-    private WarpTunnel() {}
-
-    public record Wormhole(int index, double distance, float x, float y, int rings, WormholeType type, float scale,
-                           boolean rainbow) {
+    public record Wormhole(int index, double distance, float x, float y, int rings, WormholeKind type, float scale, boolean rainbow) {
         public Wormhole(int index, double distance, float x, float y, int rings, WormholeType type) {
             this(index, distance, x, y, rings, type, 1f, false);
-        }
-
-        public Wormhole(int index, double distance, float x, float y, int rings, WormholeType type, float scale) {
-            this(index, distance, x, y, rings, type, scale, false);
         }
 
         public float radius() {
@@ -56,142 +51,145 @@ public final class WarpTunnel {
         }
     }
 
-    public static Wormhole wormhole(long seed, int index, boolean gameColours, boolean legendaries) {
-        long hash = mix(seed ^ (index * 0x9E3779B97F4A7C15L));
-        double jitter = (unit(hash) * 2 - 1) * SPACING_JITTER;
-        hash = mix(hash);
-        double angle = unit(hash) * Math.PI * 2;
-        hash = mix(hash);
-        double radius = Math.sqrt(unit(hash)) * LATERAL_SPREAD;
-        hash = mix(hash);
-        double distance = FIRST_WORMHOLE + index * SPACING + jitter;
-        hash = mix(hash);
-        WormholeType type = WormholeType.pick(unit(hash), warpDistance(distance), gameColours, legendaries);
-        hash = mix(hash);
-        int rings = gameColours && type != WormholeType.PURPLE ? gameRings(hash, lightYears(warpDistance(distance)))
-                : rings(hash, GAME_TOP_RINGS, warpDistance(distance));
-        return new Wormhole(index, distance,
-                (float) (Math.cos(angle) * radius), (float) (Math.sin(angle) * radius), rings, type, 1f, type == WormholeType.GOLD);
+    // The server and every player have to get the same tunnel
+    private static final class SeededRolls {
+        private long hash;
+
+        SeededRolls(long seed) {
+            hash = RandomSupport.mixStafford13(seed);
+        }
+
+        double next() {
+            double roll = (hash >>> 11) * 0x1.0p-53;
+            hash = RandomSupport.mixStafford13(hash);
+            return roll;
+        }
     }
 
-    private static int rings(long hash, int max, double warpDistance) {
-        int rings = Math.min(max, (int) (warpDistance / FREE_RING_EVERY));
+    public static Wormhole getWormhole(long seed, int index, boolean gameColours, boolean legendaries) {
+        SeededRolls rolls = new SeededRolls(seed ^ (index * 0x9E3779B97F4A7C15L));
+        double distance = FIRST_WORMHOLE + index * SPACING + (rolls.next() * 2 - 1) * SPACING_JITTER;
+        double angle = rolls.next() * Math.PI * 2;
+        double radius = Math.sqrt(rolls.next()) * LATERAL_SPREAD;
+        float x = (float) (Math.cos(angle) * radius);
+        float y = (float) (Math.sin(angle) * radius);
+
+        // Nothing uses the rolls before and after the type, but every tunnel would change without them
+        rolls.next();
+        double warpDistance = getWarpDistance(distance);
+        WormholeKind type = CustomWormholes.pick(rolls.next(), getLightYears(warpDistance),
+                roll -> WormholeType.pick(roll, warpDistance, gameColours, legendaries));
+        rolls.next();
+
+        int rings;
+        if (gameColours && type != WormholeType.PURPLE) rings = rollGameRings(rolls, getLightYears(warpDistance));
+        else rings = rollRings(rolls, warpDistance);
+        return new Wormhole(index, distance, x, y, rings, type, 1f, type == WormholeType.GOLD);
+    }
+
+    private static int rollRings(SeededRolls rolls, double warpDistance) {
         GameplayConfig config = GameplayConfig.get();
-        double none = Math.max(config.ringWeight(0), 1.0E-6);
-        hash = mix(hash);
-        while (rings < max && unit(hash) < RING_CHANCE * config.ringWeight(rings + 1) / none) {
-            rings++;
-            hash = mix(hash);
-        }
+        double none = Math.max(config.getRingWeight(0), 1.0E-6);
+        int rings = Math.min(GAME_TOP_RINGS, (int) (warpDistance / FREE_RING_EVERY));
+        while (rings < GAME_TOP_RINGS && rolls.next() < RING_CHANCE * config.getRingWeight(rings + 1) / none) rings++;
         return rings;
     }
 
-    private static int gameRings(long hash, double lightYears) {
+    private static int rollGameRings(SeededRolls rolls, double lightYears) {
         if (lightYears < FIRST_RINGS_AT) return 0;
         int row = Math.min(GAME_RING_ODDS.length - 1, (int) ((lightYears - FIRST_RINGS_AT) / LIGHT_YEAR_BAND));
         int[] odds = GAME_RING_ODDS[row];
         GameplayConfig config = GameplayConfig.get();
         double total = 0;
-        for (int i = 0; i <= GAME_TOP_RINGS; i++) total += odds[i] * config.ringWeight(i);
-        if (total <= 0) return 0;
-        double roll = unit(mix(hash)) * total, below = odds[0] * config.ringWeight(0);
+        for (int i = 0; i <= GAME_TOP_RINGS; i++) total += odds[i] * config.getRingWeight(i);
+
+        double roll = rolls.next() * total;
+        double threshold = odds[0] * config.getRingWeight(0);
         int rings = 0;
-        while (rings < GAME_TOP_RINGS && roll >= below) {
+        while (total > 0 && rings < GAME_TOP_RINGS && roll >= threshold) {
             rings++;
-            below += odds[rings] * config.ringWeight(rings);
+            threshold += odds[rings] * config.getRingWeight(rings);
         }
         return rings;
     }
 
-    public static double lightYears(double warpDistance) {
+    public static double getWarpDistance(double moved) {
+        return moved * WARP_DISTANCE_SCALE;
+    }
+
+    public static double getLightYears(double warpDistance) {
         return warpDistance / WARP_DISTANCE_SCALE;
     }
 
-    public static int band(double lightYears) {
-        return Math.min(MAX_BAND, (int) (lightYears / LIGHT_YEAR_BAND));
+    public static int getBand(double lightYears) {
+        return Math.min(10, (int) (lightYears / LIGHT_YEAR_BAND));
     }
 
-    private static double goldRingsPerGap(double warpDistance) {
-        double lightYears = lightYears(warpDistance);
-        double thinned = Math.min(1, Math.max(0, (lightYears - GOLD_THIN_FROM) / (GOLD_THIN_TO - GOLD_THIN_FROM)));
-        return GOLD_RINGS_PER_GAP * (1 - (1 - GOLD_RINGS_FLOOR) * thinned);
+    private static double getDistance(long seed, int index) {
+        if (index < 0) return 0;
+        return getWormhole(seed, index, true, true).distance();
     }
 
     public static @Nullable GoldRing goldRing(long seed, int slot) {
-        int gap = slot >> 1;
-        return goldRing(seed, slot, gapStart(seed, gap), wormhole(seed, gap, true, true).distance());
-    }
+        int next = slot / 2;
+        double from = getDistance(seed, next - 1);
+        double to = getDistance(seed, next);
+        double lightYears = getLightYears(getWarpDistance((from + to) / 2));
+        double range = GOLD_THIN_TO_LIGHT_YEARS - GOLD_THIN_FROM_LIGHT_YEARS;
+        double thinned = Mth.clamp((lightYears - GOLD_THIN_FROM_LIGHT_YEARS) / range, 0, 1);
+        double ringsPerGap = GOLD_RINGS_PER_GAP * (1 - (1 - GOLD_RINGS_FLOOR) * thinned);
+        SeededRolls rolls = new SeededRolls(seed ^ 0x60D5L ^ (slot * 0xD1B54A32D192ED03L));
+        if (rolls.next() >= ringsPerGap / 2) return null;
 
-    private static double gapStart(long seed, int gap) {
-        return gap == 0 ? 0 : wormhole(seed, gap - 1, true, true).distance();
-    }
-
-    private static @Nullable GoldRing goldRing(long seed, int slot, double from, double to) {
-        int half = slot & 1;
-        long hash = mix(seed ^ 0x60D5L ^ (slot * 0xD1B54A32D192ED03L));
-        if (unit(hash) >= goldRingsPerGap(warpDistance((from + to) / 2)) / 2) return null;
-        hash = mix(hash);
-        double distance = from + (to - from) * (0.2 + 0.5 * half + 0.25 * unit(hash));
-        hash = mix(hash);
-        double angle = unit(hash) * Math.PI * 2;
-        hash = mix(hash);
-        double radius = Math.sqrt(unit(hash)) * GOLD_RING_SPREAD;
+        double distance = from + (to - from) * (0.2 + 0.5 * (slot % 2) + 0.25 * rolls.next());
+        double angle = rolls.next() * Math.PI * 2;
+        double radius = Math.sqrt(rolls.next()) * GOLD_RING_SPREAD;
         return new GoldRing(slot, distance, (float) (Math.cos(angle) * radius), (float) (Math.sin(angle) * radius));
     }
 
     public static double goldRingPassedAt(long seed, int slot) {
-        int gap = slot >> 1;
-        double from = gapStart(seed, gap), to = wormhole(seed, gap, true, true).distance();
-        GoldRing ring = goldRing(seed, slot, from, to);
+        GoldRing ring = goldRing(seed, slot);
         if (ring != null) return ring.distance();
-        return (slot & 1) == 0 ? (from + to) / 2 : to;
+        double to = getDistance(seed, slot / 2);
+        if (slot % 2 == 0) return (getDistance(seed, slot / 2 - 1) + to) / 2;
+        return to;
     }
 
     public static int firstGoldSlotAtOrAfter(double progress) {
         return firstIndexAtOrAfter(progress) * 2;
     }
 
-    public static boolean touches(GoldRing ring, float offX, float offY) {
-        float dx = ring.x() - offX, dy = ring.y() - offY;
-        return dx * dx + dy * dy <= GoldRing.TOUCH_RADIUS * GoldRing.TOUCH_RADIUS;
-    }
-
-    public static double warpDistance(double moved) {
-        return moved * WARP_DISTANCE_SCALE;
-    }
-
     public static int firstIndexAtOrAfter(double progress) {
         return Math.max(0, (int) Math.floor((progress - FIRST_WORMHOLE - SPACING_JITTER) / SPACING));
     }
 
-    public static boolean touches(Wormhole w, float offX, float offY) {
-        float dx = w.x() - offX, dy = w.y() - offY;
-        float touch = w.radius() * 1.5f;
-        return dx * dx + dy * dy <= touch * touch;
+    public static boolean touches(GoldRing ring, float offX, float offY) {
+        return isWithin(ring.x() - offX, ring.y() - offY, GoldRing.TOUCH_RADIUS);
     }
 
-    public static float bendX(float z, float time) {
-        float a = (float) (Math.sin(time * 0.0091) * 0.22 + Math.sin(time * 0.0233 + 1.3) * 0.12);
-        return bent(time) * a * z * z / 200f;
+    public static boolean touches(Wormhole wormhole, float offX, float offY) {
+        return isWithin(wormhole.x() - offX, wormhole.y() - offY, wormhole.radius() * 1.5f);
     }
 
-    public static float bendY(float z, float time) {
-        float a = (float) (Math.sin(time * 0.0127 + 2.1) * 0.16 + Math.sin(time * 0.0301 + 0.4) * 0.08);
-        return bent(time) * a * z * z / 200f;
+    private static boolean isWithin(float dx, float dy, float reach) {
+        return dx * dx + dy * dy <= reach * reach;
     }
 
-    private static float bent(float time) {
-        float x = Math.max(0f, Math.min(1f, (time - OPENING_TICKS + 15) / BEND_EASE_TICKS));
-        return x * x * (3 - 2 * x);
+    // Two waves that never line up. That way the tunnel doesn't keep bending the same way
+    public static float getBendX(float z, float time) {
+        double slow = Math.sin(time * 0.0091) * 0.22;
+        double fast = Math.sin(time * 0.0233 + 1.3) * 0.12;
+        return getBend(z, time, slow + fast);
     }
 
-    private static long mix(long z) {
-        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
-        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
-        return z ^ (z >>> 31);
+    public static float getBendY(float z, float time) {
+        double slow = Math.sin(time * 0.0127 + 2.1) * 0.16;
+        double fast = Math.sin(time * 0.0301 + 0.4) * 0.08;
+        return getBend(z, time, slow + fast);
     }
 
-    private static double unit(long hash) {
-        return (hash >>> 11) * 0x1.0p-53;
+    private static float getBend(float z, float time, double amount) {
+        float x = Mth.clamp((time - OPENING_TICKS + BENDS_EARLY_TICKS) / BEND_IN_TICKS, 0f, 1f);
+        return x * x * (3 - 2 * x) * (float) amount * z * z / 200f;
     }
 }

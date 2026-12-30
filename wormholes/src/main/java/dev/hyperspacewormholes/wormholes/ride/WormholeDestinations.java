@@ -2,620 +2,295 @@ package dev.hyperspacewormholes.wormholes.ride;
 
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
-import dev.hyperspacewormholes.wormholes.PokemonEntry;
-import dev.hyperspacewormholes.wormholes.WormholeConfig;
-import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.*;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
 import dev.hyperspacewormholes.wormholes.modes.HwModes;
 import dev.hyperspacewormholes.wormholes.world.Zone;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import java.util.*;
+import net.minecraft.core.*;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.TicketType;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
-import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
+import net.minecraft.server.level.*;
+import net.minecraft.util.*;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.*;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-import java.util.UUID;
-
-/** Where the tunnel's wormholes come out, and what's waiting there. */
 public final class WormholeDestinations {
-    private static final int MIN_DISTANCE = 64;
-    static final float EXIT_RADIUS = 3.1f;
-    private static final float GAME_LARGEST_EXIT = 3.82f;
-    private static final double SAME_SPOT = 1.0;
-    private static final List<WormholeEntity> OPENED = new ArrayList<>();
-    private static final double WILDS_CHANCE = 0.25;
-    private static final double NEAR_SPAWN = 64;
-    private static final int SEARCH_RANGE = 128;
-    private static final int SEARCH_STEP = 8;
-    private static final int WATER_SEARCH_RANGE = 256;
-    private static final int WATER_RADIUS = 12;
-    private static final int NETHER_SEARCH_TOP = 118;
-    static final double EXIT_AIM_HEIGHT = 1.5;
-    private static final int[] RETURN_BEHIND = {12, 10, 14, 8, 16, 18};
-    private static final int[] RETURN_SIDE = {0, 4, -4, 8, -8};
-    private static final int RETURN_MAX_RISE = 6;
-    private static final int RETURN_MAX_CLIMB = 24;
-    private static final int RETURN_CLEAR_HALF_WIDTH = 2;
-    private static final int RETURN_CLEAR_HEIGHT = 6;
-    private static final int[] PLACEHOLDER_AHEAD = {9, 7, 11, 5, 13};
-    private static final int[] PLACEHOLDER_SIDE = {0, 3, -3, 6, -6};
-    private static final String WILDS_PREFIX = "ultra_wilds_";
-    private static final double VISIT_LIGHT_YEARS = 5_000;
     public static final String STAYS_PUT = "hyperspace_wormholes.stays_put";
+    static final double VISIT_LIGHT_YEARS = 5_000;
+    private static final double END_CHANCE = 0.15;
+    private static final double WILDS_CHANCE = 0.25;
+    private static final double NEAR_SPAWN_RANGE = 64;
+    private static final int MIN_DISTANCE = 64;
+    private static final String WILDS_PREFIX = "ultra_wilds_";
 
-    private WormholeDestinations() {}
-
-    public static boolean staysPut(Entity entity) {
-        return entity.getTags().contains(STAYS_PUT) && entity.level() instanceof ServerLevel level && UltraDimensions.isUltra(level);
-    }
-
-    public record Plan(ResourceKey<Level> dimension, int x, int z, int dirX, int dirZ, WormholeType type, int rings,
-                       double lightYears, @Nullable String pokemon) {
+    public record Plan(ResourceKey<Level> dimension, int x, int z, Direction dir, WormholeKind type, int rings, double lightYears,
+                       @Nullable String pokemon) {
         public float yaw() {
-            return (float) (Mth.atan2(-dirX, dirZ) * Mth.RAD_TO_DEG);
+            return (float) (Mth.atan2(-dir.getStepX(), dir.getStepZ()) * Mth.RAD_TO_DEG);
+        }
+
+        BlockPos offset(BlockPos from, int ahead, int side) {
+            return from.relative(dir, ahead).relative(dir.getClockWise(), side);
         }
     }
 
     public record Arrival(ServerLevel level, Vec3 pos, float yaw, Plan plan) {}
 
-    public static List<String> names() {
-        List<String> names = new ArrayList<>(UltraBeastWorlds.all().stream().map(w -> w.location().getPath()).sorted().toList());
-        names.addAll(wildsNames());
-        return names;
+    public static boolean staysPut(Entity entity) {
+        if (!entity.getTags().contains(STAYS_PUT)) return false;
+        return entity.level() instanceof ServerLevel level && UltraDimensions.isUltra(level);
     }
 
-    public static List<String> wildsNames() {
-        return UltraZones.WILDS.stream().map(w -> w.location().getPath().substring(WILDS_PREFIX.length())).toList();
+    public static List<String> getWorldNames() {
+        List<String> ultraWorlds = UltraBeastWorlds.getAll().stream().map(world -> world.location().getPath()).sorted().toList();
+        List<String> names = new ArrayList<>(ultraWorlds);
+        names.addAll(getWildsNames());
+        names.addAll(CustomWormholes.getWorlds().stream().map(world -> world.location().getPath()).toList());
+        return names.stream().distinct().toList();
+    }
+
+    public static List<String> getWildsNames() {
+        return UltraZones.WILDS.stream().map(world -> world.location().getPath().substring(WILDS_PREFIX.length())).toList();
     }
 
     public static boolean isWilds(ResourceKey<Level> world) {
         return UltraZones.WILDS.contains(world);
     }
 
-    public static @Nullable ResourceKey<Level> named(@Nullable String name) {
-        if (name == null) return null;
-        for (ResourceKey<Level> world : UltraBeastWorlds.all()) {
+    public static @Nullable ResourceKey<Level> findWorld(@Nullable String name) {
+        for (ResourceKey<Level> world : UltraBeastWorlds.getAll()) {
             if (world.location().getPath().equals(name)) return world;
         }
         for (ResourceKey<Level> world : UltraZones.WILDS) {
             if (world.location().getPath().equals(WILDS_PREFIX + name)) return world;
         }
+        for (ResourceKey<Level> world : CustomWormholes.getWorlds()) {
+            if (world.location().getPath().equals(name)) return world;
+        }
         return null;
     }
 
-    public static WormholeType colourOf(ResourceKey<Level> world) {
-        return isWilds(world) ? WormholeType.ofWilds(world) : WormholeType.WHITE;
+    public static WormholeKind getKind(ResourceKey<Level> world) {
+        CustomWormhole custom = CustomWormholes.getLeadingTo(world);
+        if (custom != null) return custom;
+        if (isWilds(world)) return WormholeType.ofWilds(world);
+        return WormholeType.WHITE;
     }
 
     public static void visit(ServerPlayer player, WormholeOrder order, HomePoint home) {
-        ServerLevel level = player.server.getLevel(order.world());
-        if (level == null) return;
-        WormholeType type = colourOf(order.world());
-        String pokemon = order.chosenPokemon(player.server, player.getRandom(), player);
-        Zone zone = UltraZones.of(level);
-        Arrival arrival;
-        if (zone != null) {
-            zone = zone.near(player.getX(), player.getZ());
-            level.getChunk(zone.arrival());
-            arrival = zoneArrival(level, zone, zonePlan(level, zone, type, order.rings(), VISIT_LIGHT_YEARS, pokemon));
-        } else {
-            keepLoaded(level, 0, 0);
-            arrival = LandingClearing.clear(resolve(player.server,
-                    new Plan(level.dimension(), 0, 0, 1, 0, type, order.rings(), VISIT_LIGHT_YEARS, pokemon)));
+        if (player.server.getLevel(order.world()) == null) return;
+        Plan plan = planOrder(player, order, player.position(), VISIT_LIGHT_YEARS);
+        Arrival arrival = findLanding(player.server, plan, null);
+        WormholeEntity exit = WormholeExits.openReturnWormhole(arrival, home, plan.type(), player);
+        spawnWild(arrival, false, player, UltraWarpRide.travel(player, arrival, exit));
+    }
+
+    static Plan planOrder(ServerPlayer player, WormholeOrder order, Vec3 from, double lightYears) {
+        ServerLevel level = getLevelOrOverworld(player.server, order.world());
+        String pokemon = order.choosePokemon(player.server, player.getRandom(), player);
+        return planAt(level, from, Direction.EAST, getKind(order.world()), order.rings(), lightYears, pokemon);
+    }
+
+    private static Plan planAt(ServerLevel level, Vec3 from, Direction dir, WormholeKind type, int rings, double lightYears,
+                               @Nullable String pokemon) {
+        BlockPos arrival = BlockPos.ZERO;
+        if (UltraZones.isZone(level)) {
+            Zone zone = UltraZones.getZone(level).getNearest(from.x, from.z);
+            arrival = zone.arrival();
+            dir = getFacing(zone.yaw());
+        } else if (type instanceof CustomWormhole) {
+            arrival = BlockPos.containing(from);
         }
-        WormholeEntity exit = openReturnWormhole(arrival, home, type, player);
-        List<ServerPlayer> passengers = UltraWarpRide.travel(player, arrival, exit);
-        spawnWild(arrival, false, player, passengers);
+        keepChunksLoaded(level, arrival.getX(), arrival.getZ());
+        return new Plan(level.dimension(), arrival.getX(), arrival.getZ(), dir, type, rings, lightYears, pokemon);
     }
 
-    static Plan orderPlan(ServerPlayer player, WormholeOrder order, @Nullable HomePoint start, double lightYears) {
-        ServerLevel level = levelOr(player.server, order.world());
-        WormholeType type = colourOf(order.world());
-        String pokemon = order.chosenPokemon(player.server, player.getRandom(), player);
-        Zone zone = UltraZones.of(level);
-        if (zone != null) return zonePlan(level, near(zone, start), type, order.rings(), lightYears, pokemon);
-        keepLoaded(level, 0, 0);
-        return new Plan(level.dimension(), 0, 0, 1, 0, type, order.rings(), lightYears, pokemon);
-    }
-
-    static Arrival arrivalAt(ServerLevel level, Vec3 pos, float yaw) {
-        int[] dir = axisOf(yaw);
-        Plan plan = new Plan(level.dimension(), Mth.floor(pos.x), Mth.floor(pos.z), dir[0], dir[1], WormholeType.BLUE, 0, 0, null);
+    static Arrival createArrival(ServerLevel level, Vec3 pos, float yaw) {
+        Plan plan = new Plan(level.dimension(), Mth.floor(pos.x), Mth.floor(pos.z), getFacing(yaw), WormholeType.BLUE, 0, 0, null);
         return new Arrival(level, pos, yaw, plan);
     }
 
-    private static int[] axisOf(float yaw) {
-        return axis(-Mth.sin(yaw * Mth.DEG_TO_RAD), Mth.cos(yaw * Mth.DEG_TO_RAD));
+    private static Direction getFacing(float yaw) {
+        return getDirection(-Mth.sin(yaw * Mth.DEG_TO_RAD), Mth.cos(yaw * Mth.DEG_TO_RAD));
     }
 
-    private static int[] axis(double fx, double fz) {
-        int dirX = Math.abs(fx) > Math.abs(fz) ? (int) Math.signum(fx) : 0;
-        return new int[]{dirX, dirX == 0 ? (fz < 0 ? -1 : 1) : 0};
+    private static Direction getDirection(double x, double z) {
+        if (Math.abs(x) > Math.abs(z)) return x < 0 ? Direction.WEST : Direction.EAST;
+        if (z < 0) return Direction.NORTH;
+        return Direction.SOUTH;
     }
 
-    private static Zone near(Zone zone, @Nullable HomePoint start) {
-        return zone.near(start != null ? start.pos().x : 0, start != null ? start.pos().z : 0);
-    }
-
-    static ServerLevel levelOr(MinecraftServer server, ResourceKey<Level> dimension) {
+    static ServerLevel getLevelOrOverworld(MinecraftServer server, ResourceKey<Level> dimension) {
         ServerLevel level = server.getLevel(dimension);
-        return level != null ? level : server.overworld();
+        if (level != null) return level;
+        return server.overworld();
     }
 
-    static Plan plan(ServerPlayer player, WarpTunnel.Wormhole wormhole, long seed, double warpDistance,
-                     @Nullable HomePoint start) {
-        MinecraftServer server = player.server;
-        double roll = new Random(seed ^ (wormhole.index() * 0xC2B2AE3D27D4EB4FL)).nextDouble();
-        ResourceKey<Level> dimension = switch (wormhole.type()) {
-            case WHITE -> Level.END;
-            case GOLD, GREEN -> roll < 0.85 ? Level.OVERWORLD : Level.END;
-            default -> Level.OVERWORLD;
-        };
+    static Plan plan(ServerPlayer player, WarpTunnel.Wormhole wormhole, long seed, double warpDistance, HomePoint start) {
+        WormholeKind type = wormhole.type();
+        ResourceKey<Level> dimension = pickDimension(wormhole, seed);
+        String pokemon = null;
+        if (type == WormholeType.WHITE) pokemon = pickUltraBeast(player, wormhole, seed);
+        ResourceKey<Level> beastHome = getHome(pokemon);
+        if (beastHome != null) dimension = beastHome;
+
+        ServerLevel level = getLevelOrOverworld(player.server, dimension);
+        double lightYears = WarpTunnel.getLightYears(warpDistance);
+        if (UltraZones.isZone(level)) return planAt(level, start.pos(), Direction.EAST, type, wormhole.rings(), lightYears, pokemon);
+
+        Vec3 origin = beastHome == null ? start.pos() : Vec3.ZERO;
+        Direction dir = pickDirection(level, origin, beastHome != null, wormhole, seed);
+        int distance = (int) Math.max(MIN_DISTANCE, Math.round(warpDistance));
+        int x = clampToBorder(level, origin.x + dir.getStepX() * distance);
+        int z = clampToBorder(level, origin.z + dir.getStepZ() * distance);
+        keepChunksLoaded(level, x, z);
+        return new Plan(level.dimension(), x, z, dir, type, wormhole.rings(), lightYears, pokemon);
+    }
+
+    // Every roll in here mixes its own number into the seed or they would all come out alike
+    private static ResourceKey<Level> pickDimension(WarpTunnel.Wormhole wormhole, long seed) {
+        if (wormhole.type() instanceof CustomWormhole custom) return custom.dimension();
+        WormholeType type = (WormholeType) wormhole.type();
         Random wildsRandom = new Random(seed ^ (wormhole.index() * 0x9E3779B97F4A7C15L) ^ 0x3A1D5L);
         boolean gameColours = WormholeConfig.get().gameWormholeColours;
-        if (gameColours && wormhole.type().wildsWorld() != null) {
-            dimension = wormhole.type().wildsWorld();
-        } else if (!gameColours && (wormhole.type() == WormholeType.RED || wormhole.type() == WormholeType.ORANGE
-                || wormhole.type() == WormholeType.GREEN) && wildsRandom.nextDouble() < WILDS_CHANCE) {
-            dimension = UltraZones.WILDS.get(wildsRandom.nextInt(UltraZones.WILDS.size()));
+        if (gameColours && type.wildsWorld() != null) return type.wildsWorld();
+        if (!gameColours && type.difficulty() > 0 && wildsRandom.nextDouble() < WILDS_CHANCE) {
+            return UltraZones.WILDS.get(wildsRandom.nextInt(UltraZones.WILDS.size()));
         }
-        String pokemon = null;
-        if (wormhole.type() == WormholeType.WHITE) {
-            RandomSource random = RandomSource.create(seed ^ (wormhole.index() * 0x5851F42D4C957F2DL));
-            int missed = player.getAttachedOrElse(Wormholes.WHITE_WITHOUT_NECROZMA, 0);
-            boolean beaten = player.getAttachedOrElse(Wormholes.NECROZMA_BEATEN, false);
-            int needed = GameplayConfig.get().necrozmaPity;
-            if (needed > 0 && missed >= needed && !beaten) pokemon = WormholePokemon.ultraBeastNamed("necrozma", random);
-            if (pokemon == null) {
-                pokemon = gameColours ? WormholePokemon.ultraBeastWorld(wormhole.rings(), random)
-                        : WormholePokemon.pick(WormholeType.WHITE, wormhole.rings(), random, player);
-            }
-            pokemon = HwModes.whiteDestination(player, pokemon, wormhole.rings(), random);
-            boolean necrozma = UltraBeastWorlds.homeOf(pokemon) == Wormholes.ULTRA_MEGALOPOLIS;
-            player.setAttached(Wormholes.WHITE_WITHOUT_NECROZMA, necrozma ? 0 : missed + 1);
-        }
-        ResourceKey<Level> home = UltraBeastWorlds.homeOf(pokemon);
-        if (home != null) dimension = home;
-        ServerLevel level = server.getLevel(dimension);
-        if (level == null) {
-            dimension = Level.OVERWORLD;
-            level = server.overworld();
-        }
-        Zone zone = UltraZones.of(level);
-        double lightYears = WarpTunnel.lightYears(warpDistance);
-        if (zone != null) return zonePlan(level, near(zone, start), wormhole.type(), wormhole.rings(), lightYears, pokemon);
-        boolean fromStart = start != null && home == null;
-        double originX = fromStart ? start.pos().x : 0, originZ = fromStart ? start.pos().z : 0;
+
+        if (type == WormholeType.WHITE) return Level.END;
+        double endRoll = new Random(seed ^ (wormhole.index() * 0xC2B2AE3D27D4EB4FL)).nextDouble();
+        boolean canBeEnd = type == WormholeType.GOLD || type == WormholeType.GREEN;
+        if (canBeEnd && endRoll >= 1 - END_CHANCE) return Level.END;
+        return Level.OVERWORLD;
+    }
+
+    private static Direction pickDirection(ServerLevel level, Vec3 origin, boolean anyDirection, WarpTunnel.Wormhole wormhole,
+                                           long seed) {
         BlockPos spawn = level.getSharedSpawnPos();
-        double awayX = originX - spawn.getX(), awayZ = originZ - spawn.getZ();
-        boolean nearSpawn = !fromStart || awayX * awayX + awayZ * awayZ < NEAR_SPAWN * NEAR_SPAWN;
-        List<int[]> axes = new ArrayList<>();
-        for (int[] dir : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-            if (nearSpawn || dir[0] * awayX + dir[1] * awayZ > 0) axes.add(dir);
+        double awayX = origin.x - spawn.getX();
+        double awayZ = origin.z - spawn.getZ();
+        boolean nearSpawn = awayX * awayX + awayZ * awayZ < NEAR_SPAWN_RANGE * NEAR_SPAWN_RANGE;
+        List<Direction> directions = new ArrayList<>();
+        for (Direction direction : List.of(Direction.EAST, Direction.WEST, Direction.SOUTH, Direction.NORTH)) {
+            boolean leadsAway = direction.getStepX() * awayX + direction.getStepZ() * awayZ > 0;
+            if (anyDirection || nearSpawn || leadsAway) directions.add(direction);
         }
-        int[] dir = axes.get(Math.floorMod(Long.hashCode(seed * 31 + wormhole.index() * 0x9E3779B97F4A7C15L), axes.size()));
-
-        int limit = (int) (level.getWorldBorder().getSize() / 2) - SEARCH_RANGE - 32;
-        int distance = (int) Math.max(MIN_DISTANCE, Math.round(warpDistance));
-        int x = (int) Mth.clamp(Math.round(originX + dir[0] * distance), -limit, limit);
-        int z = (int) Mth.clamp(Math.round(originZ + dir[1] * distance), -limit, limit);
-        keepLoaded(level, x, z);
-        return new Plan(dimension, x, z, dir[0], dir[1], wormhole.type(), wormhole.rings(), lightYears, pokemon);
+        int roll = Long.hashCode(seed * 31 + wormhole.index() * 0x9E3779B97F4A7C15L);
+        return directions.get(Math.floorMod(roll, directions.size()));
     }
 
-    static Plan planUncharted(MinecraftServer server, @Nullable HomePoint start, double warpDistance, long seed) {
-        ServerLevel level = start == null || start.dimension() == Level.NETHER ? server.overworld()
-                : levelOr(server, start.dimension());
-        Vec3 from = start != null ? start.pos() : Vec3.atBottomCenterOf(level.getSharedSpawnPos());
+    private static @Nullable String pickUltraBeast(ServerPlayer player, WarpTunnel.Wormhole wormhole, long seed) {
+        RandomSource random = RandomSource.create(seed ^ (wormhole.index() * 0x5851F42D4C957F2DL));
+        int missed = player.getAttachedOrElse(Wormholes.WHITE_WITHOUT_NECROZMA, 0);
+        int needed = GameplayConfig.get().necrozmaPity;
+        String pokemon = null;
+        if (needed > 0 && missed >= needed && !player.getAttachedOrElse(Wormholes.NECROZMA_BEATEN, false)) {
+            pokemon = WormholePokemon.createUltraBeast("necrozma", random);
+        }
+        if (pokemon == null && WormholeConfig.get().gameWormholeColours) {
+            pokemon = WormholePokemon.ultraBeastWorld(wormhole.rings(), random);
+        } else if (pokemon == null) {
+            pokemon = WormholePokemon.pick(WormholeType.WHITE, wormhole.rings(), random, player);
+        }
+        pokemon = HwModes.whiteDestination(player, pokemon, wormhole.rings(), random);
+        player.setAttached(Wormholes.WHITE_WITHOUT_NECROZMA, getHome(pokemon) == Wormholes.ULTRA_MEGALOPOLIS ? 0 : missed + 1);
+        return pokemon;
+    }
+
+    private static @Nullable ResourceKey<Level> getHome(@Nullable String pokemon) {
+        if (pokemon == null) return null;
+        return UltraBeasts.getHome(pokemon.split(" ")[0]);
+    }
+
+    static Plan planUncharted(MinecraftServer server, HomePoint start, double warpDistance, long seed) {
+        ServerLevel level = getLevelOrOverworld(server, start.dimension() == Level.NETHER ? Level.OVERWORLD : start.dimension());
         double angle = new Random(seed ^ 0x5EEDFA11L).nextDouble() * Math.PI * 2;
-        double dx = -Math.sin(angle), dz = Math.cos(angle);
+        double dx = -Math.sin(angle);
+        double dz = Math.cos(angle);
         double distance = Math.max(MIN_DISTANCE, warpDistance);
-        double limit = level.getWorldBorder().getSize() / 2 - SEARCH_RANGE - 32;
-        int x = (int) Mth.clamp(Math.round(from.x + dx * distance), -limit, limit);
-        int z = (int) Mth.clamp(Math.round(from.z + dz * distance), -limit, limit);
-        int[] dir = axis(dx, dz);
-        keepLoaded(level, x, z);
-        return new Plan(level.dimension(), x, z, dir[0], dir[1], WormholeType.GREEN, 0, 0, null);
+        int x = clampToBorder(level, start.pos().x + dx * distance);
+        int z = clampToBorder(level, start.pos().z + dz * distance);
+        keepChunksLoaded(level, x, z);
+        return new Plan(level.dimension(), x, z, getDirection(dx, dz), WormholeType.GREEN, 0, 0, null);
     }
 
-    static Plan zonePlan(ServerLevel level, Zone zone, WormholeType type, int rings, double lightYears,
-                         @Nullable String pokemon) {
-        int[] dir = axisOf(zone.yaw());
-        keepLoaded(level, zone.arrival().getX(), zone.arrival().getZ());
-        return new Plan(level.dimension(), zone.arrival().getX(), zone.arrival().getZ(), dir[0], dir[1], type, rings, lightYears,
-                pokemon);
+    private static int clampToBorder(ServerLevel level, double coordinate) {
+        double limit = level.getWorldBorder().getSize() / 2 - LandingGround.SEARCH_RANGE - 32;
+        return (int) Mth.clamp(Math.round(coordinate), -limit, limit);
     }
 
-    private static void keepLoaded(ServerLevel level, int x, int z) {
+    private static void keepChunksLoaded(ServerLevel level, int x, int z) {
         BlockPos pos = new BlockPos(x, 64, z);
         level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(pos), 3, pos);
     }
 
-    static Arrival resolve(MinecraftServer server, Plan plan) {
-        ServerLevel level = levelOr(server, plan.dimension());
-        boolean ceiling = level.dimensionType().hasCeiling();
-
-        if (plan.type() == WormholeType.BLUE && !ceiling) {
-            for (int i = 0; i <= WATER_SEARCH_RANGE / SEARCH_STEP * 2; i++) {
-                int offset = (i + 1) / 2 * SEARCH_STEP * (i % 2 == 0 ? -1 : 1);
-                int x = plan.x() + plan.dirX() * offset, z = plan.z() + plan.dirZ() * offset;
-                level.getChunk(x >> 4, z >> 4);
-                BlockPos found = surface(level, x, z, false);
-                if (found != null && nearWater(level, found)) return arrival(level, found, plan);
-            }
+    static Arrival findLanding(MinecraftServer server, Plan plan, @Nullable FlatLandingSearch search) {
+        ServerLevel level = getLevelOrOverworld(server, plan.dimension());
+        if (UltraZones.isZone(level)) {
+            Zone zone = UltraZones.getZone(level).getNearest(plan.x(), plan.z());
+            return new Arrival(level, Vec3.atBottomCenterOf(zone.arrival()), zone.yaw(), plan);
         }
-
-        BlockPos fallback = null;
-        for (int i = 0; i <= SEARCH_RANGE / SEARCH_STEP * 2; i++) {
-            int offset = (i + 1) / 2 * SEARCH_STEP * (i % 2 == 0 ? -1 : 1);
-            int x = plan.x() + plan.dirX() * offset, z = plan.z() + plan.dirZ() * offset;
-            level.getChunk(x >> 4, z >> 4);
-            BlockPos found = ceiling ? caveFloor(level, x, z, caveTop(level), level.getMinBuildHeight() + 2)
-                    : surface(level, x, z, false);
-            if (found != null) return arrival(level, found, plan);
-            if (fallback == null) fallback = surface(level, x, z, true);
-        }
-        return arrival(level, fallback != null ? fallback : naturalGroundNearCentre(level), plan);
+        BlockPos feet = null;
+        if (search != null) feet = search.getResult();
+        if (feet == null) feet = LandingGround.find(level, plan);
+        return LandingClearing.clear(new Arrival(level, Vec3.atBottomCenterOf(feet), plan.yaw(), plan));
     }
 
-    static boolean nearWater(ServerLevel level, BlockPos feet) {
-        for (int r = 3; r <= WATER_RADIUS; r += 3) {
-            for (int a = 0; a < 8; a++) {
-                double angle = a * Math.PI / 4;
-                int x = feet.getX() + (int) Math.round(Math.cos(angle) * r);
-                int z = feet.getZ() + (int) Math.round(Math.sin(angle) * r);
-                int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1;
-                if (level.getFluidState(new BlockPos(x, y, z)).is(FluidTags.WATER)) return true;
-            }
-        }
-        return false;
-    }
-
-    static Arrival arrival(ServerLevel level, BlockPos feet, Plan plan) {
-        return new Arrival(level, Vec3.atBottomCenterOf(feet), plan.yaw(), plan);
-    }
-
-    static Arrival zoneArrival(ServerLevel level, Zone zone, Plan plan) {
-        return new Arrival(level, Vec3.atBottomCenterOf(zone.arrival()), zone.yaw(), plan);
-    }
-
-    private static @Nullable BlockPos surface(ServerLevel level, int x, int z, boolean allowFluid) {
-        if (UltraWarpRules.isUnderwater(level)) {
-            int floor = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
-            if (floor <= level.getMinBuildHeight() + 1) return null;
-            BlockPos feet = new BlockPos(x, floor, z);
-            return isHazard(level.getBlockState(feet.below())) ? null : feet;
-        }
-        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-        if (y <= level.getMinBuildHeight() + 1) return null;
-        BlockPos feet = new BlockPos(x, y, z);
-        BlockState below = level.getBlockState(feet.below());
-        if (!below.getFluidState().isEmpty()) return allowFluid ? feet : null;
-        return isHazard(below) ? null : feet;
-    }
-
-    static int caveTop(ServerLevel level) {
-        return Math.min(NETHER_SEARCH_TOP, level.getMinBuildHeight() + level.getLogicalHeight() - 6);
-    }
-
-    private static @Nullable BlockPos caveFloor(ServerLevel level, int x, int z, int top, int bottom) {
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int y = top; y >= bottom; y--) {
-            BlockState below = level.getBlockState(pos.set(x, y - 1, z));
-            if (!below.isFaceSturdy(level, pos, Direction.UP) || isHazard(below) || !below.getFluidState().isEmpty()) continue;
-            if (level.getBlockState(pos.set(x, y, z)).isAir()
-                    && level.getBlockState(pos.set(x, y + 1, z)).isAir()
-                    && level.getBlockState(pos.set(x, y + 2, z)).isAir()) {
-                return new BlockPos(x, y, z);
-            }
-        }
-        return null;
-    }
-
-    static boolean isHazard(BlockState state) {
-        return state.is(BlockTags.FIRE) || state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CACTUS)
-                || state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.LAVA)
-                || state.is(Blocks.BEDROCK) || state.is(Blocks.WITHER_ROSE) || state.is(Blocks.CAMPFIRE)
-                || state.is(Blocks.SOUL_CAMPFIRE);
-    }
-
-    private static BlockPos naturalGroundNearCentre(ServerLevel level) {
-        BlockPos centre = level.dimension() == Level.OVERWORLD ? level.getSharedSpawnPos() : BlockPos.ZERO;
-        for (int r = 0; r <= 2048; r += 16) {
-            int points = Math.max(1, r / 4);
-            for (int i = 0; i < points; i++) {
-                double angle = Math.PI * 2 * i / points;
-                int x = centre.getX() + (int) Math.round(Math.cos(angle) * r);
-                int z = centre.getZ() + (int) Math.round(Math.sin(angle) * r);
-                level.getChunk(x >> 4, z >> 4);
-                BlockPos found = surface(level, x, z, false);
-                if (found != null) return found;
-            }
-        }
-        return level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, centre);
-    }
-
-    static void spawnWild(Arrival arrival, boolean rainbow, @Nullable ServerPlayer player, List<ServerPlayer> passengers) {
+    static void spawnWild(Arrival arrival, boolean rainbow, ServerPlayer player, List<ServerPlayer> passengers) {
         ServerLevel level = arrival.level();
         Plan plan = arrival.plan();
-        Zone zone = UltraZones.of(level);
-        if (zone != null) zone = zone.near(arrival.pos().x, arrival.pos().z);
+        Zone zone = UltraZones.getZone(level);
+        if (zone != null) zone = zone.getNearest(arrival.pos().x, arrival.pos().z);
         HwModes.arrived(player, passengers);
-        if (zone != null && level.dimension() == Wormholes.ULTRA_MEGALOPOLIS) {
-            NecrozmaFight.arrive(level, zone, arrival.pos(), plan.pokemon());
+        if (level.dimension() == Wormholes.ULTRA_MEGALOPOLIS) {
+            NecrozmaFight.startFight(level, zone, arrival.pos(), plan.pokemon());
             return;
         }
-        boolean wilds = zone != null && UltraZones.WILDS.contains(level.dimension());
-        String properties = waitingPokemon(level, plan, zone, wilds, player);
+        String properties = choosePokemon(level, plan, player);
         if (properties == null) return;
-        List<UUID> owners = new ArrayList<>();
-        if (UltraDimensions.isUltra(level)) {
-            if (player != null) owners.add(player.getUUID());
-            passengers.stream().filter(p -> !p.isSpectator() && HwModes.getsOwnCopy(player, p, properties))
-                    .forEach(p -> owners.add(p.getUUID()));
+        boolean ultra = UltraDimensions.isUltra(level);
+        List<ServerPlayer> owners = new ArrayList<>(List.of(player));
+        for (ServerPlayer passenger : passengers) {
+            if (ultra && !passenger.isSpectator() && HwModes.getsOwnCopy(player, passenger, properties)) owners.add(passenger);
         }
-        if (owners.isEmpty()) owners.add(null);
-        PokemonProperties set = PokemonEntry.set(properties);
-        boolean alpha = level.getRandom().nextFloat() < WormholePokemon.alphaChance(plan.rings()) && set.isAlpha() == null;
-        PokemonEntity first = null;
-        boolean shiny = false;
-        for (UUID owner : owners) {
+
+        PokemonProperties parsed = PokemonEntry.parseProperties(properties);
+        boolean alpha = level.getRandom().nextFloat() < WormholePokemon.getAlphaChance(plan.rings()) && parsed.isAlpha() == null;
+        for (ServerPlayer owner : owners) {
             try {
                 PokemonEntity entity = PokemonProperties.Companion.parse(properties).createEntity(level);
-                if (first == null) {
-                    first = entity;
-                    shiny = entity.getPokemon().getShiny();
-                } else {
-                    entity.getPokemon().setLevel(first.getPokemon().getLevel());
-                    entity.getPokemon().setShiny(shiny);
-                }
-                ServerPlayer holder = owner == null ? player : level.getServer().getPlayerList().getPlayer(owner);
-                if (!HwModes.shinyAllowed(holder, properties)) entity.getPokemon().setShiny(false);
+                if (!HwModes.shinyAllowed(owner, properties)) entity.getPokemon().setShiny(false);
                 entity.addTag(HwModes.FROM_WORMHOLE);
-                if (owner != null) {
-                    OwnEncounters.give(entity, owner);
-                    if (!wilds) UltraStays.startNewVisit(level, owner);
+                if (ultra) {
+                    OwnEncounters.setOwner(entity, owner.getUUID());
+                    if (!isWilds(level.dimension())) UltraStays.startNewVisit(level, owner.getUUID());
                 }
-                if (set.getScaleModifier() == null) WormholePokemon.atLeastAverageSize(entity.getPokemon());
-                place(arrival, rainbow, zone, wilds, alpha, entity);
+                if (parsed.getScaleModifier() == null) WormholePokemon.ensureAverageSize(entity.getPokemon());
+                WildPlacement.place(arrival, rainbow, zone, alpha, entity);
             } catch (RuntimeException e) {
                 Wormholes.LOGGER.error("Couldn't spawn the wormhole Pokémon '{}'", properties, e);
             }
         }
     }
 
-    private static @Nullable String waitingPokemon(ServerLevel level, Plan plan, @Nullable Zone zone, boolean wilds,
-                                                   @Nullable ServerPlayer player) {
+    private static @Nullable String choosePokemon(ServerLevel level, Plan plan, ServerPlayer player) {
         if (plan.pokemon() != null) return plan.pokemon();
-        if (wilds) {
-            return WormholePokemon.wilds(level.getServer(), level.dimension(), plan.type(), plan.rings(), plan.lightYears(),
+        WormholeType type = WormholeType.GREEN;
+        if (plan.type() instanceof WormholeType ours) type = ours;
+        if (plan.type() instanceof CustomWormhole custom) {
+            if (custom.pokemon() != null) return WormholePokemon.pickFrom(custom.pokemon(), plan.rings(), level.getRandom(), player);
+            String beast = UltraBeastWorlds.pickBeast(level.dimension(), level.getRandom());
+            if (beast != null) return beast;
+        }
+        if (isWilds(level.dimension())) {
+            return WormholePokemon.pickForWilds(level.getServer(), level.dimension(), type, plan.rings(), plan.lightYears(),
                     level.getRandom(), player);
         }
-        if (zone != null) return null;
-        return WormholePokemon.pick(HwModes.wormholeType(player, plan.type()), plan.rings(), level.getRandom(), player);
-    }
-
-    private static void place(Arrival arrival, boolean rainbow, @Nullable Zone zone, boolean wilds, boolean alpha,
-                              PokemonEntity entity) {
-        ServerLevel level = arrival.level();
-        Plan plan = arrival.plan();
-        boolean atSpot = zone != null && zone.spot() != null;
-        boolean giant = atSpot && CraterGiants.fillsCrater(level, entity);
-        if (alpha && !giant && WormholePokemon.mayBeAlpha(level.getServer(), entity.getPokemon().getSpecies())) {
-            entity.getPokemon().setAlpha(true);
-        }
-        if (giant) CraterGiants.fitCrater(entity);
-        entity.refreshDimensions();
-        entity.addTag(STAYS_PUT);
-        UltraStays.keep(level, entity);
-        if (wilds && atSpot) {
-            WildsShadows.hide(level, entity, arrival.pos());
-            return;
-        }
-        if (atSpot && ZoneLeaps.waits(level)) {
-            ZoneLeaps.hide(level, entity, zone, arrival.pos());
-            return;
-        }
-        if (atSpot) {
-            Vec3 at = zone.standOn(zone.spot());
-            if (giant) at = CraterGiants.onFloor(level, at);
-            Vec3 faced = giant ? CraterGiants.walkEnd(zone, at) : null;
-            if (faced == null) faced = arrival.pos();
-            float facing = (float) (Mth.atan2(-(faced.x - at.x), faced.z - at.z) * Mth.RAD_TO_DEG);
-            if (RuinGuzzlord.eats(level, entity)) facing += 180f;
-            entity.moveTo(at.x, at.y, at.z, facing, 0f);
-            entity.setYHeadRot(facing);
-            entity.setYBodyRot(facing);
-            entity.getEntityData().set(PokemonEntity.getSPAWN_DIRECTION(), Mth.wrapDegrees(facing));
-            entity.setNoAi(true);
-            if (UltraPlantLightning.isUltraPlant(level)) PlantXurkitrees.sleep(entity);
-            if (RuinGuzzlord.eats(level, entity)) RuinGuzzlord.eat(entity);
-            level.addFreshEntity(entity);
-            return;
-        }
-        placeInOpenAir(entity, arrival);
-        PokemonArrivals.start(level, entity, entity.position(), arrival.yaw() + 180f, plan.type(), rainbow);
-    }
-
-    private static void placeInOpenAir(PokemonEntity entity, Arrival arrival) {
-        ServerLevel level = arrival.level();
-        Plan plan = arrival.plan();
-        float yaw = arrival.yaw() + 180f;
-        int arrivalY = Mth.floor(arrival.pos().y);
-        int sideX = -plan.dirZ(), sideZ = plan.dirX();
-        for (int ahead : PLACEHOLDER_AHEAD) {
-            for (int side : PLACEHOLDER_SIDE) {
-                int x = Mth.floor(arrival.pos().x) + plan.dirX() * ahead + sideX * side;
-                int z = Mth.floor(arrival.pos().z) + plan.dirZ() * ahead + sideZ * side;
-                BlockPos ground = groundNear(level, x, z, arrivalY);
-                if (ground == null) continue;
-                Vec3 pos = Vec3.atBottomCenterOf(ground);
-                entity.moveTo(pos.x, pos.y, pos.z, yaw, 0f);
-                if (!level.noCollision(entity)) continue;
-                if (UltraWarpRules.isUnderwater(level) || !level.containsAnyLiquid(entity.getBoundingBox())) return;
-            }
-        }
-        Vec3 pos = arrival.pos().add(plan.dirX() * PLACEHOLDER_AHEAD[0], 0, plan.dirZ() * PLACEHOLDER_AHEAD[0]);
-        Vec3 grounded = groundBelow(level, pos);
-        if (grounded == pos || arrival.pos().y - grounded.y > RETURN_MAX_RISE) {
-            pos = arrival.pos().add(-plan.dirZ() * 3, 0, plan.dirX() * 3);
-            if (groundBelow(level, pos) == pos) pos = arrival.pos();
-        } else {
-            pos = grounded;
-        }
-        entity.moveTo(pos.x, pos.y, pos.z, yaw, 0f);
-        for (int up = 1; up <= RETURN_MAX_CLIMB && !level.noCollision(entity); up++) {
-            entity.moveTo(pos.x, pos.y + up, pos.z, yaw, 0f);
-        }
-    }
-
-    private static @Nullable BlockPos groundNear(ServerLevel level, int x, int z, int arrivalY) {
-        BlockPos ground = level.dimensionType().hasCeiling()
-                ? caveFloor(level, x, z, arrivalY + RETURN_MAX_RISE, arrivalY - RETURN_MAX_RISE)
-                : surface(level, x, z, false);
-        return ground == null || Math.abs(ground.getY() - arrivalY) > RETURN_MAX_RISE ? null : ground;
-    }
-
-    private static boolean isOpen(ServerLevel level, BlockPos base) {
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int dx = -RETURN_CLEAR_HALF_WIDTH; dx <= RETURN_CLEAR_HALF_WIDTH; dx++) {
-            for (int dz = -RETURN_CLEAR_HALF_WIDTH; dz <= RETURN_CLEAR_HALF_WIDTH; dz++) {
-                for (int dy = 0; dy < RETURN_CLEAR_HEIGHT; dy++) {
-                    BlockState state = level.getBlockState(pos.set(base.getX() + dx, base.getY() + dy, base.getZ() + dz));
-                    if (!state.getCollisionShape(level, pos).isEmpty()) return false;
-                    if (!state.getFluidState().isEmpty() && !UltraWarpRules.isUnderwater(level)) return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    static Vec3 groundBelow(ServerLevel level, Vec3 pos) {
-        BlockPos.MutableBlockPos feet = BlockPos.containing(pos).mutable();
-        int top = level.getMaxBuildHeight() - 2;
-        while (feet.getY() < top && !isPassable(level, feet)) feet.move(Direction.UP);
-        BlockPos.MutableBlockPos below = new BlockPos.MutableBlockPos();
-        for (int y = feet.getY(); y > level.getMinBuildHeight(); y--) {
-            BlockState state = level.getBlockState(below.set(feet.getX(), y - 1, feet.getZ()));
-            if (!state.getCollisionShape(level, below).isEmpty()
-                    || (!state.getFluidState().isEmpty() && !UltraWarpRules.isUnderwater(level))) {
-                return new Vec3(pos.x, y, pos.z);
-            }
-        }
-        return pos;
-    }
-
-    private static boolean isPassable(ServerLevel level, BlockPos pos) {
-        return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
-                && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty();
-    }
-
-    static WormholeEntity openReturnWormhole(Arrival arrival, HomePoint home, WormholeType type, ServerPlayer owner) {
-        WormholeEntity wormhole = openBehind(arrival, type, 0, false);
-        wormhole.addReturn(owner.getUUID(), home);
-        List<ServerPlayer> passengers = UltraWarpRide.passengersOf(owner);
-        for (ServerPlayer p : passengers) wormhole.addReturn(p.getUUID(), home);
-        WaysHome.track(wormhole, owner, passengers, UltraBeastWorlds.isHome(arrival.level()));
-        return wormhole;
-    }
-
-    static void openWayHomeBeside(ServerPlayer player, HomePoint home) {
-        Arrival here = arrivalAt(player.serverLevel(), player.position(), player.getYRot());
-        openReturnWormhole(here, home, WormholeType.WHITE, player);
-    }
-
-    static WormholeEntity openBehind(Arrival arrival, WormholeType type, int lifetimeTicks, boolean decorative) {
-        ServerLevel level = arrival.level();
-        Zone zone = UltraZones.of(level);
-        if (zone != null) zone = zone.near(arrival.pos().x, arrival.pos().z);
-        if (zone != null && zone.exit() != null) {
-            Zone.Exit exit = zone.exit();
-            float radius = UltraBeastWorlds.isHome(level) ? EXIT_RADIUS : Math.min(exit.radius(), EXIT_RADIUS);
-            Vec3 centre = exit.centre();
-            double bottom = exit.radius() > GAME_LARGEST_EXIT ? groundBelow(level, centre).y : centre.y - exit.radius();
-            centre = new Vec3(centre.x, bottom + radius, centre.z);
-            Vec3 at = centre.subtract(0, WormholeEntity.SIZE / 2, 0);
-            return open(level, at, exit.yaw(), exit.pitch(), radius / WormholeEntity.RIM, type, lifetimeTicks, decorative);
-        }
-        Plan plan = arrival.plan();
-        int arrivalX = Mth.floor(arrival.pos().x), arrivalY = Mth.floor(arrival.pos().y), arrivalZ = Mth.floor(arrival.pos().z);
-        BlockPos ground = groundBehind(level, plan, arrivalX, arrivalY, arrivalZ);
-        if (ground == null) {
-            ground = new BlockPos(arrivalX - plan.dirX() * RETURN_BEHIND[0], arrivalY, arrivalZ - plan.dirZ() * RETURN_BEHIND[0]);
-        }
-        int x = ground.getX(), z = ground.getZ(), groundY = ground.getY();
-        BlockPos.MutableBlockPos base = new BlockPos.MutableBlockPos(x, openingHeight(level, x, z, groundY), z);
-        int lowest = Math.min(groundY, arrivalY) - RETURN_MAX_RISE;
-        while (base.getY() - 1 >= lowest && isOpen(level, base.below())) base.move(Direction.DOWN);
-        Vec3 rest = Vec3.atBottomCenterOf(base);
-        Vec3 target = arrival.pos().add(0, EXIT_AIM_HEIGHT, 0);
-        double across = Math.sqrt(Mth.square(target.x - rest.x) + Mth.square(target.z - rest.z));
-        float yaw = across < 1 ? arrival.yaw() : (float) (Mth.atan2(-(target.x - rest.x), target.z - rest.z) * Mth.RAD_TO_DEG);
-        if (UltraBeastWorlds.isHome(level)) {
-            return open(level, rest.add(0, EXIT_RADIUS - WormholeEntity.SIZE / 2, 0), yaw, RiderArrival.EXIT_PITCH,
-                    EXIT_RADIUS / WormholeEntity.RIM, type, lifetimeTicks, decorative);
-        }
-        return open(level, rest, yaw, RiderArrival.EXIT_PITCH, 1f, type, lifetimeTicks, decorative);
-    }
-
-    private static @Nullable BlockPos groundBehind(ServerLevel level, Plan plan, int arrivalX, int arrivalY, int arrivalZ) {
-        int sideX = -plan.dirZ(), sideZ = plan.dirX();
-        for (int back : RETURN_BEHIND) {
-            for (int side : RETURN_SIDE) {
-                int x = arrivalX - plan.dirX() * back + sideX * side;
-                int z = arrivalZ - plan.dirZ() * back + sideZ * side;
-                BlockPos ground = groundNear(level, x, z, arrivalY);
-                if (ground != null) return ground;
-            }
-        }
-        return null;
-    }
-
-    static WormholeEntity open(ServerLevel level, Vec3 at, float yaw, float pitch, float scale,
-                               WormholeType type, int lifetimeTicks, boolean decorative) {
-        OPENED.removeIf(Entity::isRemoved);
-        for (WormholeEntity there : OPENED) {
-            if (there.level() != level || there.isClosing()) continue;
-            if (there.position().distanceToSqr(at) > SAME_SPOT * SAME_SPOT) continue;
-            if (!decorative && there.isDecorative()) there.setDecorative(false);
-            int lifetime = there.getLifetime();
-            if (lifetime > 0) there.setLifetime(lifetimeTicks <= 0 ? 0 : Math.max(lifetime, there.tickCount + lifetimeTicks));
-            return there;
-        }
-        WormholeEntity wormhole = Wormholes.WORMHOLE.create(level);
-        wormhole.setDecorative(decorative);
-        wormhole.setWormholeType(type);
-        wormhole.setLifetime(lifetimeTicks);
-        wormhole.setScale(scale);
-        wormhole.moveTo(at.x, at.y, at.z, yaw, pitch);
-        level.addFreshEntity(wormhole);
-        OPENED.add(wormhole);
-        WormholeSounds.open(level, at.add(0, WormholeEntity.SIZE / 2, 0), 0.6f, 1.7f);
-        return wormhole;
-    }
-
-    private static int openingHeight(ServerLevel level, int x, int z, int groundY) {
-        for (int y = groundY; y <= groundY + RETURN_MAX_CLIMB; y++) {
-            if (isOpen(level, new BlockPos(x, y, z))) return y;
-        }
-        return groundY;
+        if (UltraZones.isZone(level)) return null;
+        return WormholePokemon.pick(HwModes.wormholeType(player, type), plan.rings(), level.getRandom(), player);
     }
 }

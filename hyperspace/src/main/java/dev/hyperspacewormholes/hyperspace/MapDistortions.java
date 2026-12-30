@@ -1,27 +1,18 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import java.util.*;
+import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.*;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
-/** Sends players the spatial distortions for their maps, only when the list changes. */
-public final class MapDistortions {
-    private static final int SYNC_EVERY = 20;
-    private static final Map<UUID, List<Mark>> SENT = new HashMap<>();
+public class MapDistortions {
+    private static final Map<UUID, List<Mark>> sentMarks = new HashMap<>();
 
     public record Mark(BlockPos pos, int stars, List<String> types, List<String> pokemon) {
         public static final StreamCodec<RegistryFriendlyByteBuf, Mark> CODEC = StreamCodec.composite(
@@ -36,33 +27,27 @@ public final class MapDistortions {
                 StreamCodec.composite(Mark.CODEC.apply(ByteBufCodecs.list()), Marks::marks, Marks::new);
 
         @Override
-        public Type<? extends CustomPacketPayload> type() {
-            return TYPE;
-        }
+        public Type<Marks> type() { return TYPE; }
     }
-
-    private MapDistortions() {}
 
     public static void register() {
         PayloadTypeRegistry.playS2C().register(Marks.TYPE, Marks.CODEC);
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> SENT.remove(handler.getPlayer().getUUID()));
+        Wormholes.onDisconnect((server, player) -> sentMarks.remove(player.getUUID()));
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (server.getTickCount() % SYNC_EVERY == 0) sync(server);
+            if (server.getTickCount() % 20 == 0) sync(server);
         });
     }
 
     private static void sync(MinecraftServer server) {
         long now = server.overworld().getGameTime();
-        List<Mark> marks = new ArrayList<>();
-        for (Distortions.Distortion distortion : Distortions.all(server)) {
-            if (distortion.fading || distortion.facing == null || distortion.ends <= now) continue;
-            marks.add(new Mark(new BlockPos(distortion.x, distortion.y, distortion.z), distortion.stars,
-                    List.copyOf(distortion.types), distortion.pokemon()));
-        }
+        List<Mark> marks = Distortions.all(server).stream()
+                .filter(distortion -> !distortion.fading && distortion.facing != null && distortion.endsAt > now)
+                .map(distortion -> new Mark(new BlockPos(distortion.x, distortion.y, distortion.z), distortion.stars,
+                        List.copyOf(distortion.types), distortion.getPokemon())).toList();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (!ServerPlayNetworking.canSend(player, Marks.TYPE) || marks.equals(SENT.get(player.getUUID()))) continue;
-            SENT.put(player.getUUID(), marks);
-            ServerPlayNetworking.send(player, new Marks(marks));
+            if (ServerPlayNetworking.canSend(player, Marks.TYPE) && !marks.equals(sentMarks.put(player.getUUID(), marks))) {
+                ServerPlayNetworking.send(player, new Marks(marks));
+            }
         }
     }
 }

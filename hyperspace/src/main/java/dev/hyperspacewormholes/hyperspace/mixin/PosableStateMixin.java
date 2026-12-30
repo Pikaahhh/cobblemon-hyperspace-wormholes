@@ -1,17 +1,13 @@
 package dev.hyperspacewormholes.hyperspace.mixin;
 
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableModel;
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
+import com.cobblemon.mod.common.client.render.models.blockbench.*;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.hyperspace.Cries;
+import java.util.Set;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.Set;
-
-/** Plays our cry sound for Pokemon whose model has no cry animation. */
 @Mixin(value = PosableState.class, remap = false)
 public abstract class PosableStateMixin {
     @Inject(method = "addFirstAnimation", at = @At("HEAD"))

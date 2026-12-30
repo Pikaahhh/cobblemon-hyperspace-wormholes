@@ -1,31 +1,25 @@
 package dev.hyperspacewormholes.wormholes.world;
 
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.Rotation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.RandomState;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-
-/** Scatters rocks across Crag World, each in its own pit. */
 public class ZoneRocksFeature extends CellFeature {
-    private static final int CELL = 18, REACH = 24, ATTEMPTS = 6, STEP = 2, PIT = 22, SKIN = 4, SCAN_FROM = 76;
-    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
+    private static final int CELL = 18;
+    private static final int MAX_REACH = 24;
+    private static final int ATTEMPTS = 6;
+    private static final int PIT_STEP = 2;
+    private static final int PIT_WIDTH = 22;
+    private static final int SURFACE_DEPTH = 4;
+    private static final int SCAN_FROM_Y = 76;
     private final String zone;
     private final List<String> rocks;
-    private final Map<Long, Optional<Rock>> picked = new ConcurrentHashMap<>();
+    private final Map<Long, Optional<Rock>> rockCache = new ConcurrentHashMap<>();
 
     private record Rock(Zone shape, int x, int z, int ground, Rotation rotation, int margin) {}
 
@@ -35,76 +29,58 @@ public class ZoneRocksFeature extends CellFeature {
     }
 
     @Override
-    public boolean place(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin) {
-        ChunkPos chunk = new ChunkPos(origin);
-        RandomState noise = level.getLevel().getChunkSource().randomState();
-        Zone home = Zone.get(zone);
-        int margin = REACH + PIT;
-        int x0 = Math.floorDiv(chunk.getMinBlockX() - margin, CELL), x1 = Math.floorDiv(chunk.getMaxBlockX() + margin, CELL);
-        int z0 = Math.floorDiv(chunk.getMinBlockZ() - margin, CELL), z1 = Math.floorDiv(chunk.getMaxBlockZ() + margin, CELL);
-        List<Rock> near = new ArrayList<>();
-        for (int cx = x0; cx <= x1; cx++) {
-            for (int cz = z0; cz <= z1; cz++) {
-                Rock rock = rockAt(level, chunkGenerator, noise, home, cx, cz);
-                if (rock != null && reaches(rock, chunk, rock.shape().reach() + PIT)) near.add(rock);
-            }
-        }
-        for (Rock rock : near) dig(level, chunk, rock);
-        for (Rock rock : near) {
-            if (reaches(rock, chunk, rock.shape().reach())) {
-                rock.shape().placeTurned(level, chunk, rock.x(), rock.ground(), rock.z(), rock.rotation(), true);
-            }
-        }
-        return true;
+    protected void place(WorldGenLevel level, ChunkPos chunk, Ground ground) {
+        if (rockCache.size() > 100_000) rockCache.clear();
+        List<Rock> nearby = findNearby(chunk, MAX_REACH + PIT_WIDTH, CELL, (cx, cz) -> getRock(ground, cx, cz));
+        nearby.removeIf(rock -> {
+            int distance = Math.max(Math.abs(rock.x - chunk.getMiddleBlockX()), Math.abs(rock.z - chunk.getMiddleBlockZ()));
+            return distance > rock.shape.getReach() + PIT_WIDTH + 8;
+        });
+        // All the pits first or they'd cut into the rocks next to them
+        for (Rock rock : nearby) digPit(level, chunk, rock);
+        for (Rock rock : nearby) rock.shape.placeRotated(level, chunk, rock.x, rock.ground, rock.z, rock.rotation, true);
     }
 
-    private @Nullable Rock rockAt(WorldGenLevel level, ChunkGenerator generator, RandomState noise, Zone home, int cx, int cz) {
-        long cell = cellHash(level.getSeed(), cx, cz, 0x20C4);
-        if (picked.size() > 100_000) picked.clear();
-        return picked.computeIfAbsent(cell, key -> Optional.ofNullable(pick(level, generator, noise, home, cx, cz, cell)))
-                .orElse(null);
+    private @Nullable Rock getRock(Ground ground, int cx, int cz) {
+        return rockCache.computeIfAbsent(hashCell(ground.seed(), cx, cz, 0x20C4),
+                cell -> Optional.ofNullable(findRock(ground, cx, cz, cell))).orElse(null);
     }
 
-    private @Nullable Rock pick(WorldGenLevel level, ChunkGenerator generator, RandomState noise, Zone home, int cx, int cz,
-                                long cell) {
+    private @Nullable Rock findRock(Ground ground, int cx, int cz, long cell) {
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             long h = attempt == 0 ? cell : mix(cell + 97L * attempt);
-            int x = cx * CELL + (int) (unit(mix(h + 1)) * CELL);
-            int z = cz * CELL + (int) (unit(mix(h + 2)) * CELL);
-            Zone shape = Zone.get(rocks.get((int) (unit(mix(h + 3)) * rocks.size())));
-            Rotation rotation = Rotation.values()[(int) (unit(mix(h + 4)) * 4)];
-            int reach = shape.reach();
-            Zone copy = home.near(x, z);
-            if (copy.overlaps(x, z, reach) && !shape.clearOf(copy, x, z, rotation)) continue;
-            int ground = Integer.MAX_VALUE;
-            for (int[] offset : new int[][]{{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                ground = Math.min(ground, generator.getBaseHeight(x + offset[0] * reach / 2, z + offset[1] * reach / 2,
-                        Heightmap.Types.WORLD_SURFACE_WG, level, noise) - 1);
-            }
-            return new Rock(shape, x, z, ground - 1, rotation, 2 + (int) (unit(mix(h + 5)) * 2));
+            int x = cx * CELL + (int) roll(h, 1, CELL);
+            int z = cz * CELL + (int) roll(h, 2, CELL);
+            Zone shape = Zone.get(rocks.get((int) roll(h, 3, rocks.size())));
+            Zone home = ScatteredZones.getZone(ground.level(), zone, x, z);
+            Rotation rotation = Rotation.values()[(int) roll(h, 4, 4)];
+            int reach = shape.getReach();
+            if (home != null && home.overlaps(x, z, reach) && !shape.isClearOf(home, x, z, rotation)) continue;
+            if (!ScatteredZones.hasRoom(ground.level(), zone, x, z, reach + PIT_WIDTH)) continue;
+
+            int r = reach / 2;
+            int lowest = ground.getHeight(x, z);
+            lowest = Math.min(lowest, Math.min(ground.getHeight(x + r, z), ground.getHeight(x - r, z)));
+            lowest = Math.min(lowest, Math.min(ground.getHeight(x, z + r), ground.getHeight(x, z - r)));
+            return new Rock(shape, x, z, lowest - 2, rotation, 2 + (int) roll(h, 5, 2));
         }
         return null;
     }
 
-    private static boolean reaches(Rock rock, ChunkPos chunk, int reach) {
-        return rock.x() + reach >= chunk.getMinBlockX() && rock.x() - reach <= chunk.getMaxBlockX()
-                && rock.z() + reach >= chunk.getMinBlockZ() && rock.z() - reach <= chunk.getMaxBlockZ();
-    }
-
-    private static void dig(WorldGenLevel level, ChunkPos chunk, Rock rock) {
+    private static void digPit(WorldGenLevel level, ChunkPos chunk, Rock rock) {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        BlockState[] skin = new BlockState[SKIN];
+        BlockState[] surface = new BlockState[SURFACE_DEPTH];
         for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
             for (int z = chunk.getMinBlockZ(); z <= chunk.getMaxBlockZ(); z++) {
-                float distance = rock.shape().distanceTo(rock.x(), rock.z(), rock.rotation(), x, z, PIT);
-                if (distance > PIT) continue;
-                int floor = rock.ground() + Math.max(0, (int) Math.ceil((distance - rock.margin()) / STEP));
-                int top = SCAN_FROM;
-                while (top > floor && level.getBlockState(pos.set(x, top, z)).isAir()) top--;
+                float distance = rock.shape.getDistance(rock.x, rock.z, rock.rotation, x, z, PIT_WIDTH);
+                if (distance > PIT_WIDTH) continue;
+                int floor = rock.ground + Math.max(0, Mth.ceil((distance - rock.margin) / PIT_STEP));
+                int top = SCAN_FROM_Y;
+                while (top > floor && level.isEmptyBlock(pos.set(x, top, z))) top--;
                 if (top <= floor) continue;
-                for (int i = 0; i < SKIN; i++) skin[i] = level.getBlockState(pos.set(x, top - i, z));
-                for (int y = top; y > floor; y--) level.setBlock(pos.set(x, y, z), AIR, Block.UPDATE_CLIENTS);
-                for (int i = 0; i < SKIN; i++) level.setBlock(pos.set(x, floor - i, z), skin[i], Block.UPDATE_CLIENTS);
+                for (int i = 0; i < SURFACE_DEPTH; i++) surface[i] = level.getBlockState(pos.set(x, top - i, z));
+                for (int y = top; y > floor; y--) level.setBlock(pos.set(x, y, z), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                for (int i = 0; i < SURFACE_DEPTH; i++) level.setBlock(pos.set(x, floor - i, z), surface[i], Block.UPDATE_CLIENTS);
             }
         }
     }

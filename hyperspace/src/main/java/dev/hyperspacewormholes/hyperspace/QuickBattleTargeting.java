@@ -1,341 +1,236 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import com.cobblemon.mod.common.api.moves.MoveTemplate;
-import com.cobblemon.mod.common.api.moves.Moves;
-import com.cobblemon.mod.common.api.moves.categories.DamageCategories;
+import com.cobblemon.mod.common.api.moves.*;
 import com.cobblemon.mod.common.client.CobblemonClient;
-import com.cobblemon.mod.common.client.CobblemonResources;
-import com.cobblemon.mod.common.client.gui.TypeIcon;
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableModel;
 import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockAnimationRepository;
+import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.*;
 import com.cobblemon.mod.common.client.render.models.blockbench.repository.VaryingModelRepository;
 import com.cobblemon.mod.common.client.storage.ClientStorageManager;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hyperspacewormholes.hyperspace.mixin.MinecraftAccessor;
 import dev.hyperspacewormholes.wormholes.ride.ItemAnalyser;
+import java.util.*;
+import java.util.stream.IntStream;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.KeyMapping;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.fabricmc.fabric.api.client.networking.v1.*;
+import net.fabricmc.fabric.api.client.rendering.v1.*;
+import net.minecraft.client.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4fStack;
+import net.minecraft.world.phys.*;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
-import java.lang.reflect.Method;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.UUID;
-
-/** Aiming, move tiles and keys for quick battles. */
 public class QuickBattleTargeting {
-    public static final KeyMapping TARGET = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.hyperspace_wormholes.target",
-            InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, "key.categories.hyperspace_wormholes"));
-    public static final KeyMapping[] MOVE_KEYS = new KeyMapping[4];
+    private static final KeyMapping TARGET_KEY = createKey("target", InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE);
+    private static final int MOVE_SLOTS = 4;
+    static final List<KeyMapping> MOVE_KEYS = IntStream.range(0, MOVE_SLOTS)
+            .mapToObj(slot -> createKey("move" + (slot + 1), InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_1 + slot)).toList();
+    private static final int ASK_TICKS = 20;
+    private static final double RANGE = 8;
+    private static final double AIM_CONE = Math.cos(Math.toRadians(20));
+
+    public static int targetId = -1;
+    static @Nullable BlockPos monitor;
+    private static Optional<UUID> lastSelectedId = Optional.empty();
+    private static boolean aiming;
+    private static boolean holding;
+    private static boolean busy;
+    private static boolean targetWasDown;
+    private static int aimTicks;
+    static List<QuickBattlePackets.MoveInfo> moves = List.of();
+    static final int[] cooldowns = new int[MOVE_SLOTS];
+    private static final boolean[] moveWasDown = new boolean[MOVE_SLOTS];
 
     static {
-        for (int slot = 0; slot < MOVE_KEYS.length; slot++) {
-            MOVE_KEYS[slot] = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.hyperspace_wormholes.move" + (slot + 1),
-                    InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_1 + slot, "key.categories.hyperspace_wormholes"));
-        }
-        MoveKeys.keys = MOVE_KEYS.clone();
+        MoveKeys.keys = MOVE_KEYS;
         KeyMapping.resetMapping();
     }
 
-    private static final ResourceLocation TILE = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/gui/battle/battle_move.png");
-    private static final ResourceLocation TILE_OVERLAY = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/gui/battle/battle_move_overlay.png");
-    private static final int TILE_WIDTH = 92;
-    private static final int TILE_HEIGHT = 24;
-    private static final int NAME_GAP = 3;
-    private static final int COLOURED_BOTTOM_END = 44;
-    private static final int GAP = 14;
-    private static final int ROW_GAP = 12;
-    private static final int ICON_SIZE = 18;
-    private static final int MARGIN = 8;
-    private static final int REFRESH = 20;
-    private static final double CONTACT_AT = 0.5;
-    private static final double TARGET_RANGE = 8;
-    private static final double CONE = Math.cos(Math.toRadians(20));
-    private static final float MONITOR_MARKER = 0.8f;
-    private static final int MONEY_CLEARANCE = 24;
-
-    public static int target = -1;
-    public static BlockPos monitor;
-    private static Optional<UUID> lastSelected = Optional.empty();
-    private static boolean aiming, holding, busy, targetDown;
-    private static Method moneyPosition;
-    private static Object moneyConfig;
-    private static int aimTicks;
-    private static List<QuickBattles.MoveInfo> moves = List.of();
-    private static final int[] cooldowns = new int[4];
-    private static final boolean[] moveDown = new boolean[4];
+    private static KeyMapping createKey(String name, InputConstants.Type type, int code) {
+        return KeyBindingHelper.registerKeyBinding(new KeyMapping("key.hyperspace_wormholes." + name, type, code,
+                "key.categories.hyperspace_wormholes"));
+    }
 
     public static void register() {
         ClientTickEvents.START_CLIENT_TICK.register(QuickBattleTargeting::tick);
-        ClientPlayNetworking.registerGlobalReceiver(QuickBattles.Moves.TYPE, (payload, context) -> {
-            moves = payload.moves();
-            busy = payload.busy();
-            for (int slot = 0; slot < 4; slot++) cooldowns[slot] = slot < moves.size() ? moves.get(slot).cooldown() : 0;
+        ClientPlayNetworking.registerGlobalReceiver(QuickBattlePackets.MoveList.TYPE, (packet, context) -> {
+            moves = packet.moves();
+            busy = packet.busy();
+            for (int slot = 0; slot < MOVE_SLOTS; slot++) {
+                cooldowns[slot] = slot < moves.size() ? moves.get(slot).cooldown() : 0;
+            }
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             moves = List.of();
             busy = false;
         });
-        HudRenderCallback.EVENT.register(QuickBattleTargeting::render);
-        WorldRenderEvents.AFTER_ENTITIES.register(QuickBattleTargeting::renderTarget);
+        HudRenderCallback.EVENT.register(QuickBattleHud::render);
+        WorldRenderEvents.AFTER_ENTITIES.register(TargetBrackets::render);
+    }
+
+    static boolean canAttack() {
+        return aiming && (targetId >= 0 || monitor != null);
     }
 
     private static void tick(Minecraft mc) {
-        for (int slot = 0; slot < 4; slot++) {
+        for (int slot = 0; slot < MOVE_SLOTS; slot++) {
             if (cooldowns[slot] > 0) cooldowns[slot]--;
         }
         boolean wasAiming = aiming;
-        boolean shared = TARGET.same(mc.options.keyPickItem);
-        int presses = 0;
-        while (TARGET.consumeClick()) presses++;
-        if (shared) {
-            while (mc.options.keyPickItem.consumeClick()) presses++;
-        }
-        boolean held = isDown(mc, KeyBindingHelper.getBoundKeyOf(TARGET));
-        boolean clicked = presses > 0;
-        if (held && !targetDown && mc.screen == null) presses++;
-        targetDown = held;
-        boolean ready = (presses > 0 || held && holding) && mc.player != null && mc.level != null && mc.screen == null
-                && CobblemonClient.INSTANCE.getBattle() == null && commander(mc) != null;
-        if (presses > 0) {
-            boolean onBlock = mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK;
-            holding = ready && (!onBlock || pick(mc) >= 0 || aimedMonitor(mc) != null);
-            if (shared && clicked && !holding) ((MinecraftAccessor) mc).hyperspace_wormholes$pickBlock();
-        }
-        if (!held) holding = false;
-        aiming = ready && held && holding;
-        boolean[] fired = new boolean[4];
-        for (int slot = 0; slot < 4; slot++) fired[slot] = pressed(mc, slot);
-        if (aiming) {
-            for (KeyMapping hotbar : mc.options.keyHotbarSlots) {
-                for (KeyMapping move : MOVE_KEYS) {
-                    if (!hotbar.same(move)) continue;
-                    while (hotbar.consumeClick()) {
-                    }
-                }
-            }
-        }
+        updateAiming(mc);
+        // Has to run every tick or old clicks would all go off the next time you aim
+        boolean[] pressed = new boolean[MOVE_SLOTS];
+        for (int slot = 0; slot < MOVE_SLOTS; slot++) pressed[slot] = wasMovePressed(mc, slot);
         if (!aiming) {
-            target = -1;
+            targetId = -1;
             monitor = null;
             moves = List.of();
             return;
         }
-        Optional<UUID> chosen = selected();
-        if (!wasAiming || ++aimTicks % REFRESH == 0 || !chosen.equals(lastSelected)) {
-            lastSelected = chosen;
+        // The move keys would swap your hotbar slot too
+        for (KeyMapping hotbar : mc.options.keyHotbarSlots) {
+            if (MOVE_KEYS.stream().anyMatch(hotbar::same)) consumeClicks(hotbar);
+        }
+
+        Optional<UUID> selectedId = getSelectedId();
+        aimTicks++;
+        if (!wasAiming || aimTicks >= ASK_TICKS || !selectedId.equals(lastSelectedId)) {
+            lastSelectedId = selectedId;
             aimTicks = 0;
-            if (ClientPlayNetworking.canSend(QuickBattles.Aim.TYPE)) {
-                ClientPlayNetworking.send(new QuickBattles.Aim(chosen));
-            }
+            QuickBattleHud.updateMoneyCorner();
+            if (ClientPlayNetworking.canSend(QuickBattlePackets.Aim.TYPE)) ClientPlayNetworking.send(new QuickBattlePackets.Aim(selectedId));
         }
-        monitor = aimedMonitor(mc);
-        target = monitor != null ? -1 : pick(mc);
-        for (int slot = 0; slot < 4; slot++) {
-            if (!fired[slot] || target < 0 && monitor == null || !usable(slot)) continue;
-            if (!ClientPlayNetworking.canSend(QuickBattles.Payload.TYPE)) continue;
-            if (monitor != null) {
-                ClientPlayNetworking.send(new QuickBattles.Strike(monitor, slot, contact(mc, slot), chosen, runs(mc)));
-            } else {
-                ClientPlayNetworking.send(new QuickBattles.Payload(target, slot, contact(mc, slot), chosen, runs(mc)));
-            }
-            cooldowns[slot] = QuickBattles.cooldown(Moves.getByName(moves.get(slot).name()));
-            busy = true;
+        monitor = findAimedMonitor(mc);
+        targetId = monitor != null ? -1 : findTarget(mc);
+        if (!canAttack()) return;
+        PokemonEntity pokemon = findAttacker(mc);
+        for (int slot = 0; slot < MOVE_SLOTS; slot++) {
+            if (pressed[slot] && isUsable(slot)) attack(pokemon, slot, selectedId);
         }
     }
 
-    private static boolean pressed(Minecraft mc, int slot) {
-        KeyMapping key = MOVE_KEYS[slot];
-        boolean clicked = false;
-        while (key.consumeClick()) clicked = true;
-        boolean down = mc.screen == null && isDown(mc, KeyBindingHelper.getBoundKeyOf(key));
-        boolean justPressed = down && !moveDown[slot];
-        moveDown[slot] = down;
-        return clicked || justPressed;
+    private static void attack(PokemonEntity pokemon, int slot, Optional<UUID> selectedId) {
+        if (!ClientPlayNetworking.canSend(QuickBattlePackets.BallAttack.TYPE)) return;
+        MoveTemplate move = getMove(slot);
+        int contactTicks = getContactTicks(pokemon, move);
+        boolean canRun = canRun(pokemon);
+        if (monitor == null) {
+            ClientPlayNetworking.send(new QuickBattlePackets.BallAttack(targetId, slot, contactTicks, selectedId, canRun));
+        } else {
+            ClientPlayNetworking.send(new QuickBattlePackets.MonitorAttack(monitor, slot, contactTicks, selectedId, canRun));
+        }
+        cooldowns[slot] = QuickBattles.getCooldown(move);
+        busy = true;
     }
 
-    private static boolean isDown(Minecraft mc, InputConstants.Key key) {
+    private static void updateAiming(Minecraft mc) {
+        boolean sharesKey = TARGET_KEY.same(mc.options.keyPickItem);
+        boolean clicked = consumeClicks(TARGET_KEY) + (sharesKey ? consumeClicks(mc.options.keyPickItem) : 0) > 0;
+        boolean held = isKeyDown(mc, TARGET_KEY);
+        boolean pressed = clicked || held && !targetWasDown && mc.screen == null;
+        targetWasDown = held;
+        boolean ready = (pressed || held && holding) && mc.player != null && mc.level != null && mc.screen == null
+                && CobblemonClient.INSTANCE.getBattle() == null && findAttacker(mc) != null;
+        if (pressed) {
+            boolean onBlock = mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK;
+            holding = ready && (!onBlock || findTarget(mc) >= 0 || findAimedMonitor(mc) != null);
+            if (sharesKey && clicked && !holding) ((MinecraftAccessor) mc).hyperspace_wormholes$pickBlock();
+        }
+        holding &= held;
+        aiming = ready && holding;
+    }
+
+    private static int consumeClicks(KeyMapping key) {
+        int clicks = 0;
+        while (key.consumeClick()) clicks++;
+        return clicks;
+    }
+
+    // Shared keys sometimes miss their clicks
+    private static boolean wasMovePressed(Minecraft mc, int slot) {
+        boolean clicked = consumeClicks(MOVE_KEYS.get(slot)) > 0;
+        boolean wasDown = moveWasDown[slot];
+        moveWasDown[slot] = mc.screen == null && isKeyDown(mc, MOVE_KEYS.get(slot));
+        return clicked || moveWasDown[slot] && !wasDown;
+    }
+
+    private static boolean isKeyDown(Minecraft mc, KeyMapping mapping) {
+        InputConstants.Key key = KeyBindingHelper.getBoundKeyOf(mapping);
         long window = mc.getWindow().getWindow();
         if (key.getType() == InputConstants.Type.MOUSE) return GLFW.glfwGetMouseButton(window, key.getValue()) == GLFW.GLFW_PRESS;
         return key.getType() == InputConstants.Type.KEYSYM && key.getValue() >= 0 && InputConstants.isKeyDown(window, key.getValue());
     }
 
-    private static int contact(Minecraft mc, int slot) {
-        PokemonEntity pokemon = commander(mc);
-        MoveTemplate move = Moves.getByName(moves.get(slot).name());
-        if (pokemon == null || move == null) return -1;
+    private static int getContactTicks(PokemonEntity pokemon, MoveTemplate move) {
         String species = pokemon.getPokemon().getSpecies().getResourceIdentifier().getPath();
-        boolean physical = move.getDamageCategory() == DamageCategories.INSTANCE.getPHYSICAL();
-        for (String name : QuickBattles.animations(move.getName(), physical)) {
+        for (String name : MoveTimeline.getAnimations(move.getName(), QuickBattles.isPhysical(move))) {
             BedrockAnimation animation = BedrockAnimationRepository.INSTANCE.getAnimationOrNull(species,
                     "animation." + species + "." + name);
-            if (animation != null) return Math.max(1, (int) Math.round(animation.getAnimationLength() * 20 * CONTACT_AT));
+            if (animation != null) return Math.max(1, (int) Math.round(animation.getAnimationLength() * 20 * 0.5));
         }
         return -1;
     }
 
-    private static boolean runs(Minecraft mc) {
-        PokemonEntity pokemon = commander(mc);
-        if (pokemon == null || !(pokemon.getDelegate() instanceof PosableState state)) return false;
+    private static boolean canRun(PokemonEntity pokemon) {
+        if (!(pokemon.getDelegate() instanceof PosableState state)) return false;
         try {
-            PosableModel model = VaryingModelRepository.INSTANCE.getPoser(pokemon.getPokemon().getSpecies().getResourceIdentifier(), state);
-            for (String pose : model.getPoses().keySet()) {
-                String name = pose.toLowerCase(Locale.ROOT);
-                if (!name.contains("ride") && (name.contains("run") || name.contains("sprint"))) return true;
-            }
+            return VaryingModelRepository.INSTANCE.getPoser(pokemon.getPokemon().getSpecies().getResourceIdentifier(), state)
+                    .getPoses().keySet()
+                    .stream().map(pose -> pose.toLowerCase(Locale.ROOT))
+                    .anyMatch(pose -> !pose.contains("ride") && (pose.contains("run") || pose.contains("sprint")));
         } catch (RuntimeException e) {
             return false;
         }
-        return false;
     }
 
-    private static boolean usable(int slot) {
-        if (slot >= moves.size()) return false;
-        MoveTemplate move = Moves.getByName(moves.get(slot).name());
-        return !busy && move != null && QuickBattles.quickUsable(move) && moves.get(slot).pp() > 0 && cooldowns[slot] <= 0;
+    static MoveTemplate getMove(int slot) {
+        return Moves.getByName(moves.get(slot).name());
     }
 
-    private static void render(GuiGraphics graphics, DeltaTracker delta) {
-        if (!aiming || target < 0 && monitor == null || moves.isEmpty()) return;
-        Minecraft mc = Minecraft.getInstance();
-        int left = graphics.guiWidth() - MARGIN - 2 * TILE_WIDTH - GAP;
-        int top = graphics.guiHeight() - MARGIN - 2 * TILE_HEIGHT - ROW_GAP - (moneyBottomRight() ? MONEY_CLEARANCE : 0);
-        RenderSystem.enableBlend();
-        for (int slot = 0; slot < Math.min(4, moves.size()); slot++) {
-            QuickBattles.MoveInfo info = moves.get(slot);
-            MoveTemplate move = Moves.getByName(info.name());
-            if (move == null) continue;
-            int x = left + slot % 2 * (TILE_WIDTH + GAP);
-            int y = top + slot / 2 * (TILE_HEIGHT + ROW_GAP);
-            boolean usable = usable(slot);
-            float alpha = usable ? 1f : 0.5f;
-            int hue = move.getElementalType().getHue();
-            graphics.setColor((hue >> 16 & 255) / 255f, (hue >> 8 & 255) / 255f, (hue & 255) / 255f, alpha);
-            graphics.blit(TILE, x, y, 0, usable ? 0 : TILE_HEIGHT, TILE_WIDTH, TILE_HEIGHT, TILE_WIDTH, TILE_HEIGHT * 2);
-            graphics.setColor(1f, 1f, 1f, alpha);
-            graphics.blit(TILE_OVERLAY, x, y, 0, 0, TILE_WIDTH, TILE_HEIGHT, TILE_WIDTH, TILE_HEIGHT);
-            graphics.setColor(1f, 1f, 1f, 1f);
-            new TypeIcon(x - ICON_SIZE / 2, y + 3, move.getElementalType(), null, false, false, 15f, 7.5f, alpha).render(graphics);
-            MutableComponent right = cooldowns[slot] > 0
-                    ? Component.literal((cooldowns[slot] + 19) / 20 + "s").withStyle(ChatFormatting.RED)
-                    : large(Component.literal(info.pp() + "/" + info.maxPp())).withStyle(s -> s.withBold(true));
-            int room = TILE_WIDTH - 12 - 6;
-            int secondRoom = Math.min(room - mc.font.width(right) - NAME_GAP, COLOURED_BOTTOM_END - 12);
-            MutableComponent name = large(move.getDisplayName().copy()).withStyle(s -> s.withBold(true));
-            MoveNames.draw(graphics, mc.font, name, x + 12, y + 2, room, secondRoom, 0xFFFFFF);
-            graphics.drawString(mc.font, right, x + TILE_WIDTH - 6 - mc.font.width(right), y + 13, 0xFFFFFF, true);
-            Component key = MOVE_KEYS[slot].getTranslatedKeyMessage();
-            graphics.drawString(mc.font, key, x - mc.font.width(key) / 2, y + 3 - mc.font.lineHeight, 0xFFFFFF, true);
-        }
-        RenderSystem.disableBlend();
+    static boolean isUsable(int slot) {
+        return !busy && slot < moves.size() && getMove(slot) != null && QuickBattles.canUseQuickly(getMove(slot))
+                && moves.get(slot).pp() > 0 && cooldowns[slot] <= 0;
     }
 
-    private static MutableComponent large(MutableComponent text) {
-        return text.withStyle(s -> s.withFont(CobblemonResources.INSTANCE.getDEFAULT_LARGE()));
-    }
-
-    private static void renderTarget(WorldRenderContext context) {
-        Minecraft mc = Minecraft.getInstance();
-        Entity aimed = target < 0 || mc.level == null ? null : mc.level.getEntity(target);
-        if (monitor == null && !(aimed instanceof PokemonEntity)) return;
-        float partial = context.tickCounter().getGameTimeDeltaPartialTick(false);
-        Vec3 cam = context.camera().getPosition();
-        Vec3 at = monitor != null ? Vec3.atCenterOf(monitor) : aimed.getPosition(partial).add(0, aimed.getBbHeight() / 2, 0);
-        MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
-        Matrix4fStack view = RenderSystem.getModelViewStack();
-        view.pushMatrix();
-        view.set(context.positionMatrix());
-        RenderSystem.applyModelViewMatrix();
-        PoseStack pose = new PoseStack();
-        pose.translate(at.x - cam.x, at.y - cam.y, at.z - cam.z);
-        float radius = monitor != null ? MONITOR_MARKER : Math.max(aimed.getBbWidth(), aimed.getBbHeight()) * 0.6f + 0.2f;
-        FloatingBallRenderer.target(pose, buffers, mc.getEntityRenderDispatcher().cameraOrientation(), (float) at.distanceTo(cam), radius,
-                mc.level.getGameTime() + partial);
-        buffers.endBatch(RenderType.debugQuads());
-        view.popMatrix();
-        RenderSystem.applyModelViewMatrix();
-    }
-
-    private static boolean moneyBottomRight() {
-        try {
-            if (moneyPosition == null) {
-                Class<?> client = Class.forName("fr.harmex.cobbledollars.common.client.CobbleDollarsClient");
-                Object instance = client.getField("INSTANCE").get(null);
-                Object config = client.getMethod("getConfig").invoke(instance);
-                moneyPosition = config.getClass().getMethod("getOverlayPosition");
-                moneyConfig = config;
-            }
-            return String.valueOf(moneyPosition.invoke(moneyConfig)).equalsIgnoreCase("BOTTOM_RIGHT");
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-            return false;
-        }
-    }
-
-    private static Optional<UUID> selected() {
+    private static Optional<UUID> getSelectedId() {
         ClientStorageManager storage = CobblemonClient.INSTANCE.getStorage();
-        Pokemon pokemon = storage.getParty().get(storage.getSelectedSlot());
-        return pokemon == null ? Optional.empty() : Optional.of(pokemon.getUuid());
+        return Optional.ofNullable(storage.getParty().get(storage.getSelectedSlot())).map(Pokemon::getUuid);
     }
 
-    private static PokemonEntity commander(Minecraft mc) {
-        return QuickBattles.sentOut(mc.player, selected());
+    private static PokemonEntity findAttacker(Minecraft mc) {
+        return QuickBattles.findSentOut(mc.player, getSelectedId());
     }
 
-    private static BlockPos aimedMonitor(Minecraft mc) {
+    private static @Nullable BlockPos findAimedMonitor(Minecraft mc) {
         Vec3 eye = mc.player.getEyePosition();
-        Vec3 end = eye.add(mc.player.getViewVector(1f).scale(TARGET_RANGE));
+        Vec3 end = eye.add(mc.player.getViewVector(1f).scale(RANGE));
         BlockHitResult hit = mc.level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
         if (hit.getType() != HitResult.Type.BLOCK) return null;
-        return ItemAnalyser.isMonitor(mc.level.getBlockState(hit.getBlockPos())) ? hit.getBlockPos() : null;
+        if (!ItemAnalyser.isMonitor(mc.level.getBlockState(hit.getBlockPos()))) return null;
+        return hit.getBlockPos();
     }
 
-    private static int pick(Minecraft mc) {
+    private static int findTarget(Minecraft mc) {
         Vec3 eye = mc.player.getEyePosition();
-        Vec3 look = mc.player.getViewVector(1f);
-        int best = -1;
-        double bestDot = CONE;
-        for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(TARGET_RANGE),
-                e -> e instanceof FloatingBall ball && ball.belongsTo(mc.player) || QuickBattles.wild(e))) {
+        int bestId = -1;
+        double bestDot = AIM_CONE;
+        List<Entity> targets = mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(RANGE),
+                entity -> entity instanceof FloatingBall ball && ball.belongsTo(mc.player) || QuickBattles.wild(entity));
+        for (Entity entity : targets) {
             Vec3 centre = entity.getBoundingBox().getCenter();
-            Vec3 to = centre.subtract(eye);
-            if (to.lengthSqr() > TARGET_RANGE * TARGET_RANGE) continue;
-            double dot = to.normalize().dot(look);
-            if (dot <= bestDot) continue;
-            BlockHitResult sight = mc.level.clip(new ClipContext(eye, centre, ClipContext.Block.COLLIDER,
-                    ClipContext.Fluid.NONE, mc.player));
-            if (sight.getType() != HitResult.Type.MISS) continue;
-            best = entity.getId();
+            Vec3 direction = centre.subtract(eye);
+            double dot = direction.normalize().dot(mc.player.getViewVector(1f));
+            if (direction.lengthSqr() > RANGE * RANGE || dot <= bestDot) continue;
+            ClipContext line = new ClipContext(eye, centre, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player);
+            if (mc.level.clip(line).getType() != HitResult.Type.MISS) continue;
+            bestId = entity.getId();
             bestDot = dot;
         }
-        return best;
+        return bestId;
     }
 }

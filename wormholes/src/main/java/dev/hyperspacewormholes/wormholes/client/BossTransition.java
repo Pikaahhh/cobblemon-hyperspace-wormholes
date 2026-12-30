@@ -2,21 +2,16 @@ package dev.hyperspacewormholes.wormholes.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.Mth;
-import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 
-/** Draws the screen wipes used by boss fights. */
 public final class BossTransition {
     private static final int BARS = 16;
-
-    private static @Nullable BossTransitionPayload playing;
+    private static final BossTransitionPayload NONE = new BossTransitionPayload(false, 0, 0, 0, 0, 0);
+    private static BossTransitionPayload playing = NONE;
     private static int age;
-
-    private BossTransition() {}
 
     public static void start(BossTransitionPayload payload) {
         playing = payload;
@@ -24,55 +19,54 @@ public final class BossTransition {
     }
 
     public static void tick(Minecraft mc) {
-        if (playing == null) return;
-        if (mc.level == null || ++age > playing.length() + playing.ui()) playing = null;
+        if (mc.level != null) age++;
+        if (mc.level == null || age > playing.getLength() + playing.hideUiTicks()) playing = NONE;
     }
 
     public static boolean hidesUi() {
-        return playing != null;
+        return playing != NONE;
     }
 
     public static void draw(GuiGraphics graphics, DeltaTracker delta) {
-        BossTransitionPayload payload = playing;
-        if (payload == null) return;
         float time = age + delta.getGameTimeDeltaPartialTick(false);
-        if (time >= payload.length()) return;
-        int width = graphics.guiWidth(), height = graphics.guiHeight();
+        if (time >= playing.getLength()) return;
+        int width = graphics.guiWidth();
+        int height = graphics.guiHeight();
+        // Items and text on the HUD show through the bars without this
         graphics.flush();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        if (time < payload.flash()) {
-            float phase = time / payload.flash() * 4f;
-            if ((int) phase % 2 == 0) {
-                float alpha = 1f - Math.abs(phase % 1f * 2f - 1f);
-                graphics.fill(0, 0, width, height, ((int) (alpha * 255) << 24) | 0xFFFFFF);
-            }
+        if (time < playing.flash()) {
+            drawFlash(graphics, time, width, height);
             return;
         }
-        float cover;
-        if (time < payload.black()) {
-            cover = ease((time - payload.flash()) / Math.max(1, payload.close()));
-        } else if (time < payload.black() + payload.hold()) {
-            cover = 1f;
-        } else {
-            cover = 1f - ease((time - payload.black() - payload.hold()) / Math.max(1, payload.open()));
-        }
+        float cover = getCover(time);
         if (cover <= 0f) return;
-        int across = payload.vertical() ? height : width;
-        int along = payload.vertical() ? width : height;
-        int length = Mth.ceil(across * Mth.clamp(cover, 0f, 1f));
+
+        int across = playing.vertical() ? height : width;
+        int along = playing.vertical() ? width : height;
+        int length = Mth.ceil(across * cover);
         for (int i = 0; i < BARS; i++) {
-            int from = along * i / BARS, to = along * (i + 1) / BARS;
+            int from = along * i / BARS;
+            int to = along * (i + 1) / BARS;
             int start = i % 2 == 0 ? 0 : across - length;
-            if (payload.vertical()) {
-                graphics.fill(from, start, to, start + length, 0xFF000000);
-            } else {
-                graphics.fill(start, from, start + length, to, 0xFF000000);
-            }
+            if (playing.vertical()) graphics.fill(from, start, to, start + length, 0xFF000000);
+            else graphics.fill(start, from, start + length, to, 0xFF000000);
         }
     }
 
-    private static float ease(float x) {
-        x = Mth.clamp(x, 0f, 1f);
-        return x * x * (3f - 2f * x);
+    private static void drawFlash(GuiGraphics graphics, float time, int width, int height) {
+        float quarter = time / playing.flash() * 4f;
+        if ((int) quarter % 2 != 0) return;
+        float alpha = 1f - Math.abs(quarter % 1f * 2f - 1f);
+        graphics.fill(0, 0, width, height, ((int) (alpha * 255) << 24) | 0xFFFFFF);
+    }
+
+    private static float getCover(float time) {
+        if (time < playing.getBlackTick()) {
+            return SmoothCurve.ease((time - playing.flash()) / Math.max(1, playing.close()));
+        }
+        float opening = time - playing.getBlackTick() - playing.hold();
+        if (opening < 0) return 1f;
+        return 1f - SmoothCurve.ease(opening / Math.max(1, playing.open()));
     }
 }

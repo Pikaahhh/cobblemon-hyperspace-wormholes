@@ -1,295 +1,219 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import dev.hyperspacewormholes.hyperspace.mixin.DisplayAccessor;
-import dev.hyperspacewormholes.hyperspace.mixin.TextDisplayAccessor;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.ChatFormatting;
+import java.util.*;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.event.lifecycle.v1.*;
+import net.minecraft.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.server.level.*;
+import net.minecraft.sounds.*;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-
-/** Opens, runs and closes the portals in and out of Hyperspace. */
 public class Portals {
     private static final int OPEN_TICKS = 300;
-    private static final double HEIGHT = 2.5;
-    private static final double WIDTH = 2.2;
+    private static final int COOLDOWN_TICKS = 40;
+    private static final double HEIGHT = 2.5, WIDTH = 2.2;
     private static final double LIFT = 0.25;
-    private static final String TAG = "hyperspace_wormholes_portal";
+    private static final String LABEL_TAG = "hyperspace_wormholes_portal";
 
     private static final List<Entry> entries = new ArrayList<>();
-    private static final Map<Integer, Return> returns = new HashMap<>();
+    private static final Map<Integer, ReturnPortal> returnPortals = new HashMap<>();
     private static final Map<UUID, Integer> cooldowns = new HashMap<>();
-    private static final Set<UUID> ours = new HashSet<>();
-    private static int age;
+    private static int ticks;
 
     public static class Entry {
         ServerLevel level;
         Vec3 base, normal;
         int ticksLeft = OPEN_TICKS;
-        int stars, rarity, shiny, seconds, island;
+        int endsAt = -1; // When the trip ends, -1 until the first player goes in
+        int stars;
+        int rarity;
+        int shinyRolls;
+        int seconds;
+        int island;
         List<String> types;
         String legendary, mega;
-        float legendaryChance, alphaChance, legendaryShiny, legendaryAlpha;
-        DonutPowers powers = DonutPowers.NONE;
+        float legendaryChance;
+        float alphaChance;
+        float legendaryShinyChance;
+        float legendaryAlphaChance;
+        DonutPowers powers;
         long poolSeed;
-        int endsAt = -1;
-        boolean splice, hoopa;
-        UUID opener;
+        boolean splice;
+        boolean hoopa;
+        UUID openedBy;
         Rift rift;
         Display.TextDisplay label;
-        final Set<UUID> entered = new HashSet<>();
+        final Set<UUID> enteredPlayers = new HashSet<>();
     }
 
-    private record Return(Vec3 base, Vec3 normal, Rift rift) {
-    }
+    private record ReturnPortal(Vec3 base, Vec3 normal, Rift rift) {}
 
     public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(Portals::tick);
-        ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-            if (entity.getTags().contains(TAG) && !ours.contains(entity.getUUID())) entity.discard();
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            entries.clear();
+            returnPortals.clear();
         });
-    }
-
-    private static Vec3 facing(ServerPlayer player) {
-        Vec3 look = player.getLookAngle();
-        Vec3 normal = new Vec3(look.x, 0, look.z);
-        return normal.lengthSqr() < 1.0E-4 ? Vec3.directionFromRotation(0, player.getYRot()) : normal.normalize();
-    }
-
-    public static boolean grounded(ServerPlayer player) {
-        return grounded(player.level(), player.position().add(facing(player).scale(2.5)));
+        ServerTickEvents.END_SERVER_TICK.register(Portals::tick);
+        Scenes.removeLeftovers(LABEL_TAG);
     }
 
     public static boolean grounded(Level level, Vec3 base) {
-        AABB below = new AABB(base.x - 0.3, base.y - 1.0, base.z - 0.3, base.x + 0.3, base.y - 1.0E-3, base.z + 0.3);
-        return !level.noCollision(below);
-    }
-
-    public static boolean openAt(ServerLevel level, Vec3 base) {
-        for (Entry portal : entries) {
-            if (portal.level == level && portal.base.distanceToSqr(base) < 1
-                    && !portal.rift.isRemoved() && portal.rift.ends() == 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public static boolean opening(int island) {
-        for (Entry portal : entries) {
-            if (portal.island == island) return true;
-        }
-        return false;
-    }
-
-    public static boolean fits(ServerPlayer player) {
-        Vec3 normal = facing(player);
-        return fits(player.level(), player.position().add(normal.scale(2.5)), normal);
+        return !level.noCollision(new AABB(base.add(-0.3, -1, -0.3), base.add(0.3, -1.0E-3, 0.3)));
     }
 
     public static boolean fits(Level level, Vec3 portalBase, Vec3 normal) {
         Vec3 base = portalBase.add(0, LIFT, 0);
         Vec3 side = new Vec3(-normal.z, 0, normal.x).scale(WIDTH / 2);
-        AABB box = new AABB(base.add(side).add(normal.scale(0.2)), base.subtract(side).subtract(normal.scale(0.2)).add(0, HEIGHT, 0));
-        return level.noCollision(box);
+        return level.noCollision(new AABB(base.add(side).add(normal.scale(0.2)),
+                base.subtract(side).subtract(normal.scale(0.2)).add(0, HEIGHT, 0)));
     }
 
-    public static boolean open(ServerPlayer player, ItemStack stack) {
-        Vec3 normal = facing(player);
-        return open(player, stack, player.position().add(normal.scale(2.5)), normal, DonutBoosts.stars(stack),
-                DonutBoosts.types(stack), DonutBoosts.seconds(stack), null, null);
+    public static boolean isOpenAt(ServerLevel level, Vec3 base) {
+        return entries.stream().anyMatch(portal -> portal.level == level && portal.base.distanceToSqr(base) < 1
+                && !portal.rift.isRemoved() && portal.rift.getEndTime() == 0);
     }
 
-    public static boolean open(ServerPlayer player, ItemStack stack, Vec3 base, Vec3 normal, int stars, List<String> types, int seconds,
-                               String legendary, String mega) {
-        return open(player, stack, base, normal, stars, types, seconds, legendary, mega, false, false);
+    public static boolean hasPortalTo(int island) {
+        return entries.stream().anyMatch(portal -> portal.island == island);
     }
 
-    public static boolean splice(ServerPlayer player, Vec3 base, Vec3 normal, int stars, List<String> types, int seconds, boolean hoopa,
-                                 String legendary, String mega) {
-        return open(player, ItemStack.EMPTY, base, normal, stars, types, seconds, legendary, mega, true, hoopa);
-    }
-
-    private static boolean open(ServerPlayer player, ItemStack stack, Vec3 base, Vec3 normal, int stars, List<String> types, int seconds,
-                                String legendary, String mega, boolean splice, boolean hoopa) {
+    static boolean open(ServerPlayer player, ItemStack donut, Vec3 base, Vec3 normal, int stars, List<String> types, int seconds,
+                        String legendary, String mega, boolean splice, boolean hoopa) {
         ServerLevel level = player.serverLevel();
+        RandomSource random = player.getRandom();
         Entry portal = new Entry();
         portal.level = level;
         portal.normal = normal;
         portal.base = base;
         portal.stars = stars;
-        portal.rarity = DonutBoosts.rarity(stack);
-        portal.shiny = DonutBoosts.shinyRolls(stack);
+        portal.rarity = DonutBoosts.getRarity(donut);
+        portal.shinyRolls = DonutBoosts.getShinyRolls(donut);
         portal.seconds = seconds;
         portal.splice = splice;
         portal.hoopa = hoopa;
-        portal.opener = player.getUUID();
-        boolean legends = player.server.getGameRules().getBoolean(Wormholes.ENABLE_LEGENDARY_HYPERSPACE);
+        portal.openedBy = player.getUUID();
+        portal.alphaChance = DonutBoosts.getAlphaChance(donut);
+        portal.powers = DonutPowers.of(DonutBoosts.getIngredients(donut));
+        portal.legendaryShinyChance = DonutBoosts.getLegendaryShinyChance(donut);
+        portal.legendaryAlphaChance = DonutBoosts.getLegendaryAlphaChance(donut);
         if (!hoopa) {
-            portal.legendary = legendary != null ? legendary : DonutBoosts.legendary(stack);
-            portal.mega = mega != null ? mega : DonutBoosts.mega(stack);
-            if (legends) portal.legendaryChance = DonutBoosts.legendaryChance(stack, stars);
+            portal.legendary = legendary != null ? legendary : DonutBoosts.getLegendary(donut);
+            portal.mega = mega != null ? mega : DonutBoosts.getMega(donut);
+            boolean legendariesEnabled = player.server.getGameRules().getBoolean(Wormholes.ENABLE_LEGENDARY_HYPERSPACE);
+            if (legendariesEnabled) portal.legendaryChance = DonutBoosts.getLegendaryChance(stars);
         }
-        if (portal.legendary == null && player.getRandom().nextFloat() < portal.legendaryChance) {
-            portal.legendary = DonutBoosts.RANDOM;
-        }
-        portal.alphaChance = DonutBoosts.alphaChance(stack);
-        portal.powers = DonutPowers.of(DonutBoosts.ids(stack));
-        portal.poolSeed = Distortions.poolSeed(level, base, player.getRandom());
-        portal.legendaryShiny = DonutBoosts.legendaryShiny(stack);
-        portal.legendaryAlpha = DonutBoosts.legendaryAlpha(stack);
-        portal.types = new ArrayList<>(types);
-        if (portal.types.isEmpty()) {
-            portal.types = List.of(DonutBoosts.TYPES.get(player.getRandom().nextInt(DonutBoosts.TYPES.size())));
-        }
+
+        if (portal.legendary == null && random.nextFloat() < portal.legendaryChance) portal.legendary = DonutBoosts.RANDOM;
+        portal.poolSeed = Distortions.getPoolSeed(level, base, random);
+        portal.types = types.isEmpty() ? List.of(Util.getRandom(DonutBerries.TYPES, random)) : List.copyOf(types);
         if (DonutBoosts.RANDOM.equals(portal.legendary)) {
-            Spawns.Listed legend = Spawns.pickLegendary(portal.types, player, player.getRandom());
-            if (legend != null) portal.legendary = legend.name();
+            SpawnEntry legend = LegendaryPool.pick(portal.types, player, random);
+            if (legend != null) portal.legendary = legend.getName();
         }
+
         Set<Integer> busy = new HashSet<>();
         for (WorldData.Trip trip : WorldData.get(player.server).trips.values()) busy.add(trip.island);
-        for (Entry open : entries) busy.add(open.island);
-        ServerLevel hyperspace = player.server.getLevel(Hyperspace.HYPERSPACE);
-        portal.island = Zones.build(player, hyperspace, level, portal.base, portal.normal, busy, hoopa);
+        for (Entry other : entries) busy.add(other.island);
+        portal.island = Zones.build(player, base, normal, busy, hoopa);
         if (portal.island < 0) return false;
-        portal.rift = Rift.portal(level, portal.base, portal.normal, splice);
 
-        portal.label = EntityType.TEXT_DISPLAY.create(level);
-        portal.label.setPos(portal.base.x, portal.base.y + LIFT + HEIGHT + 0.35, portal.base.z);
-        ((DisplayAccessor) portal.label).hyperspace_wormholes$setBillboard(Display.BillboardConstraints.CENTER);
-        setLabel(portal);
-        add(level, portal.label);
+        portal.rift = Rift.spawnPortal(level, base, normal, splice);
+        portal.label = new Display.TextDisplay(EntityType.TEXT_DISPLAY, level);
+        portal.label.setPos(base.x, base.y + LIFT + HEIGHT + 0.35, base.z);
+        portal.label.setBillboardConstraints(Display.BillboardConstraints.CENTER);
+        updateLabel(portal);
+        Scenes.spawn(level, portal.label, LABEL_TAG);
         entries.add(portal);
         return true;
     }
 
     private static void tick(MinecraftServer server) {
-        age++;
-        cooldowns.replaceAll((id, ticks) -> ticks - 1);
-        cooldowns.values().removeIf(ticks -> ticks <= 0);
-
-        Iterator<Entry> it = entries.iterator();
-        while (it.hasNext()) {
-            Entry portal = it.next();
-            portal.ticksLeft--;
-            if (age % 80 == 0) hum(portal.level, portal.base);
-            if (portal.ticksLeft % 20 == 0) setLabel(portal);
-
-            List<ServerPlayer> near = new ArrayList<>(portal.level.players());
-            near.sort((a, b) -> Boolean.compare(!a.getUUID().equals(portal.opener), !b.getUUID().equals(portal.opener)));
-            for (ServerPlayer player : near) {
-                if (player.isSpectator() || portal.entered.contains(player.getUUID())) continue;
-                if (cooldowns.containsKey(player.getUUID())) continue;
-                if (portal.rift.open() && inside(portal.base, portal.normal, player) && Trips.enter(player, portal)) {
-                    portal.entered.add(player.getUUID());
-                    cooldowns.put(player.getUUID(), 40);
-                }
-            }
-
-            if (portal.ticksLeft <= 0) {
-                if (!LostItems.takeOver(portal.level, portal.base, portal.rift)) portal.rift.end();
-                remove(portal.label);
-                it.remove();
-                Trips.ended(server, portal.island);
-            }
-        }
-
+        ticks++;
+        cooldowns.replaceAll((id, left) -> left - 1);
+        cooldowns.values().removeIf(left -> left <= 0);
+        for (Entry portal : List.copyOf(entries)) tickEntrance(server, portal);
         ServerLevel hyperspace = server.getLevel(Hyperspace.HYPERSPACE);
-        if (hyperspace == null) return;
-        WorldData data = WorldData.get(server);
+        if (hyperspace != null) tickExits(hyperspace, WorldData.get(server).trips);
+    }
 
-        Set<Integer> occupied = new HashSet<>();
-        for (ServerPlayer player : hyperspace.players()) {
-            WorldData.Trip trip = data.trips.get(player.getUUID());
-            if (trip != null && Zones.isZone(trip.island)) occupied.add(trip.island);
+    private static void tickEntrance(MinecraftServer server, Entry portal) {
+        portal.ticksLeft--;
+        if (ticks % 80 == 0) playHum(portal.level, portal.base);
+        if (portal.ticksLeft % 20 == 0) updateLabel(portal);
+        List<ServerPlayer> players = new ArrayList<>(portal.level.players());
+        players.sort(Comparator.comparing(player -> !player.getUUID().equals(portal.openedBy)));
+        for (ServerPlayer player : players) {
+            UUID id = player.getUUID();
+            if (player.isSpectator() || portal.enteredPlayers.contains(id) || cooldowns.containsKey(id)) continue;
+            if (!portal.rift.isOpen() || !isInside(portal.base, portal.normal, player) || !Trips.enter(player, portal)) continue;
+            portal.enteredPlayers.add(id);
+            cooldowns.put(id, COOLDOWN_TICKS);
         }
-        returns.entrySet().removeIf(entry -> {
+
+        if (portal.ticksLeft > 0) return;
+        if (!LostItems.takeOverRift(portal.level, portal.base, portal.rift)) portal.rift.end();
+        Scenes.remove(portal.label);
+        // The label comes back as a new entity when its chunk reloads
+        if (portal.level.getEntity(portal.label.getUUID()) instanceof Display.TextDisplay label) label.discard();
+        entries.remove(portal);
+        Trips.closeIslandIfEmpty(server, portal.island);
+    }
+
+    private static void tickExits(ServerLevel hyperspace, Map<UUID, WorldData.Trip> trips) {
+        List<ServerPlayer> visitors = hyperspace.getPlayers(player -> trips.containsKey(player.getUUID()));
+        Set<Integer> occupied = visitors.stream().map(player -> trips.get(player.getUUID()).island).filter(Zones::isZone)
+                .collect(Collectors.toSet());
+        returnPortals.entrySet().removeIf(entry -> {
             if (occupied.contains(entry.getKey())) return false;
-            entry.getValue().rift().end();
+            entry.getValue().rift.end();
             return true;
         });
         for (int island : occupied) {
-            Return portal = returns.computeIfAbsent(island, id -> {
-                Zones.Zone zone = Zones.get(id);
-                Vec3 base = new Vec3(zone.rx, zone.ry, zone.rz);
-                Vec3 normal = new Vec3(zone.nx, 0, zone.nz);
-                boolean splice = !HoopaEvent.held(id)
-                        && data.trips.values().stream().anyMatch(trip -> trip.island == id && trip.splice);
-                return new Return(base, normal, Rift.portal(hyperspace, base, normal, splice));
-            });
-            portal.rift().lock(HoopaEvent.locked(island));
+            ReturnPortal portal = returnPortals.computeIfAbsent(island, id -> openReturnPortal(hyperspace, id, trips));
+            portal.rift.setLocked(HoopaEvent.isPortalLocked(island));
         }
+        if (ticks % 80 == 40) returnPortals.values().forEach(portal -> playHum(hyperspace, portal.base));
 
-        for (Return portal : returns.values()) {
-            if (age % 80 == 40) hum(hyperspace, portal.base);
-        }
-        for (ServerPlayer player : new ArrayList<>(hyperspace.players())) {
+        for (ServerPlayer player : visitors) {
             if (cooldowns.containsKey(player.getUUID())) continue;
-            WorldData.Trip trip = data.trips.get(player.getUUID());
-            if (trip == null) continue;
-            Return portal = returns.get(trip.island);
-            boolean inPortal = portal != null && !HoopaEvent.locked(trip.island) && inside(portal.base, portal.normal, player);
-            if (!Trips.fresh(player, inPortal) && inPortal) {
-                cooldowns.put(player.getUUID(), 40);
-                Trips.exit(player);
-            }
+            int island = trips.get(player.getUUID()).island;
+            ReturnPortal portal = returnPortals.get(island);
+            boolean inPortal = portal != null && !HoopaEvent.isPortalLocked(island) && isInside(portal.base, portal.normal, player);
+            if (Trips.isInArrivalPortal(player, inPortal) || !inPortal) continue;
+            cooldowns.put(player.getUUID(), COOLDOWN_TICKS);
+            Trips.leave(player, true);
         }
     }
 
-    private static void add(ServerLevel level, Entity entity) {
-        entity.addTag(TAG);
-        ours.add(entity.getUUID());
-        level.addFreshEntity(entity);
+    private static ReturnPortal openReturnPortal(ServerLevel hyperspace, int island, Map<UUID, WorldData.Trip> trips) {
+        Zones.Zone zone = Zones.get(island);
+        Vec3 base = zone.getPortalPos();
+        Vec3 normal = zone.getPortalNormal();
+        boolean splice = trips.values().stream().anyMatch(trip -> trip.island == island && trip.splice);
+        if (HoopaEvent.isRunning(island)) splice = false;
+        return new ReturnPortal(base, normal, Rift.spawnPortal(hyperspace, base, normal, splice));
     }
 
-    private static Entity loadedCopy(Entity entity) {
-        if (!entity.isRemoved() || !(entity.level() instanceof ServerLevel level)) return entity;
-        Entity found = level.getEntity(entity.getUUID());
-        return found != null && found.getClass() == entity.getClass() ? found : entity;
-    }
-
-    private static void remove(Entity entity) {
-        ours.remove(entity.getUUID());
-        entity.discard();
-        loadedCopy(entity).discard();
-    }
-
-    private static void hum(ServerLevel level, Vec3 base) {
+    private static void playHum(ServerLevel level, Vec3 base) {
         float pitch = 0.8f + level.getRandom().nextFloat() * 0.4f;
         level.playSound(null, base.x, base.y + LIFT + HEIGHT / 2, base.z, SoundEvents.PORTAL_AMBIENT, SoundSource.BLOCKS, 0.5f, pitch);
     }
 
-    private static void setLabel(Entry portal) {
-        int seconds = (portal.ticksLeft + 19) / 20;
-        ((TextDisplayAccessor) portal.label).hyperspace_wormholes$setText(
-                Component.literal("Closes in " + seconds + "s").withStyle(ChatFormatting.GOLD));
+    private static void updateLabel(Entry portal) {
+        portal.label.setText(Component.literal("Closes in " + (portal.ticksLeft + 19) / 20 + "s").withStyle(ChatFormatting.GOLD));
     }
 
-    private static boolean inside(Vec3 base, Vec3 normal, ServerPlayer player) {
+    private static boolean isInside(Vec3 base, Vec3 normal, ServerPlayer player) {
         Vec3 offset = player.position().subtract(base);
-        double along = offset.x * normal.x + offset.z * normal.z;
-        double side = -offset.x * normal.z + offset.z * normal.x;
-        return Math.abs(along) < 0.5 && Math.abs(side) < WIDTH / 2 && offset.y > -0.6 && offset.y < HEIGHT - 0.5;
+        double forward = offset.x * normal.x + offset.z * normal.z;
+        double sideways = -offset.x * normal.z + offset.z * normal.x;
+        return Math.abs(forward) < 0.5 && Math.abs(sideways) < WIDTH / 2 && offset.y > -0.6 && offset.y < HEIGHT - 0.5;
     }
 }

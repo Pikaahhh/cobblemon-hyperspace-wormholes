@@ -1,223 +1,126 @@
 package dev.hyperspacewormholes.wormholes;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.*;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
-import dev.hyperspacewormholes.wormholes.ride.UltraWarpRide;
-import dev.hyperspacewormholes.wormholes.ride.WormholeDestinations;
-import dev.hyperspacewormholes.wormholes.ride.WormholeOrder;
-import dev.hyperspacewormholes.wormholes.ride.WormholePokemon;
-import dev.hyperspacewormholes.wormholes.ride.WormholeSounds;
-import dev.hyperspacewormholes.wormholes.ride.WormholeType;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
+import dev.hyperspacewormholes.wormholes.ride.*;
+import java.util.*;
+import net.minecraft.commands.*;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
+import net.minecraft.server.level.*;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-/** The /wormhole commands. */
 public final class WormholeCommand {
+    private static final int SPAWN_DISTANCE = 12;
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("wormhole")
-                .then(Commands.literal("create").requires(src -> src.hasPermission(2))
-                        .executes(ctx -> create(ctx, null))
-                        .then(Commands.argument("destination", new WormholeOrder.Argument())
-                                .executes(ctx -> create(ctx, ctx.getArgument("destination", WormholeOrder.class)))))
-                .then(Commands.literal("clearCooldown").requires(src -> src.hasPermission(2))
-                        .executes(WormholeCommand::clearCooldown))
-                .then(Commands.literal("pity").requires(src -> src.hasPermission(2))
-                        .executes(WormholeCommand::showPity)
-                        .then(Commands.literal("set")
-                                .executes(ctx -> {
-                                    ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.pity_needed"));
-                                    return 0;
-                                })
-                                .then(Commands.argument("amount", IntegerArgumentType.integer())
-                                        .executes(ctx -> setPity(ctx, IntegerArgumentType.getInteger(ctx, "amount")))))
-                        .then(Commands.literal("clear").executes(WormholeCommand::clearPity)))
-                .then(Commands.literal("bossCleared").requires(src -> src.hasPermission(2))
-                        .then(Commands.argument("cleared", BoolArgumentType.bool())
-                                .executes(ctx -> bossCleared(ctx, null))
-                                .then(Commands.argument("targets", EntityArgument.players())
-                                        .executes(ctx -> bossCleared(ctx, EntityArgument.getPlayers(ctx, "targets"))))))
-                .then(Commands.literal("unstuck").executes(WormholeCommand::unstuck)));
-        if (Wormholes.TEST_COMMANDS) {
-            dispatcher.register(Commands.literal("wormholetest").requires(src -> src.hasPermission(2))
-                    .then(Commands.literal("poolroll")
-                            .then(Commands.argument("world", StringArgumentType.word())
-                                    .then(Commands.argument("rings", IntegerArgumentType.integer(0, 3))
-                                            .then(Commands.argument("count", IntegerArgumentType.integer(1, 10000))
-                                                    .executes(WormholeCommand::poolRoll)))))
-                    .then(Commands.literal("machineroll")
-                            .then(Commands.argument("type", StringArgumentType.word())
-                                    .then(Commands.argument("count", IntegerArgumentType.integer(1, 10000))
-                                            .executes(WormholeCommand::machineRoll)))));
-        }
+                .then(createCreateNode())
+                .then(createAdminNode("clearCooldown").executes(WormholeCommand::clearCooldown))
+                .then(createPityNode())
+                .then(createBossClearedNode())
+                .then(Commands.literal("unstuck").executes(WormholeCommand::unstick)));
     }
 
-    private static int machineRoll(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        ServerPlayer player = ctx.getSource().getPlayerOrException();
-        String type = StringArgumentType.getString(ctx, "type");
-        int count = IntegerArgumentType.getInteger(ctx, "count");
-        Map<String, Integer> tally = new TreeMap<>();
-        int minLevel = Integer.MAX_VALUE, maxLevel = 0;
-        for (int i = 0; i < count; i++) {
-            String spawned = WormholePokemon.regularOfType(type, player.getRandom(), player);
-            Matcher matcher = spawned == null ? null : Pattern.compile("species=(\\S+).* level=(\\d+)").matcher(spawned);
-            if (matcher == null || !matcher.find()) {
-                tally.merge("(none)", 1, Integer::sum);
-                continue;
-            }
-            tally.merge(matcher.group(1), 1, Integer::sum);
-            int level = Integer.parseInt(matcher.group(2));
-            minLevel = Math.min(minLevel, level);
-            maxLevel = Math.max(maxLevel, level);
-        }
-        String line = "[machineroll] " + type + " n=" + count + " levels=" + minLevel + "-" + maxLevel + " " + tally;
-        Wormholes.LOGGER.debug(line);
-        ctx.getSource().sendSuccess(() -> Component.literal(line), false);
-        return 1;
+    private static LiteralArgumentBuilder<CommandSourceStack> createCreateNode() {
+        return createAdminNode("create").executes(ctx -> createWormhole(ctx, null))
+                .then(Commands.argument("destination", new WormholeOrder.Argument())
+                        .executes(ctx -> createWormhole(ctx, ctx.getArgument("destination", WormholeOrder.class))));
     }
 
-    private static int poolRoll(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        ServerPlayer player = ctx.getSource().getPlayerOrException();
-        String name = StringArgumentType.getString(ctx, "world");
-        int rings = IntegerArgumentType.getInteger(ctx, "rings"), count = IntegerArgumentType.getInteger(ctx, "count");
-        ResourceKey<Level> world = WormholeDestinations.named(name);
-        if (world == null || !WormholeDestinations.isWilds(world)) {
-            ctx.getSource().sendFailure(Component.literal("Not a Wilds world: " + name));
-            return 0;
-        }
-        Map<String, Integer> tally = new TreeMap<>();
-        int shiny = 0, minLevel = Integer.MAX_VALUE, maxLevel = 0;
-        for (int i = 0; i < count; i++) {
-            String spawned = WormholePokemon.wilds(player.server, world, WormholeDestinations.colourOf(world), rings, 5_000,
-                    player.getRandom(), player);
-            if (spawned == null) {
-                tally.merge("(none)", 1, Integer::sum);
-                continue;
-            }
-            Matcher matcher = Pattern.compile("species=(\\S+).* level=(\\d+) shiny=(\\w+)").matcher(spawned);
-            if (!matcher.find()) continue;
-            tally.merge(matcher.group(1), 1, Integer::sum);
-            int level = Integer.parseInt(matcher.group(2));
-            minLevel = Math.min(minLevel, level);
-            maxLevel = Math.max(maxLevel, level);
-            if (matcher.group(3).equals("true")) shiny++;
-        }
-        String line = "[poolroll] " + name + " rings=" + rings + " n=" + count + " shiny=" + shiny
-                + " levels=" + minLevel + "-" + maxLevel + " " + tally;
-        Wormholes.LOGGER.debug(line);
-        ctx.getSource().sendSuccess(() -> Component.literal(line), false);
-        return 1;
+    private static LiteralArgumentBuilder<CommandSourceStack> createPityNode() {
+        return createAdminNode("pity").executes(ctx -> succeed(ctx, getPity(ctx), "pity", getPity(ctx)))
+                .then(Commands.literal("set").executes(ctx -> fail(ctx, "pity_needed"))
+                        .then(Commands.argument("amount", IntegerArgumentType.integer()).executes(WormholeCommand::setPity)))
+                .then(Commands.literal("clear").executes(WormholeCommand::clearPity));
     }
 
-    private static int create(CommandContext<CommandSourceStack> ctx, @Nullable WormholeOrder order) throws CommandSyntaxException {
+    private static LiteralArgumentBuilder<CommandSourceStack> createBossClearedNode() {
+        return createAdminNode("bossCleared").then(Commands.argument("cleared", BoolArgumentType.bool())
+                .executes(ctx -> setBossCleared(ctx, List.of(ctx.getSource().getPlayerOrException())))
+                .then(Commands.argument("targets", EntityArgument.players())
+                        .executes(ctx -> setBossCleared(ctx, EntityArgument.getPlayers(ctx, "targets")))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> createAdminNode(String name) {
+        return Commands.literal(name).requires(source -> source.hasPermission(2));
+    }
+
+    private static int fail(CommandContext<CommandSourceStack> ctx, String key, Object... args) {
+        ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg." + key, args));
+        return 0;
+    }
+
+    private static int succeed(CommandContext<CommandSourceStack> ctx, int result, String key, Object... args) {
+        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg." + key, args), false);
+        return result;
+    }
+
+    private static int createWormhole(CommandContext<CommandSourceStack> ctx, @Nullable WormholeOrder order) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
-        ServerLevel to = order == null ? null : player.server.getLevel(order.world());
-        if (order != null && to == null) {
-            ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.unknown_destination", order.destination()));
-            return 0;
-        }
-        if (order != null && order.pokemon() != null && !WormholePokemon.known(order.pokemon())) {
-            ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.unknown_species", order.pokemon()));
-            return 0;
-        }
         ServerLevel level = player.serverLevel();
-        Vec3 look = player.getLookAngle();
-        Vec3 flat = new Vec3(look.x, 0, look.z);
-        flat = flat.lengthSqr() < 1e-4 ? new Vec3(0, 0, 1) : flat.normalize();
-        Vec3 pos = player.position().add(flat.scale(12)).add(0, 1, 0);
+        ServerLevel destination = order == null ? null : player.server.getLevel(order.world());
+        if (order != null && destination == null) return fail(ctx, "unknown_destination", order.destination());
+        if (order != null && order.pokemon() != null && !WormholePokemon.isImplemented(order.pokemon())) {
+            return fail(ctx, "unknown_species", order.pokemon());
+        }
+
+        Vec3 lookDir = player.getLookAngle().multiply(1, 0, 1);
+        Vec3 direction = lookDir.lengthSqr() < 1e-4 ? new Vec3(0, 0, 1) : lookDir.normalize();
+        Vec3 pos = player.position().add(direction.scale(SPAWN_DISTANCE)).add(0, 1, 0);
         WormholeEntity wormhole = Wormholes.WORMHOLE.create(level);
         wormhole.setRings(order == null ? 0 : order.rings());
-        wormhole.setWormholeType(order == null ? WormholeType.BLUE : WormholeDestinations.colourOf(order.world()));
+        wormhole.setKind(order == null ? WormholeType.BLUE : WormholeDestinations.getKind(order.world()));
         wormhole.moveTo(pos.x, pos.y, pos.z, player.getYRot() + 180f, 0f);
-        wormhole.setCommanded(order);
+        wormhole.setMadeByCommand(order);
         level.addFreshEntity(wormhole);
-        UltraWarpRide.clearRunCooldown(player);
-        if (to != null) {
-            Component name = UltraWarpRide.dimensionName(to);
-            String message = order.ride() ? "hyperspace_wormholes.msg.ride_created" : "hyperspace_wormholes.msg.override_created";
-            ctx.getSource().sendSuccess(() -> Component.translatable(message, name), false);
-        }
-        WormholeSounds.open(level, pos, 0.6f, 1.7f);
+
+        RunCooldown.clear(player);
+        if (order != null) succeed(ctx, 1, order.ride() ? "ride_created" : "override_created", UltraWarpRide.getDimensionName(destination));
+        WormholeSounds.playOpen(level, pos, 0.6f, 1.7f);
         return 1;
     }
 
     private static int clearCooldown(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        ServerPlayer player = ctx.getSource().getPlayerOrException();
-        UltraWarpRide.clearRunCooldown(player);
-        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.cooldowns_cleared"), false);
-        return 1;
+        RunCooldown.clear(ctx.getSource().getPlayerOrException());
+        return succeed(ctx, 1, "cooldowns_cleared");
     }
 
-    private static int showPity(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        int pity = ctx.getSource().getPlayerOrException().getAttachedOrElse(Wormholes.WHITE_WITHOUT_NECROZMA, 0);
-        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.pity", pity), false);
-        return pity;
+    private static int unstick(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        boolean wasStuck = UltraWarpRide.unstick(ctx.getSource().getPlayerOrException());
+        return wasStuck ? succeed(ctx, 1, "unstuck") : fail(ctx, "not_riding");
     }
 
-    private static int setPity(CommandContext<CommandSourceStack> ctx, int amount) throws CommandSyntaxException {
+    private static int getPity(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        return ctx.getSource().getPlayerOrException().getAttachedOrElse(Wormholes.WHITE_WITHOUT_NECROZMA, 0);
+    }
+
+    private static int setPity(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
-        if (amount < 0) {
-            ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.pity_negative"));
-            return 0;
-        }
+        int amount = IntegerArgumentType.getInteger(ctx, "amount");
         int max = GameplayConfig.get().necrozmaPity;
-        if (amount > max) {
-            ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.pity_high", max));
-            return 0;
-        }
+        if (amount < 0) return fail(ctx, "pity_negative");
+        if (amount > max) return fail(ctx, "pity_high", max);
         player.setAttached(Wormholes.WHITE_WITHOUT_NECROZMA, amount);
-        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.pity_set", amount), false);
-        return amount;
+        return succeed(ctx, amount, "pity_set", amount);
     }
 
     private static int clearPity(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        ServerPlayer player = ctx.getSource().getPlayerOrException();
-        if (player.getAttachedOrElse(Wormholes.WHITE_WITHOUT_NECROZMA, 0) == 0) {
-            ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.pity_none"));
-            return 0;
-        }
-        player.setAttached(Wormholes.WHITE_WITHOUT_NECROZMA, 0);
-        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.pity_cleared"), false);
-        return 1;
+        if (getPity(ctx) == 0) return fail(ctx, "pity_none");
+        ctx.getSource().getPlayerOrException().setAttached(Wormholes.WHITE_WITHOUT_NECROZMA, 0);
+        return succeed(ctx, 1, "pity_cleared");
     }
 
-    private static int bossCleared(CommandContext<CommandSourceStack> ctx, @Nullable Collection<ServerPlayer> targets)
-            throws CommandSyntaxException {
+    private static int setBossCleared(CommandContext<CommandSourceStack> ctx, Collection<ServerPlayer> players) {
         boolean cleared = BoolArgumentType.getBool(ctx, "cleared");
-        Collection<ServerPlayer> players = targets == null ? List.of(ctx.getSource().getPlayerOrException()) : targets;
         for (ServerPlayer player : players) player.setAttached(Wormholes.NECROZMA_BEATEN, cleared);
-        String who = players.size() == 1 ? players.iterator().next().getScoreboardName() : players.size() + " players";
-        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.boss_cleared",
-                String.valueOf(cleared), who), true);
+        String names = players.size() == 1 ? players.iterator().next().getScoreboardName() : players.size() + " players";
+        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.boss_cleared", "" + cleared, names), true);
         return players.size();
-    }
-
-    private static int unstuck(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        ServerPlayer player = ctx.getSource().getPlayerOrException();
-        if (!UltraWarpRide.unstick(player)) {
-            ctx.getSource().sendFailure(Component.translatable("hyperspace_wormholes.msg.not_riding"));
-            return 0;
-        }
-        ctx.getSource().sendSuccess(() -> Component.translatable("hyperspace_wormholes.msg.unstuck"), false);
-        return 1;
     }
 }

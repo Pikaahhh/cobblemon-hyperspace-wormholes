@@ -1,29 +1,23 @@
 package dev.hyperspacewormholes.usum;
 
-import com.cobblemon.mod.common.api.moves.animations.ActionEffectContext;
-import com.cobblemon.mod.common.api.moves.animations.EntityProvider;
+import com.cobblemon.mod.common.api.moves.animations.*;
 import com.cobblemon.mod.common.api.moves.animations.keyframes.ActionEffectKeyframe;
+import com.cobblemon.mod.common.battles.ActiveBattlePokemon;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
+import java.util.*;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.*;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
-import java.util.List;
-
-/** Registers our extra steps for Cobblemon's move animations. */
 public final class MoveFx implements ModInitializer {
-    public static final String MOD_ID = "hyperspace_wormholes";
     public static final String NAMESPACE = "horizons_movefx";
-    public static final double RANGE = 48;
+    private static final double RANGE = 48;
 
-    public static ResourceLocation id(String path) {
+    static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(NAMESPACE, path);
     }
 
@@ -31,40 +25,44 @@ public final class MoveFx implements ModInitializer {
     public void onInitialize() {
         PayloadTypeRegistry.playS2C().register(CameraShakePayload.TYPE, CameraShakePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ModelMotionPayload.TYPE, ModelMotionPayload.CODEC);
-        ActionEffectKeyframe.Companion.getTypes().put(CameraShakeKeyframe.TYPE, CameraShakeKeyframe.class);
-        ActionEffectKeyframe.Companion.getTypes().put(TravelKeyframe.TYPE, TravelKeyframe.class);
-        ActionEffectKeyframe.Companion.getTypes().put(UsumSoundKeyframe.TYPE, UsumSoundKeyframe.class);
-        ActionEffectKeyframe.Companion.getTypes().put(StandInKeyframe.TYPE, StandInKeyframe.class);
-        ActionEffectKeyframe.Companion.getTypes().put(ModelMotionKeyframe.TYPE, ModelMotionKeyframe.class);
+        ActionEffectKeyframe.Companion.getTypes().putAll(Map.of(
+                "horizons_movefx:camera_shake", CameraShakeKeyframe.class,
+                "horizons_movefx:travel", TravelKeyframe.class,
+                "horizons_movefx:usum_sound", UsumSoundKeyframe.class,
+                "horizons_movefx:stand_in", StandInKeyframe.class,
+                "horizons_movefx:model_motion", ModelMotionKeyframe.class));
     }
 
-    static List<Entity> battlers(ActionEffectContext context) {
-        List<Entity> battlers = new ArrayList<>();
+    public static List<Entity> getEntities(ActionEffectContext context, Class<? extends EntityProvider> type) {
+        Set<Entity> found = new LinkedHashSet<>();
         for (Object provider : context.getProviders()) {
-            if (!(provider instanceof EntityProvider entities)) continue;
-            for (Entity entity : entities.getEntities()) {
-                if (!battlers.contains(entity)) battlers.add(entity);
-            }
+            if (type.isInstance(provider)) found.addAll(type.cast(provider).getEntities());
         }
-        return battlers;
+        return new ArrayList<>(found);
     }
 
-    static Vec3 centre(List<Entity> battlers) {
+    public static List<PokemonEntity> getPokemonOnField(List<ActiveBattlePokemon> slots) {
+        List<PokemonEntity> found = new ArrayList<>();
+        for (ActiveBattlePokemon slot : slots) {
+            if (slot.getBattlePokemon() == null) continue;
+            PokemonEntity entity = slot.getBattlePokemon().getEntity();
+            if (entity != null) found.add(entity);
+        }
+        return found;
+    }
+
+    public static Vec3 getCentre(Collection<Entity> entities) {
         Vec3 sum = Vec3.ZERO;
-        for (Entity entity : battlers) sum = sum.add(entity.position());
-        return sum.scale(1.0 / battlers.size());
+        for (Entity entity : entities) sum = sum.add(entity.position());
+        return sum.scale(1.0 / entities.size());
     }
 
-    static void sendNear(List<Entity> battlers, CustomPacketPayload payload) {
-        if (battlers.isEmpty() || !(battlers.getFirst().level() instanceof ServerLevel level)) return;
+    static void sendNearby(List<Entity> battlers, CustomPacketPayload payload) {
+        if (!(battlers.getFirst().level() instanceof ServerLevel level)) return;
         for (ServerPlayer player : level.players()) {
-            if (battlers.stream().anyMatch(b -> b instanceof PokemonEntity && !b.broadcastToPlayer(player))) continue;
-            for (Entity entity : battlers) {
-                if (entity.level() == level && player.distanceToSqr(entity) < RANGE * RANGE) {
-                    ServerPlayNetworking.send(player, payload);
-                    break;
-                }
-            }
+            boolean isNear = battlers.stream().anyMatch(b -> b.level() == level && player.distanceToSqr(b) < RANGE * RANGE);
+            boolean isHidden = battlers.stream().anyMatch(b -> b instanceof PokemonEntity && !b.broadcastToPlayer(player));
+            if (isNear && !isHidden) ServerPlayNetworking.send(player, payload);
         }
     }
 }

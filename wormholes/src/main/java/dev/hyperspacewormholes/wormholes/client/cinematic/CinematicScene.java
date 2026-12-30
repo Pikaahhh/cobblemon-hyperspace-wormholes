@@ -1,58 +1,94 @@
 package dev.hyperspacewormholes.wormholes.client.cinematic;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.*;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import it.unimi.dsi.fastutil.ints.*;
+import java.io.Reader;
+import java.util.*;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.Reader;
-import java.util.Optional;
+final class CinematicScene {
+    private record Shot(int from, boolean onPlayer, float scale) {}
 
-/** A cutscene's camera path, loaded from the cinematics folder. */
-public final class CinematicScene {
-    public final int frames;
-    public final float playerDistance;
-    private final float[][] samples;
-    private final boolean[] cut;
-    private final int[] shotFrom;
-    private final boolean[] shotOnPlayer;
-    private final float[] shotScale;
+    // The camera and Necrozma on one frame, in the same order as a row in the file
+    record Sample(float[] values) {
+        private static final int YAW = 3;
+        private static final int ROLL = 5;
+        private static final int NECROZMA_YAW = 7;
+        private static final int HOVER = 10;
 
-    private CinematicScene(JsonObject json) {
-        frames = json.get("frames").getAsInt();
-        playerDistance = json.get("playerDistance").getAsFloat();
-        JsonArray rows = json.getAsJsonArray("samples");
-        samples = new float[rows.size()][];
-        for (int i = 0; i < rows.size(); i++) {
-            JsonArray row = rows.get(i).getAsJsonArray();
-            samples[i] = new float[row.size()];
-            for (int k = 0; k < row.size(); k++) samples[i][k] = row.get(k).getAsFloat();
+        static Sample read(JsonArray row) {
+            float[] values = new float[Math.max(HOVER + 1, row.size())];
+            for (int i = 0; i < row.size(); i++) {
+                values[i] = row.get(i).getAsFloat();
+            }
+            return new Sample(values);
         }
-        cut = new boolean[samples.length + 1];
-        for (JsonElement c : json.getAsJsonArray("cuts")) {
-            int f = c.getAsInt();
-            if (f >= 0 && f < cut.length) cut[f] = true;
+
+        float x() {
+            return values[0];
         }
-        JsonArray shots = json.getAsJsonArray("shots");
-        shotFrom = new int[shots.size()];
-        shotOnPlayer = new boolean[shots.size()];
-        shotScale = new float[shots.size()];
-        for (int i = 0; i < shots.size(); i++) {
-            JsonObject s = shots.get(i).getAsJsonObject();
-            shotFrom[i] = s.get("from").getAsInt();
-            shotOnPlayer[i] = s.get("anchor").getAsString().equals("player");
-            shotScale[i] = s.get("scale").getAsFloat();
+
+        float y() {
+            return values[1];
+        }
+
+        float z() {
+            return values[2];
+        }
+
+        float yaw() {
+            return values[YAW];
+        }
+
+        float pitch() {
+            return values[4];
+        }
+
+        float roll() {
+            return values[ROLL];
+        }
+
+        float fov() {
+            return values[6];
+        }
+
+        float necrozmaYaw() {
+            return values[NECROZMA_YAW];
+        }
+
+        float hover() {
+            return values[HOVER];
+        }
+
+        private static boolean isAngle(int index) {
+            return index >= YAW && index <= ROLL || index == NECROZMA_YAW;
         }
     }
 
-    public static @Nullable CinematicScene load(String name) {
-        Optional<Resource> resource = Minecraft.getInstance().getResourceManager()
-                .getResource(Wormholes.id("cinematics/" + name + ".json"));
+    final int frames;
+    private final List<Sample> samples = new ArrayList<>();
+    private final List<Shot> shots = new ArrayList<>();
+    private final IntSet cuts = new IntOpenHashSet();
+
+    private CinematicScene(JsonObject json) {
+        frames = json.get("frames").getAsInt();
+        for (JsonElement row : json.getAsJsonArray("samples")) samples.add(Sample.read(row.getAsJsonArray()));
+        for (JsonElement frame : json.getAsJsonArray("cuts")) cuts.add(frame.getAsInt());
+        for (JsonElement element : json.getAsJsonArray("shots")) {
+            JsonObject shot = element.getAsJsonObject();
+            boolean onPlayer = shot.get("anchor").getAsString().equals("player");
+            shots.add(new Shot(shot.get("from").getAsInt(), onPlayer, shot.get("scale").getAsFloat()));
+        }
+    }
+
+    static @Nullable CinematicScene load(String name) {
+        ResourceLocation file = Wormholes.id("cinematics/" + name + ".json");
+        Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(file);
         if (resource.isEmpty()) {
             Wormholes.LOGGER.warn("No cinematic {}", name);
             return null;
@@ -65,68 +101,71 @@ public final class CinematicScene {
         }
     }
 
-    public int shot(double frame) {
+    int getShot(double frame) {
         int shot = 0;
-        for (int i = 0; i < shotFrom.length; i++) {
-            if (frame >= shotFrom[i]) shot = i;
+        for (int i = 0; i < shots.size(); i++) {
+            if (frame >= shots.get(i).from) shot = i;
         }
         return shot;
     }
 
-    public int shotStart(int shot) {
-        return shotFrom[shot];
+    int shotStart(int shot) {
+        return shots.get(shot).from;
     }
 
-    public int shotEnd(int shot) {
-        return shot + 1 < shotFrom.length ? shotFrom[shot + 1] : frames + 1;
+    int shotEnd(int shot) {
+        if (shot + 1 < shots.size()) return shotStart(shot + 1);
+        return frames + 1;
     }
 
-    public boolean onPlayer(double frame) {
-        return shotOnPlayer[shot(frame)];
+    boolean onPlayer(double frame) {
+        return shots.get(getShot(frame)).onPlayer;
     }
 
-    public float scale(double frame) {
-        return shotScale[shot(frame)];
+    float scale(double frame) {
+        return shots.get(getShot(frame)).scale;
     }
 
-    public float hover(double frame) {
-        double f = Mth.clamp(frame, 0, samples.length - 1);
-        int i = (int) Math.floor(f);
-        float[] a = samples[i];
-        if (a.length <= 10) return 0;
-        if (i >= samples.length - 1 || cut[i + 1]) return a[10];
-        return Mth.lerp((float) (f - i), a[10], samples[i + 1][10]);
+    private double clamp(double frame) {
+        return Mth.clamp(frame, 0, samples.size() - 1);
     }
 
-    public float[] sample(double frame) {
-        double f = Mth.clamp(frame, 0, samples.length - 1);
-        int i = (int) Math.floor(f);
-        if (i >= samples.length - 1 || cut[i + 1]) return samples[i].clone();
-        float t = (float) (f - i);
-        float[] a = samples[i], b = samples[i + 1], out = new float[a.length];
-        for (int k = 0; k < a.length; k++) {
-            boolean angle = k >= 3 && k <= 5 || k == 7;
-            out[k] = angle ? a[k] + Mth.wrapDegrees(b[k] - a[k]) * t : Mth.lerp(t, a[k], b[k]);
+    private boolean jumpsAfter(int i) {
+        return i >= samples.size() - 1 || cuts.contains(i + 1);
+    }
+
+    float getHover(double frame) {
+        int i = (int) clamp(frame);
+        float hover = samples.get(i).hover();
+        if (jumpsAfter(i)) return hover;
+        return Mth.lerp((float) (clamp(frame) - i), hover, samples.get(i + 1).hover());
+    }
+
+    Sample getSample(double frame, boolean smooth) {
+        int i = (int) clamp(frame);
+        if (jumpsAfter(i)) return samples.get(i);
+        float[] from = samples.get(i).values;
+        float[] to = samples.get(i + 1).values;
+        float[] before = from;
+        float[] after = to;
+        if (i > 0 && !cuts.contains(i)) before = samples.get(i - 1).values;
+        if (!jumpsAfter(i + 1)) after = samples.get(i + 2).values;
+
+        float t = (float) (clamp(frame) - i);
+        float[] values = new float[from.length];
+        for (int k = 0; k < from.length; k++) {
+            float start = from[k];
+            float end = to[k];
+            float earlier = before[k];
+            float later = after[k];
+            if (Sample.isAngle(k)) {
+                end = start + Mth.wrapDegrees(to[k] - start);
+                earlier = start + Mth.wrapDegrees(before[k] - start);
+                later = end + Mth.wrapDegrees(after[k] - to[k]);
+            }
+            if (smooth) values[k] = Mth.catmullrom(t, earlier, start, end, later);
+            else values[k] = Mth.lerp(t, start, end);
         }
-        return out;
-    }
-
-    public float[] smoothSample(double frame) {
-        double f = Mth.clamp(frame, 0, samples.length - 1);
-        int i = (int) Math.floor(f);
-        if (i >= samples.length - 1 || cut[i + 1]) return samples[i].clone();
-        float t = (float) (f - i), t2 = t * t, t3 = t2 * t;
-        float[] a = samples[i], b = samples[i + 1], out = new float[a.length];
-        float[] p = i > 0 && !cut[i] ? samples[i - 1] : a;
-        float[] n = i + 2 < samples.length && !cut[i + 2] ? samples[i + 2] : b;
-        for (int k = 0; k < a.length; k++) {
-            boolean angle = k >= 3 && k <= 5 || k == 7;
-            float pk = angle ? a[k] + Mth.wrapDegrees(p[k] - a[k]) : p[k];
-            float bk = angle ? a[k] + Mth.wrapDegrees(b[k] - a[k]) : b[k];
-            float nk = angle ? bk + Mth.wrapDegrees(n[k] - b[k]) : n[k];
-            out[k] = 0.5f * (2 * a[k] + (bk - pk) * t + (2 * pk - 5 * a[k] + 4 * bk - nk) * t2
-                    + (3 * a[k] - pk - 3 * bk + nk) * t3);
-        }
-        return out;
+        return new Sample(values);
     }
 }

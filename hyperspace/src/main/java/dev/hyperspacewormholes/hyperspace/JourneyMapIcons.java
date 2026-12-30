@@ -1,42 +1,30 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import java.lang.reflect.*;
+import java.util.List;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
+import org.apache.commons.lang3.reflect.*;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
-import java.util.List;
-import java.util.stream.Collectors;
-
-/** Shows spatial distortions on JourneyMap if it's installed. */
-public final class JourneyMapIcons {
-    private static final String IMPL = "journeymap.api.client.impl.ClientAPI";
+public class JourneyMapIcons {
     private static final String API = "journeymap.api.v2.client.";
-    private static final String FULLSCREEN = "journeymap.client.ui.fullscreen.Fullscreen";
-    private static final int CHECK_EVERY = 20;
+    private static final int CHECK_TICKS = 20;
+
     private static boolean failed;
     private static Object api;
-    private static Method show, removeAll, exists, setDimension, setTitle, setOrder, setListener, centreAnchors;
-    private static Constructor<?> markerConstructor, imageConstructor;
-    private static Class<?> listenerType, fullscreen;
+    private static Object lastShown;
+    private static Object firstOverlay;
+    private static Class<?> fullscreenClass;
     private static MapDistortions.Mark hovered;
-    private static Object lastShown, firstOverlay;
     private static int ticks;
-
-    private JourneyMapIcons() {}
 
     static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(JourneyMapIcons::tick);
         ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) -> {
-            if (fullscreen == null || !fullscreen.isInstance(screen)) return;
+            if (fullscreenClass == null || !fullscreenClass.isInstance(screen)) return;
             hovered = null;
             ScreenEvents.afterRender(screen).register((shown, graphics, mouseX, mouseY, partialTick) -> {
                 if (hovered != null) HyperspaceCard.show(graphics, hovered, mouseX, mouseY);
@@ -48,54 +36,70 @@ public final class JourneyMapIcons {
         if (failed) return;
         try {
             if (minecraft.level == null) {
-                if (lastShown != null && api != null) removeAll.invoke(api, Hyperspace.MOD_ID);
+                if (lastShown != null) MethodUtils.invokeMethod(api, "removeAll", Hyperspace.MOD_ID);
                 firstOverlay = null;
                 lastShown = null;
                 return;
             }
             List<Object> current = List.of(MapIcons.marks(Level.OVERWORLD), minecraft.level);
-            boolean dropped = firstOverlay != null && ++ticks % CHECK_EVERY == 0 && !(Boolean) exists.invoke(api, firstOverlay);
+            boolean dropped = hasDroppedIcons();
             if (current.equals(lastShown) && !dropped) return;
-            if (api == null) lookUp();
+            if (api == null) findJourneyMap();
             lastShown = current;
-            refresh();
+            MethodUtils.invokeMethod(api, "removeAll", Hyperspace.MOD_ID);
+            firstOverlay = null;
+            hovered = null;
+            for (MapDistortions.Mark mark : MapIcons.marks(Level.OVERWORLD)) showIcon(mark);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             failed = true;
-            Hyperspace.LOGGER.warn("Couldn't put map icons on JourneyMap; leaving them off", e);
+            Hyperspace.LOGGER.warn("Couldn't put map icons on JourneyMap, leaving them off", e);
         }
     }
 
-    private static void refresh() throws ReflectiveOperationException {
-        removeAll.invoke(api, Hyperspace.MOD_ID);
-        firstOverlay = null;
-        hovered = null;
-        for (MapDistortions.Mark mark : MapIcons.marks(Level.OVERWORLD)) show(mark);
+    // JourneyMap can drop our icons. If the first one is gone, put them all back
+    private static boolean hasDroppedIcons() throws ReflectiveOperationException {
+        if (firstOverlay == null) return false;
+        ticks++;
+        return ticks % CHECK_TICKS == 0 && !(boolean) MethodUtils.invokeMethod(api, "exists", firstOverlay);
     }
 
-    private static void show(MapDistortions.Mark mark) throws ReflectiveOperationException {
-        Object icon = imageConstructor.newInstance(MapIcons.DISTORTION, 16, 16);
-        centreAnchors.invoke(icon);
-        Object overlay = markerConstructor.newInstance(Hyperspace.MOD_ID, mark.pos(), icon);
-        setDimension.invoke(overlay, Level.OVERWORLD);
-        if (fullscreen == null) {
-            setTitle.invoke(overlay, MapIcons.tooltip(mark).stream().map(Component::getString).collect(Collectors.joining("\n")));
+    private static void findJourneyMap() throws ReflectiveOperationException {
+        api = Class.forName("journeymap.api.client.impl.ClientAPI").getField("INSTANCE").get(null);
+        try {
+            fullscreenClass = Class.forName("journeymap.client.ui.fullscreen.Fullscreen");
+        } catch (ClassNotFoundException e) {
+            fullscreenClass = null;
+        }
+    }
+
+    private static void showIcon(MapDistortions.Mark mark) throws ReflectiveOperationException {
+        Object icon = ConstructorUtils.invokeConstructor(Class.forName(API + "model.MapImage"), MapIcons.DISTORTION, 16, 16);
+        MethodUtils.invokeMethod(icon, "centerAnchors");
+        Object overlay = ConstructorUtils.invokeConstructor(Class.forName(API + "display.MarkerOverlay"),
+                Hyperspace.MOD_ID, mark.pos(), icon);
+        MethodUtils.invokeMethod(overlay, "setDimension", Level.OVERWORLD);
+        if (fullscreenClass == null) {
+            MethodUtils.invokeMethod(overlay, "setTitle", Component.translatable("distortion.hyperspace_wormholes.label",
+                    Distortions.formatStars(mark.stars())).getString() + "\n" + Distortions.formatTypes(mark.types()).getString());
         } else {
-            setListener.invoke(overlay, Proxy.newProxyInstance(listenerType.getClassLoader(), new Class<?>[]{listenerType},
-                    (proxy, method, args) -> listen(mark, proxy, method, args)));
+            Class<?> listener = Class.forName(API + "display.IOverlayListener");
+            Object hover = Proxy.newProxyInstance(listener.getClassLoader(), new Class<?>[]{listener},
+                    (proxy, method, args) -> onOverlayEvent(mark, proxy, method, args));
+            MethodUtils.invokeMethod(overlay, "setOverlayListener", hover);
         }
-        setOrder.invoke(overlay, 100);
-        show.invoke(api, overlay);
+        MethodUtils.invokeMethod(overlay, "setDisplayOrder", 100);
+        MethodUtils.invokeMethod(api, "show", overlay);
         if (firstOverlay == null) firstOverlay = overlay;
     }
 
-    private static Object listen(MapDistortions.Mark mark, Object proxy, Method method, Object[] args) throws Throwable {
+    private static Object onOverlayEvent(MapDistortions.Mark mark, Object proxy, Method method, Object[] arguments) throws Throwable {
         switch (method.getName()) {
             case "onMouseMove" -> hovered = mark;
             case "onMouseOut", "onDeactivate" -> {
                 if (hovered == mark) hovered = null;
             }
             case "equals" -> {
-                return proxy == args[0];
+                return proxy == arguments[0];
             }
             case "hashCode" -> {
                 return System.identityHashCode(proxy);
@@ -104,34 +108,9 @@ public final class JourneyMapIcons {
                 return "hyperspace_wormholes distortion listener";
             }
             default -> {
-                return method.isDefault() ? InvocationHandler.invokeDefault(proxy, method, args) : null;
+                if (method.isDefault()) return InvocationHandler.invokeDefault(proxy, method, arguments);
             }
         }
         return null;
-    }
-
-    private static void lookUp() throws ReflectiveOperationException {
-        api = Class.forName(IMPL).getField("INSTANCE").get(null);
-        Class<?> clientApi = Class.forName(API + "IClientAPI");
-        Class<?> displayable = Class.forName(API + "display.Displayable");
-        Class<?> overlay = Class.forName(API + "display.Overlay");
-        Class<?> markerType = Class.forName(API + "display.MarkerOverlay");
-        Class<?> imageType = Class.forName(API + "model.MapImage");
-        show = clientApi.getMethod("show", displayable);
-        removeAll = clientApi.getMethod("removeAll", String.class);
-        exists = clientApi.getMethod("exists", displayable);
-        setDimension = overlay.getMethod("setDimension", ResourceKey.class);
-        setTitle = overlay.getMethod("setTitle", String.class);
-        setOrder = overlay.getMethod("setDisplayOrder", int.class);
-        centreAnchors = imageType.getMethod("centerAnchors");
-        listenerType = Class.forName(API + "display.IOverlayListener");
-        setListener = overlay.getMethod("setOverlayListener", listenerType);
-        try {
-            fullscreen = Class.forName(FULLSCREEN);
-        } catch (ClassNotFoundException e) {
-            fullscreen = null;
-        }
-        markerConstructor = markerType.getConstructor(String.class, BlockPos.class, imageType);
-        imageConstructor = imageType.getConstructor(ResourceLocation.class, int.class, int.class);
     }
 }

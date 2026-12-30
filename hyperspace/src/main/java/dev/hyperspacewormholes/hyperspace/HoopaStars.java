@@ -1,61 +1,81 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.List;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.item.Item;
+import net.minecraft.world.item.*;
 import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.functions.*;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
-import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
-import net.minecraft.world.level.storage.loot.predicates.LootItemConditionType;
+import net.minecraft.world.level.storage.loot.predicates.*;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-
-/** Loot condition that checks how many stars your Hyperspace trip has. */
 public record HoopaStars(int min, int max) implements LootItemCondition {
-    public static final int MAX = 5;
-    public static final MapCodec<HoopaStars> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+    private static final int MAX_STARS = 5;
+    private static final List<String> CANDY_SIZES = List.of("xs", "s", "m", "l", "xl");
+    private static final MapCodec<HoopaStars> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
             Codec.INT.optionalFieldOf("min", 1).forGetter(HoopaStars::min),
-            Codec.INT.optionalFieldOf("max", MAX).forGetter(HoopaStars::max)).apply(instance, HoopaStars::new));
-    private static final List<String> CANDIES = List.of("xs", "s", "m", "l", "xl");
-    private static LootItemConditionType type;
+            Codec.INT.optionalFieldOf("max", MAX_STARS).forGetter(HoopaStars::max)).apply(instance, HoopaStars::new));
+    private static final LootItemConditionType TYPE = new LootItemConditionType(CODEC);
+
+    private record ScaleCountFunction() implements LootItemFunction {
+        static final LootItemFunctionType<ScaleCountFunction> TYPE = new LootItemFunctionType<>(MapCodec.unit(new ScaleCountFunction()));
+
+        @Override
+        public LootItemFunctionType<ScaleCountFunction> getType() { return TYPE; }
+
+        @Override
+        public ItemStack apply(ItemStack stack, LootContext context) {
+            float scaled = stack.getCount() * getLootMultiplier(getStars(context));
+            int count = Mth.floor(scaled);
+            if (context.getRandom().nextFloat() < scaled - count) count++;
+            stack.setCount(Math.max(1, count));
+            return stack;
+        }
+    }
 
     public static void register() {
-        type = Registry.register(BuiltInRegistries.LOOT_CONDITION_TYPE, Hyperspace.id("hoopa_stars"), new LootItemConditionType(CODEC));
+        Registry.register(BuiltInRegistries.LOOT_CONDITION_TYPE, Hyperspace.id("hoopa_stars"), TYPE);
+        Registry.register(BuiltInRegistries.LOOT_FUNCTION_TYPE, Hyperspace.id("hoopa_stars_count"), ScaleCountFunction.TYPE);
     }
 
-    public static int of(ServerPlayer player) {
-        WorldData.Trip trip = player == null ? null : WorldData.get(player.server).trips.get(player.getUUID());
-        return trip == null ? MAX : Math.min(MAX, Spawns.stars(trip));
+    public static int getStars(@Nullable ServerPlayer player) {
+        if (player == null) return MAX_STARS;
+        WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
+        if (trip == null) return MAX_STARS;
+        return Math.min(MAX_STARS, trip.getStarsOrOne());
     }
 
-    public static Item candy(ServerPlayer player) {
-        return BuiltInRegistries.ITEM.get(ResourceLocation.parse("cobblemon:exp_candy_" + candySize(player)));
+    private static int getStars(LootContext context) {
+        return getStars(context.getParamOrNull(LootContextParams.THIS_ENTITY) instanceof ServerPlayer player ? player : null);
     }
 
-    public static String candyName(ServerPlayer player) {
-        return "EXP Candy " + candySize(player).toUpperCase();
+    public static float getLootMultiplier(int stars) {
+        return Mth.clamp(stars, 1, MAX_STARS) / (float) MAX_STARS;
     }
 
-    private static String candySize(ServerPlayer player) {
-        return CANDIES.get(Mth.clamp(of(player), 1, MAX) - 1);
+    public static Item getExpCandy(ServerPlayer player) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.parse("cobblemon:exp_candy_" + getCandySize(player)));
+    }
+
+    public static String getExpCandyName(ServerPlayer player) {
+        return "EXP Candy " + getCandySize(player).toUpperCase();
+    }
+
+    private static String getCandySize(ServerPlayer player) {
+        return CANDY_SIZES.get(Mth.clamp(getStars(player), 1, MAX_STARS) - 1);
     }
 
     @Override
-    public LootItemConditionType getType() {
-        return type;
-    }
+    public LootItemConditionType getType() { return TYPE; }
 
     @Override
     public boolean test(LootContext context) {
-        Entity entity = context.getParamOrNull(LootContextParams.THIS_ENTITY);
-        int stars = of(entity instanceof ServerPlayer player ? player : null);
-        return stars >= min && stars <= max;
+        return getStars(context) >= min && getStars(context) <= max;
     }
 }

@@ -1,208 +1,190 @@
 package dev.hyperspacewormholes.wormholes.world;
 
+import static dev.hyperspacewormholes.wormholes.world.CellFeature.*;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.*;
+import java.util.stream.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Rotation;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
-
-import static dev.hyperspacewormholes.wormholes.world.CellFeature.cellHash;
-import static dev.hyperspacewormholes.wormholes.world.CellFeature.mix;
-import static dev.hyperspacewormholes.wormholes.world.CellFeature.unit;
-
-/** Decides where the Ultra Crater's plateaus and small craters go. */
 public final class CraterLayout {
-    static final int BIG_CELL = 576, BIG_MARGIN = 160, BIG_CHANCE = 50, SMALL_PLATEAU_CHANCE = 30;
-    static final int CRATER_CELL = 62, CRATER_EMPTY = 20, CRATER_ATTEMPTS = 3, CLEAR = 3, PIECES = 11;
-    static final int ZONE_X = 130, ZONE_Z = 113, ZONE_REPEAT = 10_000, ZONE_ROOM = 640;
-    static final int GIANT_NEAR = 300, GIANT_ONE_IN = 3, GIANTS = 5;
-    private static final String FOLDER = "crater_formations";
+    static final int PLATEAU_CELL = 576;
+    static final int CRATER_CELL = 62;
+    private static final int PLATEAU_MARGIN = 160;
+    private static final int PLATEAU_CHANCE = 50;
+    private static final int SMALL_PLATEAU_CHANCE = 30;
+    private static final int EMPTY_CHANCE = 20;
+    private static final int CRATER_ATTEMPTS = 3;
+    private static final int CRATER_CLEARANCE = 3;
+    private static final int PAD = CRATER_CLEARANCE + 2;
+    private static final int ZONE_X = 130;
+    private static final int ZONE_Z = 113;
+    private static final int ZONE_REPEAT = 10_000;
+    private static final int ZONE_CLEARANCE = 640;
+    private static final int GIANT_RANGE = 300;
+    private static final int GIANT_ONE_IN = 3;
+    private static final int MAX_GIANTS = 5;
 
-    static final List<BlockTemplate> PLATEAUS = Stream.of("plateau", "plateau_small")
-            .map(name -> BlockTemplate.load(FOLDER, name)).toList();
-    static final List<BlockTemplate> CRATERS = IntStream.rangeClosed(1, PIECES)
-            .mapToObj(i -> BlockTemplate.load(FOLDER, "piece_" + i)).toList();
-    static final int CRATER_REACH = CRATERS.stream().mapToInt(BlockTemplate::reach).max().orElse(0) + 1;
-    private static final double[] CRATER_ODDS = craterOdds();
-    private static final List<Footprint> FOOTPRINTS = PLATEAUS.stream().map(Footprint::of).toList();
+    static final List<BlockTemplate> PLATEAUS = Stream.of("plateau", "plateau_small").map(BlockTemplate::load).toList();
+    static final List<BlockTemplate> CRATERS = IntStream.rangeClosed(1, 11).mapToObj(i -> BlockTemplate.load("piece_" + i)).toList();
+    static final int CRATER_REACH = CRATERS.stream().mapToInt(BlockTemplate::getReach).max().getAsInt() + 1;
+    private static final double[] CRATER_ODDS = createCraterOdds();
+    private static final List<float[]> PLATEAU_DISTANCES = PLATEAUS.stream().map(CraterLayout::measureDistances).toList();
     private static final Map<Long, CraterLayout> LAYOUTS = new ConcurrentHashMap<>();
 
     private final long seed;
-    private final Map<Long, Optional<Spot>> craters = new ConcurrentHashMap<>();
+    private final Map<Long, Optional<Spot>> craterCache = new ConcurrentHashMap<>();
+    final Map<Spot, Integer> heights = createCache(512);
 
     private CraterLayout(long seed) {
         this.seed = seed;
     }
 
-    static CraterLayout of(long seed) {
+    static CraterLayout get(long seed) {
         if (LAYOUTS.size() > 16) LAYOUTS.clear();
         return LAYOUTS.computeIfAbsent(seed, CraterLayout::new);
     }
 
-    long seed() {
-        return seed;
-    }
+    public record Spot(BlockTemplate template, int kind, int x, int z, Rotation rotation, boolean mirror) {
+        int getColumn(int wx, int wz) {
+            return getPaddedColumn(wx, wz, 0);
+        }
 
-    public record Spot(BlockTemplate template, int kind, int x, int z, int turns, boolean mirror) {
-        boolean over(int wx, int wz) {
-            int column = template.column(wx, wz, x, z, turns, mirror);
-            return column >= 0 && template.filled(column);
+        int getPaddedColumn(int wx, int wz, int pad) {
+            BlockPos offset = new BlockPos(wx - x, 0, wz - z).rotate(Zone.getInverse(rotation));
+            int tx = template.originX() + pad + (mirror ? -offset.getX() : offset.getX());
+            int tz = template.originZ() + pad + offset.getZ();
+            int sx = template.sx() + 2 * pad;
+            int sz = template.sz() + 2 * pad;
+            if (tx < 0 || tz < 0 || tx >= sx || tz >= sz) return -1;
+            return tx * sz + tz;
+        }
+
+        boolean covers(int wx, int wz) {
+            int column = getColumn(wx, wz);
+            return column >= 0 && template.isFilled(column);
+        }
+
+        boolean isClearOf(BiPredicate<Integer, Integer> taken) {
+            int reach = template.getReach();
+            for (int wx = x - reach; wx <= x + reach; wx += 2) {
+                for (int wz = z - reach; wz <= z + reach; wz += 2) {
+                    if (covers(wx, wz) && taken.test(wx, wz)) return false;
+                }
+            }
+            return true;
         }
     }
 
-    private record Footprint(int sx, int sz, int ox, int oz, float[] distance) {
-        static Footprint of(BlockTemplate template) {
-            int pad = CLEAR + 2, sx = template.sx() + 2 * pad, sz = template.sz() + 2 * pad;
-            float[] distance = new float[sx * sz];
-            Arrays.fill(distance, Float.MAX_VALUE);
-            for (int x = 0; x < template.sx(); x++) {
-                for (int z = 0; z < template.sz(); z++) {
-                    if (template.filled(x * template.sz() + z)) distance[(x + pad) * sz + z + pad] = 0;
-                }
+    // How far every column is from the plateau. Once forwards and once backwards is enough because each column only
+    // looks at neighbours that are already done
+    private static float[] measureDistances(BlockTemplate template) {
+        int sx = template.sx() + 2 * PAD;
+        int sz = template.sz() + 2 * PAD;
+        float[] distance = new float[sx * sz];
+        Arrays.fill(distance, Float.MAX_VALUE);
+        for (int x = 0; x < template.sx(); x++) {
+            for (int z = 0; z < template.sz(); z++) {
+                if (template.isFilled(x * template.sz() + z)) distance[(x + PAD) * sz + z + PAD] = 0;
             }
-            float diagonal = (float) Math.sqrt(2);
-            for (int pass = 0; pass < 2; pass++) {
-                for (int i = 0; i < sx; i++) {
-                    int x = pass == 0 ? i : sx - 1 - i;
-                    for (int j = 0; j < sz; j++) {
-                        int z = pass == 0 ? j : sz - 1 - j;
-                        int step = pass == 0 ? -1 : 1;
-                        boolean hasX = x + step >= 0 && x + step < sx;
-                        boolean hasZ = z + step >= 0 && z + step < sz;
-                        boolean hasOtherZ = z - step >= 0 && z - step < sz;
-                        float best = distance[x * sz + z];
-                        if (hasX) best = Math.min(best, distance[(x + step) * sz + z] + 1);
-                        if (hasZ) best = Math.min(best, distance[x * sz + z + step] + 1);
-                        if (hasX && hasZ) best = Math.min(best, distance[(x + step) * sz + z + step] + diagonal);
-                        if (hasX && hasOtherZ) best = Math.min(best, distance[(x + step) * sz + z - step] + diagonal);
-                        distance[x * sz + z] = best;
-                    }
-                }
-            }
-            return new Footprint(sx, sz, template.ox() + pad, template.oz() + pad, distance);
         }
+
+        for (int step : new int[]{1, -1}) {
+            for (int x = step > 0 ? 1 : sx - 2; x > 0 && x < sx - 1; x += step) {
+                for (int z = step > 0 ? 1 : sz - 2; z > 0 && z < sz - 1; z += step) {
+                    int index = x * sz + z;
+                    int beside = index - step * sz;
+                    float straight = Math.min(distance[beside], distance[index - step]) + 1;
+                    float diagonal = Math.min(distance[beside - 1], distance[beside + 1]) + Mth.SQRT_OF_TWO;
+                    distance[index] = Math.min(distance[index], Math.min(straight, diagonal));
+                }
+            }
+        }
+        return distance;
     }
 
-    private static double[] craterOdds() {
+    private static double[] createCraterOdds() {
         double[] odds = new double[CRATERS.size()];
         double total = 0;
         for (int i = 0; i < odds.length; i++) {
-            BlockTemplate template = CRATERS.get(i);
-            int area = 0;
-            for (int column = 0; column < template.sx() * template.sz(); column++) {
-                if (template.filled(column)) area++;
-            }
-            total += 1 / Math.sqrt(Math.max(1, area));
+            BlockTemplate crater = CRATERS.get(i);
+            total += 1 / Math.sqrt(IntStream.range(0, crater.sx() * crater.sz()).filter(crater::isFilled).count());
             odds[i] = total;
         }
         for (int i = 0; i < odds.length; i++) odds[i] /= total;
         return odds;
     }
 
-    public static List<Spot> giants(long seed, Spot zone) {
-        CraterLayout layout = of(seed);
-        List<Spot> found = new ArrayList<>();
-        int r = GIANT_NEAR / CRATER_CELL + 1;
-        int cx = Math.floorDiv(zone.x(), CRATER_CELL), cz = Math.floorDiv(zone.z(), CRATER_CELL);
-        for (int i = cx - r; i <= cx + r; i++) {
-            for (int j = cz - r; j <= cz + r; j++) {
-                Spot crater = layout.crater(i, j);
-                if (crater == null || Math.hypot(crater.x() - zone.x(), crater.z() - zone.z()) > GIANT_NEAR) continue;
-                if (unit(cellHash(seed, i, j, 0x61A47L)) * GIANT_ONE_IN < 1) found.add(crater);
-            }
-        }
-        found.sort(Comparator.comparingDouble(spot -> Math.hypot(spot.x() - zone.x(), spot.z() - zone.z())));
-        return found.subList(0, Math.min(GIANTS, found.size()));
+    public static List<Spot> findGiants(long seed, Spot zone) {
+        ToDoubleFunction<Spot> distance = crater -> Math.hypot(crater.x() - zone.x(), crater.z() - zone.z());
+        return findNearby(zone.x(), zone.z(), GIANT_RANGE / CRATER_CELL + 1, CRATER_CELL, get(seed)::getCrater).stream()
+                .filter(crater -> distance.applyAsDouble(crater) <= GIANT_RANGE && hasGiant(seed, crater))
+                .sorted(Comparator.comparingDouble(distance)).limit(MAX_GIANTS).toList();
     }
 
-    public static Spot zone(int x, int z) {
+    private static boolean hasGiant(long seed, Spot crater) {
+        int cx = Math.floorDiv(crater.x(), CRATER_CELL);
+        int cz = Math.floorDiv(crater.z(), CRATER_CELL);
+        return toUnit(hashCell(seed, cx, cz, 0x61A47L)) * GIANT_ONE_IN < 1;
+    }
+
+    public static Spot getNearestZone(int x, int z) {
         int zoneX = ZONE_X + (int) Math.round((x - ZONE_X) / (double) ZONE_REPEAT) * ZONE_REPEAT;
         int zoneZ = ZONE_Z + (int) Math.round((z - ZONE_Z) / (double) ZONE_REPEAT) * ZONE_REPEAT;
-        return new Spot(PLATEAUS.get(0), 0, zoneX, zoneZ, 0, false);
+        return new Spot(PLATEAUS.getFirst(), 0, zoneX, zoneZ, Rotation.NONE, false);
     }
 
-    @Nullable Spot plateau(int cx, int cz) {
-        long h = cellHash(seed, cx, cz, 0x7A11E7L);
-        if (unit(mix(h + 1)) * 100 >= BIG_CHANCE) return null;
-        int kind = unit(mix(h + 2)) * 100 < SMALL_PLATEAU_CHANCE ? 1 : 0;
-        int x = cx * BIG_CELL + BIG_MARGIN + (int) (unit(mix(h + 3)) * (BIG_CELL - 2 * BIG_MARGIN));
-        int z = cz * BIG_CELL + BIG_MARGIN + (int) (unit(mix(h + 4)) * (BIG_CELL - 2 * BIG_MARGIN));
-        Spot zone = zone(x, z);
-        if (Math.hypot(x - zone.x(), z - zone.z()) < ZONE_ROOM) return null;
-        return new Spot(PLATEAUS.get(kind), kind, x, z, (int) (unit(mix(h + 5)) * 4), unit(mix(h + 6)) < 0.5);
+    @Nullable Spot findPlateau(int cx, int cz) {
+        long h = hashCell(seed, cx, cz, 0x7A11E7L);
+        if (roll(h, 1, 100) >= PLATEAU_CHANCE) return null;
+        int kind = roll(h, 2, 100) < SMALL_PLATEAU_CHANCE ? 1 : 0;
+        int x = cx * PLATEAU_CELL + PLATEAU_MARGIN + (int) roll(h, 3, PLATEAU_CELL - 2 * PLATEAU_MARGIN);
+        int z = cz * PLATEAU_CELL + PLATEAU_MARGIN + (int) roll(h, 4, PLATEAU_CELL - 2 * PLATEAU_MARGIN);
+        Spot zone = getNearestZone(x, z);
+        if (Math.hypot(x - zone.x(), z - zone.z()) < ZONE_CLEARANCE) return null;
+        Rotation rotation = Rotation.values()[(int) roll(h, 5, 4)];
+        return new Spot(PLATEAUS.get(kind), kind, x, z, rotation, roll(h, 6, 1) < 0.5);
     }
 
-    float plateauDistance(int x, int z) {
-        Spot zone = zone(x, z);
-        Footprint zoneFootprint = FOOTPRINTS.get(0);
-        int zoneIndex = BlockTemplate.local(x, z, zone.x(), zone.z(), 0, false, zoneFootprint.ox(), zoneFootprint.oz(),
-                zoneFootprint.sx(), zoneFootprint.sz());
-        float best = zoneIndex >= 0 ? zoneFootprint.distance()[zoneIndex] : Float.MAX_VALUE;
-        int cx = Math.floorDiv(x, BIG_CELL), cz = Math.floorDiv(z, BIG_CELL);
-        for (int i = cx - 1; i <= cx + 1; i++) {
-            for (int j = cz - 1; j <= cz + 1; j++) {
-                Spot plateau = plateau(i, j);
-                if (plateau == null) continue;
-                Footprint footprint = FOOTPRINTS.get(plateau.kind());
-                int index = BlockTemplate.local(x, z, plateau.x(), plateau.z(), plateau.turns(), plateau.mirror(),
-                        footprint.ox(), footprint.oz(), footprint.sx(), footprint.sz());
-                if (index >= 0) best = Math.min(best, footprint.distance()[index]);
-            }
+    float getPlateauDistance(int x, int z) {
+        List<Spot> plateaus = findNearby(x, z, 1, PLATEAU_CELL, this::findPlateau);
+        plateaus.add(getNearestZone(x, z));
+        float best = Float.MAX_VALUE;
+        for (Spot plateau : plateaus) {
+            int column = plateau.getPaddedColumn(x, z, PAD);
+            if (column >= 0) best = Math.min(best, PLATEAU_DISTANCES.get(plateau.kind())[column]);
         }
         return best;
     }
 
-    @Nullable Spot crater(int cx, int cz) {
-        long key = ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
-        Optional<Spot> known = craters.get(key);
-        if (known != null) return known.orElse(null);
-        Spot spot = findCrater(cx, cz);
-        if (craters.size() > 100_000) craters.clear();
-        craters.putIfAbsent(key, Optional.ofNullable(spot));
-        return spot;
+    @Nullable Spot getCrater(int cx, int cz) {
+        if (craterCache.size() > 100_000) craterCache.clear();
+        return craterCache.computeIfAbsent(ChunkPos.asLong(cx, cz), key -> Optional.ofNullable(findCrater(cx, cz))).orElse(null);
     }
 
     private @Nullable Spot findCrater(int cx, int cz) {
-        long cell = cellHash(seed, cx, cz, 0xC4A7E5L);
-        if (unit(mix(cell + 1)) * 100 < CRATER_EMPTY) return null;
-        for (int attempt = 0; attempt < CRATER_ATTEMPTS; attempt++) {
-            long h = mix(cell + 31L * (attempt + 1));
-            double roll = unit(mix(h + 1));
+        long cell = hashCell(seed, cx, cz, 0xC4A7E5L);
+        if (roll(cell, 1, 100) < EMPTY_CHANCE) return null;
+        for (int attempt = 1; attempt <= CRATER_ATTEMPTS; attempt++) {
+            long h = mix(cell + 31L * attempt);
             int kind = 0;
-            while (kind < CRATER_ODDS.length - 1 && roll > CRATER_ODDS[kind]) kind++;
-            int x = cx * CRATER_CELL + (int) (unit(mix(h + 2)) * CRATER_CELL);
-            int z = cz * CRATER_CELL + (int) (unit(mix(h + 3)) * CRATER_CELL);
-            Spot spot = new Spot(CRATERS.get(kind), kind, x, z, (int) (unit(mix(h + 4)) * 4), unit(mix(h + 5)) < 0.5);
-            if (clearOfPlateaus(spot)) return spot;
+            while (kind < CRATER_ODDS.length - 1 && roll(h, 1, 1) > CRATER_ODDS[kind]) kind++;
+            int x = cx * CRATER_CELL + (int) roll(h, 2, CRATER_CELL);
+            int z = cz * CRATER_CELL + (int) roll(h, 3, CRATER_CELL);
+            Rotation rotation = Rotation.values()[(int) roll(h, 4, 4)];
+            Spot spot = new Spot(CRATERS.get(kind), kind, x, z, rotation, roll(h, 5, 1) < 0.5);
+            if (spot.isClearOf((wx, wz) -> getPlateauDistance(wx, wz) <= CRATER_CLEARANCE)) return spot;
         }
         return null;
     }
 
-    private boolean clearOfPlateaus(Spot spot) {
-        int r = spot.template().reach();
-        for (int x = spot.x() - r; x <= spot.x() + r; x += 2) {
-            for (int z = spot.z() - r; z <= spot.z() + r; z += 2) {
-                if (spot.over(x, z) && plateauDistance(x, z) <= CLEAR) return false;
-            }
-        }
-        return true;
-    }
-
-    boolean onCrater(int x, int z) {
-        int r = (CRATER_REACH + CRATER_CELL - 1) / CRATER_CELL;
-        int cx = Math.floorDiv(x, CRATER_CELL), cz = Math.floorDiv(z, CRATER_CELL);
-        for (int i = cx - r; i <= cx + r; i++) {
-            for (int j = cz - r; j <= cz + r; j++) {
-                Spot spot = crater(i, j);
-                if (spot != null && spot.over(x, z)) return true;
-            }
-        }
-        return false;
+    boolean isOnCrater(int x, int z) {
+        int cells = Mth.positiveCeilDiv(CRATER_REACH, CRATER_CELL);
+        return findNearby(x, z, cells, CRATER_CELL, this::getCrater).stream().anyMatch(crater -> crater.covers(x, z));
     }
 }

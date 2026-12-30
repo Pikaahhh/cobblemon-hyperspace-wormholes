@@ -1,178 +1,167 @@
 package dev.hyperspacewormholes.wormholes;
 
 import com.cobblemon.mod.common.Cobblemon;
-import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
-import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
-import com.cobblemon.mod.common.pokemon.FormData;
-import com.cobblemon.mod.common.pokemon.Pokemon;
-import com.cobblemon.mod.common.pokemon.Species;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
+import com.cobblemon.mod.common.api.pokemon.*;
+import com.cobblemon.mod.common.pokemon.*;
+import com.google.common.collect.Lists;
+import com.google.gson.*;
+import java.util.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.RandomSource;
+import net.minecraft.util.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
-/** One Pokemon in a datapack list, with its options. */
 public record PokemonEntry(String pokemon, double weight, int minLevel, int maxLevel, List<String> party) {
     public static PokemonEntry of(String pokemon) {
-        return new PokemonEntry(clean(pokemon), 1, 0, 0, List.of());
+        return new PokemonEntry(normalise(pokemon), 1, 0, 0, List.of());
     }
 
-    public static @Nullable PokemonEntry read(JsonElement element) {
-        try {
-            if (element.isJsonPrimitive()) {
-                PokemonEntry entry = of(element.getAsString());
-                return entry.pokemon.isEmpty() ? null : entry;
-            }
-            JsonObject json = element.getAsJsonObject();
-            String pokemon = clean(json.get("pokemon").getAsString());
-            if (pokemon.isEmpty()) return null;
-            double weight = json.has("weight") ? json.get("weight").getAsDouble() : 1;
-            int[] levels = levels(json);
-            List<String> party = new ArrayList<>();
-            if (json.has("party")) {
-                for (JsonElement member : json.getAsJsonArray("party")) party.add(clean(member.getAsString()));
-            }
-            return new PokemonEntry(pokemon, weight, levels[0], levels[1], List.copyOf(party));
-        } catch (RuntimeException e) {
-            return null;
-        }
+    private static PokemonEntry read(JsonElement element) {
+        if (element.isJsonPrimitive()) return of(element.getAsString());
+        JsonObject json = element.getAsJsonObject();
+        if (!json.has("pokemon")) throw new IllegalArgumentException("no Pokemon");
+        int[] levels = readLevels(json);
+        JsonArray party = json.has("party") ? json.getAsJsonArray("party") : new JsonArray();
+        String pokemon = normalise(json.get("pokemon").getAsString());
+        double weight = json.has("weight") ? json.get("weight").getAsDouble() : 1;
+        List<String> partyNames = party.asList().stream().map(member -> normalise(member.getAsString())).toList();
+        return new PokemonEntry(pokemon, weight, levels[0], levels[1], partyNames);
     }
 
-    public static int[] levels(JsonObject json) {
+    // Lowest and highest level, written as 50 or 50-60. Both are 0 if the file doesn't set one
+    public static int[] readLevels(JsonObject json) {
         if (!json.has("level")) return new int[]{0, 0};
-        String level = json.get("level").getAsString().trim();
-        int dash = level.indexOf('-');
-        int min = Integer.parseInt((dash < 0 ? level : level.substring(0, dash)).trim());
-        int max = dash < 0 ? min : Integer.parseInt(level.substring(dash + 1).trim());
-        if (min < 1 || max < min) throw new IllegalArgumentException("bad level " + level);
+        String[] level = json.get("level").getAsString().split("-", 2);
+        int min = Integer.parseInt(level[0].trim());
+        int max = Integer.parseInt(level[level.length - 1].trim());
+        if (min < 1 || max < min) throw new IllegalArgumentException("bad level " + min + "-" + max);
         return new int[]{min, max};
     }
 
-    public static void readAll(JsonArray list, Map<String, PokemonEntry> into, String file) {
+    public static void readAll(JsonArray list, Map<String, PokemonEntry> entries, String file) {
         for (JsonElement element : list) {
-            PokemonEntry entry = read(element);
-            if (entry == null) Wormholes.LOGGER.warn("{}: couldn't read {}, skipping it", file, element);
-            else into.put(entry.pokemon.startsWith("cobblemon:") ? entry.pokemon.substring(10) : entry.pokemon, entry);
+            try {
+                PokemonEntry entry = read(element);
+                if (entry.pokemon.isEmpty()) throw new IllegalArgumentException("no Pokemon");
+                entries.put(entry.pokemon.replaceFirst("^cobblemon:", ""), entry);
+            } catch (RuntimeException e) {
+                Wormholes.LOGGER.warn("{}: couldn't read {} ({}), skipping it", file, element, e.getMessage());
+            }
         }
     }
 
-    public static List<PokemonEntry> weighted(Map<String, PokemonEntry> entries) {
-        return entries.values().stream().filter(e -> e.weight > 0 && Double.isFinite(e.weight)).toList();
+    public static List<PokemonEntry> filterUsable(Map<String, PokemonEntry> entries) {
+        return entries.values().stream().filter(entry -> entry.weight > 0 && Double.isFinite(entry.weight)).toList();
     }
 
-    public static String clean(String text) {
+    public static String normalise(String text) {
         return text.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
     }
 
-    public static @Nullable Species find(String id) {
-        if (id.isEmpty()) return null;
-        try {
-            ResourceLocation location = id.contains(":") ? ResourceLocation.tryParse(id)
-                    : ResourceLocation.fromNamespaceAndPath("cobblemon", id);
-            Species species = location == null ? null : PokemonSpecies.getByIdentifier(location);
-            return species != null || id.contains(":") ? species : PokemonSpecies.getByName(id);
-        } catch (RuntimeException e) {
-            return null;
-        }
+    public static @Nullable Species findSpecies(String id) {
+        ResourceLocation location = ResourceLocation.tryParse(id.contains(":") ? id : "cobblemon:" + id);
+        if (id.isEmpty() || location == null) return null;
+        Species species = PokemonSpecies.getByIdentifier(location);
+        if (species != null || id.contains(":")) return species;
+        return PokemonSpecies.getByName(id);
     }
 
-    public @Nullable Species species() {
-        return find(pokemon.split(" ")[0]);
+    private String getSpeciesName() {
+        return pokemon.split(" ")[0];
     }
 
-    public String words() {
-        int space = pokemon.indexOf(' ');
-        return space < 0 ? "" : pokemon.substring(space + 1);
+    public String getOptions() {
+        return pokemon.contains(" ") ? pokemon.substring(pokemon.indexOf(' ') + 1) : "";
     }
 
-    public @Nullable FormData form(Species species) {
+    public @Nullable Species getSpecies() {
+        return findSpecies(getSpeciesName());
+    }
+
+    public PokemonProperties parseProperties() {
+        return parseProperties(getOptions());
+    }
+
+    public static PokemonProperties parseProperties(String options) {
+        return PokemonProperties.Companion.parse(options);
+    }
+
+    public @Nullable FormData findForm(Species species) {
         FormData found = null;
-        for (String word : words().split(" ")) {
+        for (String option : getOptions().split(" ")) {
             for (FormData form : species.getForms()) {
-                if (form.getAspects().contains(aspect(word))) found = form;
+                if (form.getAspects().contains(getAspect(option))) found = form;
             }
         }
         return found;
     }
 
-    private static String aspect(String word) {
-        return word.substring(word.indexOf('=') + 1);
+    private static boolean hasForm(Species species, String aspect) {
+        return species.getForms().stream().anyMatch(form -> form.getAspects().contains(aspect));
     }
 
-    public PokemonProperties set() {
-        return set(words());
+    private static String getAspect(String option) {
+        return option.substring(option.indexOf('=') + 1);
     }
 
-    public static PokemonProperties set(String words) {
-        return PokemonProperties.Companion.parse(words);
-    }
-
-    public int level(int fallback, RandomSource random) {
-        Integer set = words().isEmpty() ? null : set().getLevel();
-        if (set != null) return set;
+    public int pickLevel(int fallback, RandomSource random) {
+        if (!getOptions().isEmpty()) {
+            Integer fixedLevel = parseProperties().getLevel();
+            if (fixedLevel != null) return fixedLevel;
+        }
         if (minLevel <= 0) return fallback;
-        return maxLevel > minLevel ? minLevel + random.nextInt(maxLevel - minLevel + 1) : minLevel;
+        return Mth.nextInt(random, minLevel, maxLevel);
     }
 
-    public boolean check(String file, boolean spawns) {
-        Species species = species();
+    public boolean validate(String file, boolean forSpawning) {
+        Species species = getSpecies();
         if (species == null) {
-            Wormholes.LOGGER.warn("{}: no Pokemon called {}, skipping \"{}\"", file, pokemon.split(" ")[0], pokemon);
+            Wormholes.LOGGER.warn("{}: no Pokemon called {}, skipping \"{}\"", file, getSpeciesName(), pokemon);
             return false;
         }
-        if (words().isEmpty()) return true;
-        List<String> unknown = new ArrayList<>();
+        List<String> unknownOptions = new ArrayList<>();
         try {
-            set();
-            for (String word : words().split(" ")) {
-                if (word.contains("=")) continue;
-                PokemonProperties properties = set("species=" + species.getResourceIdentifier() + " " + word);
-                if (!properties.getCustomProperties().isEmpty()) continue;
-                if (species.getForms().stream().noneMatch(form -> form.getAspects().contains(word))) {
-                    unknown.add(word);
-                } else if (spawns) {
+            parseProperties();
+            for (String option : getOptions().split(" ")) {
+                String withSpecies = "species=" + species.getResourceIdentifier() + " " + option;
+                if (option.isEmpty() || option.contains("=") || !parseProperties(withSpecies).getCustomProperties().isEmpty()) continue;
+                if (!hasForm(species, option)) {
+                    unknownOptions.add(option);
+                } else if (forSpawning) {
                     Wormholes.LOGGER.warn("{}: {} doesn't work on its own in \"{}\", write it like in /pokespawn (option={})",
-                            file, word, pokemon, word);
+                            file, option, pokemon, option);
                 }
             }
         } catch (RuntimeException e) {
             Wormholes.LOGGER.warn("{}: couldn't read \"{}\" ({}), skipping it", file, pokemon, e.getMessage());
             return false;
         }
-        if (!unknown.isEmpty()) {
+        if (!unknownOptions.isEmpty()) {
             Wormholes.LOGGER.warn("{}: {} has no form with the aspect {} (in \"{}\")", file,
-                    species.getResourceIdentifier().getPath(), String.join(" ", unknown), pokemon);
+                    species.getResourceIdentifier().getPath(), String.join(" ", unknownOptions), pokemon);
         }
         return true;
     }
 
-    public boolean allows(@Nullable ServerPlayer player) {
+    public boolean isAllowedFor(@Nullable ServerPlayer player) {
         if (party.isEmpty()) return true;
         if (player == null) return false;
-        List<Pokemon> playerParty = new ArrayList<>();
-        for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) playerParty.add(pokemon);
-        return party.stream().allMatch(wanted -> playerParty.stream().anyMatch(pokemon -> is(pokemon, wanted)));
+        List<Pokemon> partyPokemon = Lists.newArrayList(Cobblemon.INSTANCE.getStorage().getParty(player));
+        return party.stream().allMatch(wanted -> partyPokemon.stream().anyMatch(pokemon -> matches(pokemon, wanted)));
     }
 
-    public static boolean is(Pokemon pokemon, String wanted) {
+    public static boolean matches(Pokemon pokemon, String wanted) {
         PokemonEntry entry = of(wanted);
-        ResourceLocation id = pokemon.getSpecies().getResourceIdentifier();
-        String name = entry.pokemon.split(" ")[0];
-        Species species = find(name);
-        if (species != null ? !species.getResourceIdentifier().equals(id) : !name.equals(id.getPath())) return false;
-        for (String word : entry.words().split(" ")) {
-            boolean isAspect = !word.contains("=")
-                    || pokemon.getSpecies().getForms().stream().anyMatch(form -> form.getAspects().contains(aspect(word)));
-            if (!word.isEmpty() && isAspect && !pokemon.getAspects().contains(aspect(word))) return false;
-        }
-        return true;
+        if (!entry.isSameSpecies(pokemon)) return false;
+        return Arrays.stream(entry.getOptions().split(" ")).filter(option -> !option.isEmpty())
+                .filter(option -> !option.contains("=") || hasForm(pokemon.getSpecies(), getAspect(option)))
+                .allMatch(option -> pokemon.getAspects().contains(getAspect(option)));
+    }
+
+    private boolean isSameSpecies(Pokemon other) {
+        ResourceLocation id = other.getSpecies().getResourceIdentifier();
+        Species species = getSpecies();
+        if (species == null) return getSpeciesName().equals(id.getPath());
+        return species.getResourceIdentifier().equals(id);
     }
 }

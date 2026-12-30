@@ -1,55 +1,60 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
-import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.*;
+import java.util.*;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+public enum WormholeType implements WormholeKind {
+    BLUE(0.25f, 0.55f, 1.00f),
+    RED(1.00f, 0.22f, 0.20f),
+    GOLD(1.00f, 0.78f, 0.20f),
+    GREEN(0.30f, 1.00f, 0.42f),
+    WHITE(0.90f, 0.92f, 1.00f),
+    PURPLE(0.72f, 0.34f, 1.00f),
+    ORANGE(1.00f, 0.55f, 0.10f),
+    YELLOW(1.00f, 0.88f, 0.18f),
+    WATER(0.10f, 0.32f, 1.00f);
 
-/** The colours of wormholes, and how often each one shows up in the tunnel. */
-public enum WormholeType {
-    BLUE(0.25f, 0.55f, 1.00f, 0, 0),
-    RED(1.00f, 0.22f, 0.20f, 0, 0),
-    GOLD(1.00f, 0.78f, 0.20f, 0, 12_000),
-    GREEN(0.30f, 1.00f, 0.42f, 0, 0),
-    WHITE(0.90f, 0.92f, 1.00f, 0, 9_000),
-    PURPLE(0.72f, 0.34f, 1.00f, 21, 4_000),
-    ORANGE(1.00f, 0.55f, 0.10f, 0, 0),
-    YELLOW(1.00f, 0.88f, 0.18f, 0, 0),
-    WATER(0.10f, 0.32f, 1.00f, 0, 0);
-
-    private static final List<WormholeType> WILDS_COLOURS = List.of(RED, GREEN, YELLOW, WATER);
-    private static final int DIFFICULTY_WEIGHT = 190;
-    private static final double STAGE_EVERY = 20_000;
-    private static final int MAX_STAGE = 4;
+    private static final double PURPLE_FROM = 4_000;
+    private static final double WHITE_FROM = 9_000;
+    private static final double GOLD_FROM = 12_000;
+    private static final double PURPLE_CHANCE = 21 / 211.0;
+    private static final double STAGE_LENGTH = 20_000;
+    private static final int LAST_STAGE = 4;
+    static final List<WormholeType> WILDS_COLOURS = List.of(RED, GREEN, YELLOW, WATER);
 
     public final float r, g, b;
-    private final int weight;
-    private final double minWarpDistance;
 
-    WormholeType(float r, float g, float b, int weight, double minWarpDistance) {
+    WormholeType(float r, float g, float b) {
         this.r = r;
         this.g = g;
         this.b = b;
-        this.weight = weight;
-        this.minWarpDistance = minWarpDistance;
+    }
+
+    @Override
+    public String getId() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    @Override
+    public float[] getColour() {
+        return CustomWormholes.getColour(this);
     }
 
     public static WormholeType byId(int id) {
-        return id >= 0 && id < values().length ? values()[id] : BLUE;
+        if (id >= 0 && id < values().length) return values()[id];
+        return BLUE;
+    }
+
+    public String colourName() {
+        if (this == WATER) return "blue";
+        return getId();
     }
 
     public int difficulty() {
-        return switch (this) {
-            case GREEN -> 1;
-            case ORANGE -> 2;
-            case RED -> 3;
-            default -> 0;
-        };
+        return List.of(GREEN, ORANGE, RED).indexOf(this) + 1;
     }
 
     public @Nullable ResourceKey<Level> wildsWorld() {
@@ -63,57 +68,39 @@ public enum WormholeType {
     }
 
     public static WormholeType ofWilds(ResourceKey<Level> world) {
-        for (WormholeType type : WILDS_COLOURS) {
-            if (type.wildsWorld() == world) return type;
-        }
-        return GREEN;
+        return WILDS_COLOURS.stream().filter(type -> type.wildsWorld() == world).findFirst().orElse(GREEN);
     }
 
     public static WormholeType pick(double roll, double warpDistance, boolean gameColours, boolean legendaries) {
-        GameplayConfig config = GameplayConfig.get();
-        int stage = Math.min(MAX_STAGE, 1 + (int) (warpDistance / STAGE_EVERY));
-        double white = warpDistance >= WHITE.minWarpDistance ? stage / 8.0 : 0;
-        double gold = !gameColours && legendaries && warpDistance >= GOLD.minWarpDistance ? stage / 12.0 : 0;
-        double rest = 1 - white - gold;
-        double purpleShare = PURPLE.weight / (double) (PURPLE.weight + DIFFICULTY_WEIGHT);
-        double purple = rest * (warpDistance >= PURPLE.minWarpDistance ? purpleShare : 0);
-        double regular = rest - purple;
-        List<WormholeType> types = new ArrayList<>(List.of(WHITE, GOLD, PURPLE));
-        List<Double> chances = new ArrayList<>(List.of(white, gold, purple));
+        int stage = Math.min(LAST_STAGE, 1 + (int) (warpDistance / STAGE_LENGTH));
+        double white = 0;
+        if (warpDistance >= WHITE_FROM) white = stage / 8.0;
+        double gold = 0;
+        if (!gameColours && legendaries && warpDistance >= GOLD_FROM) gold = stage / 12.0;
+        double purple = (1 - white - gold) * (warpDistance >= PURPLE_FROM ? PURPLE_CHANCE : 0);
+        double regular = 1 - white - gold - purple;
+
+        Map<WormholeType, Double> chances = new LinkedHashMap<>();
+        chances.put(WHITE, white);
+        chances.put(GOLD, gold);
+        chances.put(PURPLE, purple);
         if (gameColours) {
-            for (WormholeType type : WILDS_COLOURS) {
-                types.add(type);
-                chances.add(regular / WILDS_COLOURS.size());
-            }
+            for (WormholeType type : WILDS_COLOURS) chances.put(type, regular / WILDS_COLOURS.size());
         } else {
             double km = warpDistance / 1000.0;
             double red = Math.min(0.30, 0.03 + 0.03 * km);
             double orange = Math.min(0.40, 0.15 + 0.05 * km);
-            types.addAll(List.of(RED, ORANGE, GREEN));
-            chances.addAll(List.of(regular * red, regular * orange, regular * (1 - red - orange)));
+            chances.put(RED, regular * red);
+            chances.put(ORANGE, regular * orange);
+            chances.put(GREEN, regular * (1 - red - orange));
         }
-        double total = 0;
-        for (int i = 0; i < types.size(); i++) {
-            chances.set(i, chances.get(i) * config.colourWeight(types.get(i).colourName()));
-            total += chances.get(i);
-        }
-        if (total <= 0) {
-            if (!gameColours) return GREEN;
-            return WILDS_COLOURS.get(Math.min(WILDS_COLOURS.size() - 1, (int) (roll * WILDS_COLOURS.size())));
-        }
-        double at = roll * total;
-        for (int i = 0; i < types.size(); i++) {
-            if (chances.get(i) <= 0) continue;
-            if (at < chances.get(i)) return types.get(i);
-            at -= chances.get(i);
-        }
-        for (int i = types.size() - 1; i >= 0; i--) {
-            if (chances.get(i) > 0) return types.get(i);
-        }
-        return GREEN;
-    }
 
-    public String colourName() {
-        return this == WATER ? "blue" : name().toLowerCase(Locale.ROOT);
+        GameplayConfig config = GameplayConfig.get();
+        chances.replaceAll((type, chance) -> chance * config.getColourWeight(type.colourName()));
+        if (Collections.max(chances.values()) <= 0) {
+            if (gameColours) return WILDS_COLOURS.get((int) (roll * WILDS_COLOURS.size()));
+            return GREEN;
+        }
+        return WormholePokemon.pickWeighted(List.copyOf(chances.keySet()), chances::get, () -> roll);
     }
 }

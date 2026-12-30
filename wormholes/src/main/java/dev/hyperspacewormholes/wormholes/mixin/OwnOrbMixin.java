@@ -2,31 +2,29 @@ package dev.hyperspacewormholes.wormholes.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.hyperspacewormholes.wormholes.ride.OwnEncounters;
+import java.util.*;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Player;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.Mixin;
 
-import java.util.Objects;
-import java.util.UUID;
-
-/** Experience from a player's own Pokemon only goes to them. */
 @Mixin(ExperienceOrb.class)
 public abstract class OwnOrbMixin {
     @Inject(method = "canMerge(Lnet/minecraft/world/entity/ExperienceOrb;II)Z", at = @At("HEAD"), cancellable = true)
-    private static void hyperspace_wormholes$sameOwner(ExperienceOrb orb, int id, int value, CallbackInfoReturnable<Boolean> cir) {
-        if (!Objects.equals(OwnEncounters.owner(orb), OwnEncounters.scope())) cir.setReturnValue(false);
+    private static void hyperspace_wormholes$sameOwner(ExperienceOrb orb, int id, int value,
+                                                       CallbackInfoReturnable<Boolean> cir) {
+        if (!Objects.equals(OwnEncounters.getOwner(orb), OwnEncounters.getCurrentOwner())) cir.setReturnValue(false);
     }
 
     @ModifyExpressionValue(method = "scanForEntities", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/Level;getNearestPlayer(Lnet/minecraft/world/entity/Entity;D)Lnet/minecraft/world/entity/player/Player;"))
     private Player hyperspace_wormholes$toOwner(Player nearest) {
         ExperienceOrb orb = (ExperienceOrb) (Object) this;
-        UUID owner = OwnEncounters.owner(orb);
+        UUID owner = OwnEncounters.getOwner(orb);
         if (owner == null) return nearest;
         Player player = orb.level().getPlayerByUUID(owner);
-        return player == null || player.isSpectator() || player.distanceToSqr(orb) > 64 ? null : player;
+        if (player == null || player.isSpectator() || player.distanceToSqr(orb) > 8 * 8) return null;
+        return player;
     }
 }

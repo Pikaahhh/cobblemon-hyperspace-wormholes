@@ -1,120 +1,91 @@
 package dev.hyperspacewormholes.usum.client;
 
+import static dev.hyperspacewormholes.usum.ModelMotionPayload.KEY_SIZE;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.hyperspacewormholes.usum.ModelMotionPayload;
-import net.minecraft.client.Minecraft;
+import java.util.*;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-/** Plays the model movements the server sends during move animations. */
 public final class ModelMotion {
-    private static final Map<Integer, Motion> MOTIONS = new HashMap<>();
-    private static final Deque<Boolean> PUSHED = new ArrayDeque<>();
+    private static final Map<Integer, Motion> motions = new HashMap<>();
+    private static final Deque<Boolean> pushed = new ArrayDeque<>();
     private static final float MIN_SCALE = 1e-4f;
+    private static final int FORWARD = 1, UP = 2, SIDE = 3;
+    private static final int PITCH = 4, YAW = 5, ROLL = 6;
+    private static final int WIDTH = 7, HEIGHT = 8, DEPTH = 9;
 
-    private record Motion(double start, float[] keys) {
-        double end() {
-            return start + keys[keys.length - ModelMotionPayload.STRIDE] * 20.0;
+    private record Motion(double start, List<Float> keys) {
+        float getTime(int key) {
+            return keys.get(key * KEY_SIZE);
         }
-    }
 
-    private ModelMotion() {
-    }
+        int getLastKey() {
+            return keys.size() / KEY_SIZE - 1;
+        }
 
-    public static void add(ModelMotionPayload payload) {
-        double now = now(0);
-        List<Float> list = payload.keys();
-        if (now < 0 || list.size() < ModelMotionPayload.STRIDE) return;
-        float[] keys = new float[list.size() - list.size() % ModelMotionPayload.STRIDE];
-        for (int i = 0; i < keys.length; i++) keys[i] = list.get(i);
-        MOTIONS.put(payload.entity(), new Motion(now + payload.delay() * 20.0, keys));
-    }
-
-    public static void tick() {
-        double now = now(0);
-        MOTIONS.values().removeIf(motion -> now < 0 || now > motion.end() + 1);
-    }
-
-    public static void clear() {
-        MOTIONS.clear();
-        PUSHED.clear();
-    }
-
-    public static void begin(LivingEntity entity, float partialTicks, PoseStack pose) {
-        PUSHED.push(push(entity, partialTicks, pose));
-    }
-
-    public static void end(PoseStack pose) {
-        if (!PUSHED.isEmpty() && PUSHED.pop()) pose.popPose();
-    }
-
-    private static boolean push(LivingEntity entity, float partialTicks, PoseStack pose) {
-        float[] v = values(entity, partialTicks);
-        if (v == null) return false;
-        pose.pushPose();
-        apply(pose, v, Mth.rotLerp(partialTicks, entity.yBodyRotO, entity.yBodyRot), entity.getBbHeight() / 2);
-        return true;
-    }
-
-    public static boolean matrix(LivingEntity entity, float partialTicks, Matrix4f out) {
-        float[] v = values(entity, partialTicks);
-        if (v == null) return false;
-        PoseStack pose = new PoseStack();
-        apply(pose, v, Mth.rotLerp(partialTicks, entity.yBodyRotO, entity.yBodyRot), entity.getBbHeight() / 2);
-        out.set(pose.last().pose());
-        return true;
-    }
-
-    private static float @Nullable [] values(LivingEntity entity, float partialTicks) {
-        if (MOTIONS.isEmpty()) return null;
-        Motion motion = MOTIONS.get(entity.getId());
-        if (motion == null) return null;
-        double now = now(partialTicks);
-        double t = (now - motion.start()) / 20.0;
-        float[] k = motion.keys();
-        int n = k.length / ModelMotionPayload.STRIDE;
-        if (now < 0 || t < k[0] || t > k[(n - 1) * ModelMotionPayload.STRIDE]) return null;
-        float[] v = new float[ModelMotionPayload.STRIDE];
-        for (int i = 0; i < n; i++) {
-            int a = i * ModelMotionPayload.STRIDE;
-            if (i == n - 1 || t <= k[a + ModelMotionPayload.STRIDE]) {
-                int b = i == n - 1 ? a : a + ModelMotionPayload.STRIDE;
-                float span = k[b] - k[a];
-                float f = span > 0 ? (float) Mth.clamp((t - k[a]) / span, 0, 1) : 0;
-                for (int j = 1; j < ModelMotionPayload.STRIDE; j++) v[j] = Mth.lerp(f, k[a + j], k[b + j]);
-                break;
+        float[] getValues(double time) {
+            int next = 0;
+            while (time > getTime(next)) next++;
+            int from = Math.max(0, next - 1);
+            float span = getTime(next) - getTime(from);
+            float progress = span > 0 ? (float) Mth.clamp((time - getTime(from)) / span, 0, 1) : 0;
+            float[] values = new float[KEY_SIZE];
+            for (int i = 1; i < KEY_SIZE; i++) {
+                values[i] = Mth.lerp(progress, keys.get(from * KEY_SIZE + i), keys.get(next * KEY_SIZE + i));
             }
+            return values;
         }
-        return v;
     }
 
-    public static void apply(PoseStack pose, float[] v, float bodyYaw, float middle) {
+    static void add(ModelMotionPayload payload) {
+        if (payload.keys().size() < KEY_SIZE) return;
+        motions.put(payload.entity(), new Motion(MoveFxClient.getTime(0) + payload.delay() * 20.0, payload.keys()));
+    }
+
+    static void tick(double now) {
+        motions.values().removeIf(motion -> now > motion.start + motion.getTime(motion.getLastKey()) * 20.0 + 1);
+    }
+
+    static void clear() {
+        motions.clear();
+        pushed.clear();
+    }
+
+    public static void push(LivingEntity entity, float partialTicks, PoseStack pose) {
+        pushed.push(apply(entity, partialTicks, pose));
+    }
+
+    // Another mod can cancel the drawing before it starts
+    public static void pop(PoseStack pose) {
+        if (!pushed.isEmpty() && pushed.pop()) pose.popPose();
+    }
+
+    public static boolean apply(LivingEntity entity, float partialTicks, PoseStack pose) {
+        if (motions.isEmpty() || !motions.containsKey(entity.getId())) return false;
+        Motion motion = motions.get(entity.getId());
+        double time = (MoveFxClient.getTime(partialTicks) - motion.start) / 20.0;
+        if (time < motion.getTime(0) || time > motion.getTime(motion.getLastKey())) return false;
+        float[] values = motion.getValues(time);
+        float yaw = Mth.rotLerp(partialTicks, entity.yBodyRotO, entity.yBodyRot);
+        float middle = entity.getBbHeight() / 2;
+        pose.pushPose();
         pose.translate(0, middle, 0);
-        pose.mulPose(Axis.YP.rotationDegrees(-bodyYaw));
-        pose.translate(-v[3], v[2], v[1]);
-        pose.mulPose(Axis.YP.rotationDegrees(v[5]));
-        pose.mulPose(Axis.XP.rotationDegrees(-v[4]));
-        pose.mulPose(Axis.ZP.rotationDegrees(v[6]));
-        if (v[7] != 1 || v[8] != 1 || v[9] != 1) {
+        pose.mulPose(Axis.YP.rotationDegrees(-yaw));
+        pose.translate(-values[SIDE], values[UP], values[FORWARD]);
+        pose.mulPose(Axis.YP.rotationDegrees(values[YAW]));
+        pose.mulPose(Axis.XP.rotationDegrees(-values[PITCH]));
+        pose.mulPose(Axis.ZP.rotationDegrees(values[ROLL]));
+        if (values[WIDTH] != 1 || values[HEIGHT] != 1 || values[DEPTH] != 1) {
             pose.translate(0, -middle, 0);
-            pose.scale(Math.max(v[7], MIN_SCALE), Math.max(v[8], MIN_SCALE), Math.max(v[9], MIN_SCALE));
+            pose.scale(Math.max(values[WIDTH], MIN_SCALE), Math.max(values[HEIGHT], MIN_SCALE),
+                    Math.max(values[DEPTH], MIN_SCALE));
             pose.translate(0, middle, 0);
         }
-        pose.mulPose(Axis.YP.rotationDegrees(bodyYaw));
+        pose.mulPose(Axis.YP.rotationDegrees(yaw));
         pose.translate(0, -middle, 0);
-    }
-
-    private static double now(float partialTick) {
-        Minecraft mc = Minecraft.getInstance();
-        return mc.level == null ? -1 : mc.level.getGameTime() + partialTick;
+        return true;
     }
 }

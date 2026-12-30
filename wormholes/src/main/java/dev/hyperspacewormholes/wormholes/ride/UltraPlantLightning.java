@@ -4,23 +4,18 @@ import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.*;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
-/** Strikes harmless lightning around players in the Ultra Plant. */
 public final class UltraPlantLightning {
     private static final int STRIKE_EVERY_TICKS = 70;
     private static final int STRIKE_RANGE = 72;
     private static final int FLOOR_TRIES = 8;
-    private static final float STATUE_SHARE = 0.3f;
-
-    private UltraPlantLightning() {}
+    private static final float STATUE_CHANCE = 0.3f;
 
     public static void register() {
         ServerTickEvents.END_SERVER_TICK.register(UltraPlantLightning::tick);
@@ -36,32 +31,28 @@ public final class UltraPlantLightning {
         RandomSource random = level.getRandom();
         for (ServerPlayer player : level.players()) {
             if (random.nextInt(STRIKE_EVERY_TICKS) != 0) continue;
-            if (random.nextFloat() < STATUE_SHARE) {
-                Vec3 star = PlantXurkitrees.statueStar(level, player.position(), STRIKE_RANGE, random);
-                if (star != null) {
-                    strike(level, star);
-                    continue;
-                }
-            }
-            for (int tries = 0; tries < FLOOR_TRIES; tries++) {
-                int x = player.getBlockX() + random.nextInt(STRIKE_RANGE * 2 + 1) - STRIKE_RANGE;
-                int z = player.getBlockZ() + random.nextInt(STRIKE_RANGE * 2 + 1) - STRIKE_RANGE;
-                BlockPos column = new BlockPos(x, 0, z);
-                if (!level.isLoaded(column)) continue;
-                BlockPos target = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column);
-                int floor = level.getChunkSource().getGenerator().getBaseHeight(x, z, Heightmap.Types.WORLD_SURFACE_WG,
-                        level, level.getChunkSource().randomState());
-                if (target.getY() > floor + 1) continue;
-                strike(level, Vec3.atBottomCenterOf(target));
-                break;
-            }
+            boolean struck = random.nextFloat() < STATUE_CHANCE
+                    && PlantStatues.strike(level, player.position(), STRIKE_RANGE);
+            for (int tries = 0; tries < FLOOR_TRIES && !struck; tries++) struck = strikeFloor(level, player.blockPosition());
         }
     }
 
-    private static void strike(ServerLevel level, Vec3 at) {
+    private static boolean strikeFloor(ServerLevel level, BlockPos around) {
+        int x = around.getX() + level.getRandom().nextIntBetweenInclusive(-STRIKE_RANGE, STRIKE_RANGE);
+        int z = around.getZ() + level.getRandom().nextIntBetweenInclusive(-STRIKE_RANGE, STRIKE_RANGE);
+        BlockPos column = new BlockPos(x, 0, z);
+        if (!level.isLoaded(column)) return false;
+        BlockPos target = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, column);
+        int floor = LandingGround.getGeneratedHeight(level, Heightmap.Types.WORLD_SURFACE_WG, x, z);
+        if (target.getY() > floor + 1) return false;
+        level.addFreshEntity(createBolt(level, Vec3.atBottomCenterOf(target)));
+        return true;
+    }
+
+    static LightningBolt createBolt(ServerLevel level, Vec3 pos) {
         LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
-        bolt.moveTo(at);
+        bolt.moveTo(pos);
         bolt.setVisualOnly(true);
-        level.addFreshEntity(bolt);
+        return bolt;
     }
 }

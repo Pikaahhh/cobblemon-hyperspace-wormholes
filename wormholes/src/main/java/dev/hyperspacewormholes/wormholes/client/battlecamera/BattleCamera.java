@@ -1,53 +1,41 @@
 package dev.hyperspacewormholes.wormholes.client.battlecamera;
 
 import com.cobblemon.mod.common.client.CobblemonClient;
-import com.cobblemon.mod.common.client.battle.ActiveClientBattlePokemon;
-import com.cobblemon.mod.common.client.battle.ClientBattle;
-import com.cobblemon.mod.common.client.battle.ClientBattleActor;
-import com.cobblemon.mod.common.client.battle.ClientBattlePokemon;
-import com.cobblemon.mod.common.client.battle.ClientBattleSide;
+import com.cobblemon.mod.common.client.battle.*;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import dev.hyperspacewormholes.wormholes.client.BossClient;
-import dev.hyperspacewormholes.wormholes.client.BurnsSkyClient;
+import dev.hyperspacewormholes.wormholes.client.*;
+import dev.hyperspacewormholes.wormholes.client.burnssky.BurnsSkyRun;
 import dev.hyperspacewormholes.wormholes.client.cinematic.UltraBurstCinematic;
 import dev.hyperspacewormholes.wormholes.modes.Progression;
 import dev.hyperspacewormholes.wormholes.zmove.BurnsSkyTimeline;
+import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.vehicle.VehicleEntity;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-
-/** Moves the player's view to the boss fight camera and hides anything blocking it. */
 public final class BattleCamera {
-    private static final double MAX_PITCH = 89, CULL_FOV = 70, CULL_GROW = 2.5, CULL_RADIUS = 3.5, CULL_KEEP = 4.0;
-    private static final Logger LOG = LoggerFactory.getLogger("horizons_movefx camera");
-    private static final Map<UUID, Entity> ENTITIES = new HashMap<>();
+    private static final double MAX_PITCH = 89;
+    private static final double CULL_FOV = 70;
+    private static final double CULL_GROW = 2.5;
+    private static final double CULL_RADIUS = 3.5;
+    private static final double CULL_KEEP_RADIUS = 4.0;
+    private static final Map<UUID, Entity> BATTLERS = new HashMap<>();
     private static final Set<Integer> BATTLER_IDS = new HashSet<>();
-    private static final Set<UUID> LINKED = new HashSet<>();
-    private static final List<Entity> ARENA = new ArrayList<>();
+    private static final List<Entity> BOSSES = new ArrayList<>();
     private static final List<Vec3> SUBJECTS = new ArrayList<>();
-    private static final List<UUID> near = new ArrayList<>(), far = new ArrayList<>();
-    private static Set<Integer> hiddenBefore = new HashSet<>(), hiddenNow = new HashSet<>();
+    private static final List<UUID> NEAR_IDS = new ArrayList<>(), FAR_IDS = new ArrayList<>();
 
+    private static Set<Integer> hiddenBefore = new HashSet<>();
+    private static Set<Integer> hiddenNow = new HashSet<>();
     private static double clock;
     private static long lastNanos;
     private static @Nullable UUID battleId;
     private static boolean active;
+    private static @Nullable ArenaShot arenaShot;
     private static float lastYaw;
     private static @Nullable Shot lastShot;
 
@@ -55,23 +43,27 @@ public final class BattleCamera {
 
     record Pose(Vec3 pos, Vec3 look, Vec3 up, double fov) {}
 
-    private BattleCamera() {}
-
-    public static boolean active() {
+    public static boolean isActive() {
         return active;
     }
 
-    private static double now() {
+    public static @Nullable Shot lastShot() {
+        return lastShot;
+    }
+
+    private static double updateClock() {
         long nanos = System.nanoTime();
-        if (lastNanos != 0 && active && !Minecraft.getInstance().isPaused()) clock += Math.min((nanos - lastNanos) / 5.0e7, 5);
+        if (lastNanos != 0 && active && !Minecraft.getInstance().isPaused()) {
+            clock += Math.min((nanos - lastNanos) / 5.0e7, 5);
+        }
         lastNanos = nanos;
         return clock;
     }
 
     static void tick(Minecraft mc) {
         ClientBattle battle = CobblemonClient.INSTANCE.getBattle();
-        double now = now();
-        if (battle == null || mc.player == null || mc.level == null) {
+        double now = updateClock();
+        if (battle == null || mc.player == null) {
             reset();
             active = false;
             return;
@@ -80,60 +72,72 @@ public final class BattleCamera {
             reset();
             battleId = battle.getBattleId();
         }
-        collect(mc, battle);
-        Map<Integer, BurnsSkyClient.Run> runs = BurnsSkyClient.runs();
-        List<Entity> nearEntities = new ArrayList<>();
-        for (UUID id : near) if (ENTITIES.get(id) != null) nearEntities.add(ENTITIES.get(id));
-        ArenaShot.tick(mc, ARENA, nearEntities, !runs.isEmpty(), arenaBall(mc, runs), now);
-        active = BattleCameraClient.enabled() && ArenaShot.on() && !battle.getMinimised() && mc.getCameraEntity() == mc.player
-                && !mc.player.isPassenger() && !UltraBurstCinematic.isPlaying();
+        findBattlerIds(mc, battle);
+        findBattlers(mc);
+
+        Map<Integer, BurnsSkyRun> runs = BurnsSkyClient.runs();
+        List<Entity> nearEntities = NEAR_IDS.stream().map(BATTLERS::get).filter(Objects::nonNull).toList();
+        updateArenaShot(mc, nearEntities, !runs.isEmpty(), getBallBox(mc, runs), now);
+        active = BattleCameraClient.isEnabled() && arenaShot != null && !battle.getMinimised()
+                && mc.getCameraEntity() == mc.player && !mc.player.isPassenger() && !UltraBurstCinematic.isPlaying();
+    }
+
+    private static void updateArenaShot(Minecraft mc, List<Entity> allies, boolean burns, @Nullable AABB ball, double now) {
+        if (arenaShot != null && arenaShot.staysPut(BOSSES)) return;
+        if (BOSSES.isEmpty()) {
+            arenaShot = null;
+            return;
+        }
+        if (arenaShot == null || !arenaShot.isFor(BOSSES)) arenaShot = new ArenaShot(BOSSES);
+        arenaShot.tick(mc, BOSSES, allies, burns, ball, now);
     }
 
     private static void reset() {
         battleId = null;
-        near.clear();
-        far.clear();
-        ENTITIES.clear();
+        NEAR_IDS.clear();
+        FAR_IDS.clear();
+        BATTLERS.clear();
         BATTLER_IDS.clear();
-        LINKED.clear();
-        ARENA.clear();
-        ArenaShot.clear();
+        BOSSES.clear();
+        arenaShot = null;
     }
 
-    private static void collect(Minecraft mc, ClientBattle battle) {
+    private static void findBattlerIds(Minecraft mc, ClientBattle battle) {
         ClientBattleActor own = battle.getParticipatingActor(mc.player.getUUID());
         ClientBattleSide nearSide = own != null ? own.getSide() : battle.getSide1();
-        near.clear();
-        far.clear();
+        NEAR_IDS.clear();
+        FAR_IDS.clear();
         for (ClientBattleSide side : battle.getSides()) {
+            List<UUID> ids = side == nearSide ? NEAR_IDS : FAR_IDS;
             for (ClientBattleActor actor : side.getActors()) {
-                for (ActiveClientBattlePokemon active : actor.getActivePokemon()) {
-                    ClientBattlePokemon pokemon = active.getBattlePokemon();
-                    if (pokemon != null) (side == nearSide ? near : far).add(pokemon.getUuid());
+                for (ActiveClientBattlePokemon slot : actor.getActivePokemon()) {
+                    ClientBattlePokemon pokemon = slot.getBattlePokemon();
+                    if (pokemon != null) ids.add(pokemon.getUuid());
                 }
             }
         }
-        ENTITIES.clear();
+    }
+
+    private static void findBattlers(Minecraft mc) {
+        BATTLERS.clear();
         BATTLER_IDS.clear();
-        ARENA.clear();
+        BOSSES.clear();
         for (Entity entity : mc.level.entitiesForRendering()) {
-            if (entity instanceof PokemonEntity pokemon && !entity.isRemoved()) {
-                UUID id = pokemon.getPokemon().getUuid();
-                if (near.contains(id) || far.contains(id)) {
-                    ENTITIES.put(id, entity);
-                    BATTLER_IDS.add(entity.getId());
-                }
-            }
+            if (!(entity instanceof PokemonEntity pokemon) || entity.isRemoved()) continue;
+            UUID id = pokemon.getPokemon().getUuid();
+            if (!NEAR_IDS.contains(id) && !FAR_IDS.contains(id)) continue;
+            BATTLERS.put(id, entity);
+            BATTLER_IDS.add(entity.getId());
         }
-        for (UUID id : far) {
-            if (ENTITIES.containsKey(id)) continue;
-            Entity boss = BossClient.entity(id);
+        // You fight a copy of the boss and the copy has its own id
+        for (UUID id : FAR_IDS) {
+            if (BATTLERS.containsKey(id)) continue;
+            Entity boss = BossClient.getEntity(id);
             if (boss == null || boss.isRemoved()) continue;
-            ENTITIES.put(id, boss);
+            BATTLERS.put(id, boss);
             BATTLER_IDS.add(boss.getId());
-            if (BossClient.camera(boss) == null && isMiniboss(boss)) continue;
-            if (!ARENA.contains(boss)) ARENA.add(boss);
-            if (LINKED.add(id)) LOG.info("[battlecam] battler {} drawn by boss entity {} (Horizons' BossClient)", id, boss.getId());
+            if (BossClient.getCamera(boss) == null && isMiniboss(boss)) continue;
+            if (!BOSSES.contains(boss)) BOSSES.add(boss);
         }
     }
 
@@ -142,68 +146,58 @@ public final class BattleCamera {
                 && pokemon.getEntityData().get(PokemonEntity.getASPECTS()).contains(Progression.MINIBOSS_ASPECT);
     }
 
-    private static @Nullable AABB arenaBall(Minecraft mc, Map<Integer, BurnsSkyClient.Run> runs) {
-        if (ARENA.isEmpty() || runs.isEmpty()) return null;
-        for (BurnsSkyClient.Run run : List.copyOf(runs.values())) {
-            if (!ARENA.contains(mc.level.getEntity(run.payload.userId()))) continue;
+    private static @Nullable AABB getBallBox(Minecraft mc, Map<Integer, BurnsSkyRun> runs) {
+        for (BurnsSkyRun run : List.copyOf(runs.values())) {
+            if (!BOSSES.contains(mc.level.getEntity(run.payload.userId()))) continue;
             double age = mc.level.getGameTime() - run.start;
-            Vec3 centre = run.ball(mc, age, 1.0f);
-            double radius = BurnsSkyTimeline.ballRadius(age) * BurnsSkyTimeline.BALL_OUTER;
+            Vec3 centre = run.getBallPos(mc, age, 1.0f);
+            double radius = BurnsSkyTimeline.getBallRadius(age) * BurnsSkyTimeline.BALL_OUTER;
             if (radius > 0) return new AABB(centre, centre).inflate(radius);
         }
         return null;
     }
 
-    public static @Nullable Shot lastShot() {
-        return lastShot;
-    }
-
-    public static @Nullable Shot frame(float partialTick) {
-        Set<Integer> swap = hiddenBefore;
+    public static @Nullable Shot updateShot(float partialTick) {
+        Set<Integer> old = hiddenBefore;
         hiddenBefore = hiddenNow;
-        hiddenNow = swap;
+        hiddenNow = old;
         hiddenNow.clear();
-        Minecraft mc = Minecraft.getInstance();
-        boolean showing = active && mc.player != null && mc.level != null && !UltraBurstCinematic.isPlaying();
-        Pose pose = showing ? ArenaShot.pose(now()) : null;
-        lastShot = pose == null ? null : shot(pose);
+
+        boolean playing = active && !UltraBurstCinematic.isPlaying();
+        lastShot = playing ? toShot(arenaShot.getPose(updateClock())) : null;
         return lastShot;
     }
 
-    private static Shot shot(Pose pose) {
-        Vec3 forward = pose.look().subtract(pose.pos()).normalize();
+    private static Shot toShot(Pose pose) {
+        Vec3 forward = pose.look.subtract(pose.pos).normalize();
         SUBJECTS.clear();
-        SUBJECTS.add(pose.look());
-        for (Entity entity : ENTITIES.values()) SUBJECTS.add(entity.getBoundingBox().getCenter());
-        double flat = Math.sqrt(forward.x * forward.x + forward.z * forward.z);
-        float yaw = flat < 1e-4 ? lastYaw : (float) Math.toDegrees(Mth.atan2(-forward.x, forward.z));
-        lastYaw = yaw;
+        SUBJECTS.add(pose.look);
+        for (Entity entity : BATTLERS.values()) SUBJECTS.add(entity.getBoundingBox().getCenter());
+        if (forward.horizontalDistance() >= 1e-4) lastYaw = (float) Math.toDegrees(Mth.atan2(-forward.x, forward.z));
         float pitch = (float) Mth.clamp(-Math.toDegrees(Math.asin(Mth.clamp(forward.y, -1, 1))), -MAX_PITCH, MAX_PITCH);
-        return new Shot(pose.pos(), yaw, pitch, 0, (float) Mth.clamp(pose.fov(), 5, 110));
+        return new Shot(pose.pos, lastYaw, pitch, 0, (float) Mth.clamp(pose.fov, 5, 110));
     }
 
-    public static boolean hidden(Entity entity) {
-        Shot shot = lastShot;
-        if (shot == null || !active || BATTLER_IDS.contains(entity.getId())) return false;
+    public static boolean isHidden(Entity entity) {
+        if (lastShot == null || !active || BATTLER_IDS.contains(entity.getId())) return false;
         if (!(entity instanceof LivingEntity || entity instanceof ItemEntity || entity instanceof VehicleEntity)) return false;
         AABB box = entity.getBoundingBox();
-        double grow = Mth.clamp(CULL_FOV / Math.max(1, shot.fov()), 1, CULL_GROW);
-        double radius = (hiddenBefore.contains(entity.getId()) ? CULL_KEEP : CULL_RADIUS) * grow;
-        boolean hide = box.distanceToSqr(shot.position()) < radius * radius;
-        if (!hide && !(entity instanceof PokemonEntity)) {
-            AABB wide = box.inflate(0.1);
-            for (Vec3 subject : SUBJECTS) {
-                if (wide.clip(shot.position(), subject).isPresent()) {
-                    hide = true;
-                    break;
-                }
-            }
-        }
+        double radius = hiddenBefore.contains(entity.getId()) ? CULL_KEEP_RADIUS : CULL_RADIUS;
+        radius *= Mth.clamp(CULL_FOV / Math.max(1, lastShot.fov), 1, CULL_GROW);
+        boolean hide = box.distanceToSqr(lastShot.position) < radius * radius
+                || !(entity instanceof PokemonEntity) && blocksView(box.inflate(0.1));
         if (hide) hiddenNow.add(entity.getId());
         return hide;
     }
 
-    public static boolean battler(Entity entity) {
+    private static boolean blocksView(AABB box) {
+        for (Vec3 subject : SUBJECTS) {
+            if (box.clip(lastShot.position, subject).isPresent()) return true;
+        }
+        return false;
+    }
+
+    public static boolean isBattler(Entity entity) {
         return active && lastShot != null && BATTLER_IDS.contains(entity.getId());
     }
 }

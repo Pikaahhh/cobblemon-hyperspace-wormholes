@@ -1,66 +1,33 @@
 package dev.hyperspacewormholes.wormholes.world;
 
+import java.io.*;
 import net.minecraft.nbt.CompoundTag;
 
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-
-/** A model stored as a grid of blocks. */
-record BlockTemplate(int sx, int sy, int sz, int ox, int oy, int oz, byte[] cells) {
+record BlockTemplate(int sx, int sy, int sz, int originX, int originY, int originZ, byte[] cells) {
     static final byte AIR = 0;
 
-    static BlockTemplate load(String folder, String name) {
-        long began = System.nanoTime();
-        try {
-            CompoundTag data = TemplateTiles.data(folder, name);
-            int[] size = data.getIntArray("size"), origin = data.getIntArray("origin");
-            int sx = size[0], sy = size[1], sz = size[2];
-            byte[] cells = new byte[sx * sy * sz];
-            TemplateTiles.read(folder, name, data, (x, y, z, state) -> cells[(x * sy + y) * sz + z] = (byte) (state + 1));
-            BlockTemplate template = new BlockTemplate(sx, sy, sz, origin[0], origin[1], origin[2], cells);
-            ZoneCheck.log("formation", name, began, template::write);
-            return template;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+    static BlockTemplate load(String name) {
+        String path = "crater_formations/" + name;
+        CompoundTag data = TemplateTiles.readData(path);
+        int[] size = data.getIntArray("size");
+        int[] origin = data.getIntArray("origin");
+        byte[] cells = new byte[size[0] * size[1] * size[2]];
+        TemplateTiles.readTiles(path, data, (x, y, z, state) -> cells[(x * size[1] + y) * size[2] + z] = (byte) (state + 1));
+        return new BlockTemplate(size[0], size[1], size[2], origin[0], origin[1], origin[2], cells);
     }
 
-    private void write(DataOutputStream out) throws IOException {
-        for (int value : new int[]{sx, sy, sz, ox, oy, oz}) out.writeInt(value);
-        out.write(cells);
+    byte getCell(int column, int y) {
+        return cells[(column / sz * sy + y) * sz + column % sz];
     }
 
-    byte at(int x, int y, int z) {
-        if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) return AIR;
-        return cells[(x * sy + y) * sz + z];
-    }
-
-    boolean filled(int column) {
+    boolean isFilled(int column) {
         for (int y = 0; y < sy; y++) {
-            if (at(column / sz, y, column % sz) != AIR) return true;
+            if (getCell(column, y) != AIR) return true;
         }
         return false;
     }
 
-    int reach() {
-        return Math.max(Math.max(ox, sx - 1 - ox), Math.max(oz, sz - 1 - oz)) + 1;
-    }
-
-    static int local(int wx, int wz, int x, int z, int turns, boolean mirror, int ox, int oz, int sx, int sz) {
-        int dx = wx - x, dz = wz - z;
-        for (int i = 0; i < turns; i++) {
-            int oldDx = dx;
-            dx = dz;
-            dz = -oldDx;
-        }
-        if (mirror) dx = -dx;
-        int tx = ox + dx, tz = oz + dz;
-        if (tx < 0 || tz < 0 || tx >= sx || tz >= sz) return -1;
-        return tx * sz + tz;
-    }
-
-    int column(int wx, int wz, int x, int z, int turns, boolean mirror) {
-        return local(wx, wz, x, z, turns, mirror, ox, oz, sx, sz);
+    int getReach() {
+        return Math.max(Math.max(originX, sx - 1 - originX), Math.max(originZ, sz - 1 - originZ)) + 1;
     }
 }

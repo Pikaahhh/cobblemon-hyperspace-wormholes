@@ -1,23 +1,24 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import dev.hyperspacewormholes.hyperspace.Hyperspace;
+import net.fabricmc.fabric.api.event.player.*;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
-/** Stops players breaking or placing blocks in Ultra Space, except in creative. */
 public final class UltraNoBuilding {
-    private UltraNoBuilding() {}
-
     public static void register() {
         AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) ->
-                blocks(player, level) ? InteractionResult.FAIL : InteractionResult.PASS);
-        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> !blocks(player, level));
+                blocksBuilding(player, level) ? InteractionResult.FAIL : InteractionResult.PASS);
+        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> !blocksBuilding(player, level));
     }
 
-    public static boolean blocks(@Nullable Player player, Level level) {
+    public static boolean blocksBuilding(@Nullable Player player, Level level) {
+        return level.dimension() == Hyperspace.HYPERSPACE || blocksInUltraSpace(player, level);
+    }
+
+    public static boolean blocksInUltraSpace(@Nullable Player player, Level level) {
         return UltraDimensions.isUltra(level) && (player == null || !player.isCreative());
     }
 }

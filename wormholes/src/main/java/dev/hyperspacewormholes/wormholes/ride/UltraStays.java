@@ -1,45 +1,34 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
-import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import java.util.*;
+import net.fabricmc.fabric.api.entity.event.v1.*;
+import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.*;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-
-/** Keeps wormhole Pokemon around until everyone has left the area, then removes them. */
+// Keeps Wormhole Pokemon around until everyone has left. Each one remembers which visit it's from and goes away once
+// that's over
 public final class UltraStays {
-    private static final String TAG = "hyperspace_wormholes.ultra_space";
+    private static final String STAY_TAG = "hyperspace_wormholes.ultra_space";
     private static final String VISIT_TAG = "hyperspace_wormholes.ultra_visit.";
-    private static final int SWEEP_EVERY = 100;
 
-    private static final Map<ResourceKey<Level>, Integer> VISITS = new HashMap<>();
-    private static final Set<ResourceKey<Level>> OCCUPIED = new HashSet<>();
+    private static final int CHECK_EVERY = 100;
 
-    private record Stay(ResourceKey<Level> world, UUID player) {}
+    private static final Map<ResourceKey<Level>, Integer> VISIT_COUNTS = new HashMap<>();
+    private static final Map<PlayerVisit, Integer> PLAYER_VISIT_COUNTS = new HashMap<>();
+    private static final Set<ResourceKey<Level>> OCCUPIED_WORLDS = new HashSet<>();
 
-    private static final Map<Stay, Integer> OWN_VISITS = new HashMap<>();
-
-    private UltraStays() {}
+    private record PlayerVisit(ResourceKey<Level> world, UUID player) {}
 
     public static void register() {
-        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
-                onLeave(origin, player));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> onLeave(origin, player));
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
             if (oldPlayer.serverLevel() != newPlayer.serverLevel()) onLeave(oldPlayer.serverLevel(), oldPlayer);
         });
@@ -48,75 +37,76 @@ public final class UltraStays {
             ServerLevel level = player.serverLevel();
             server.execute(() -> onLeave(level, player));
         });
-        ServerEntityEvents.ENTITY_LOAD.register(UltraStays::onLoad);
-        ServerTickEvents.END_SERVER_TICK.register(UltraStays::sweep);
+        ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (entity instanceof PokemonEntity pokemon && UltraDimensions.isUltra(level) && isStale(pokemon)) pokemon.discard();
+        });
+        ServerTickEvents.END_SERVER_TICK.register(UltraStays::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-            VISITS.clear();
-            OWN_VISITS.clear();
-            OCCUPIED.clear();
+            VISIT_COUNTS.clear();
+            PLAYER_VISIT_COUNTS.clear();
+            OCCUPIED_WORLDS.clear();
         });
     }
 
     static void keep(ServerLevel level, PokemonEntity entity) {
         if (!UltraDimensions.isUltra(level)) return;
         entity.setPersistenceRequired();
-        entity.addTag(TAG);
-        entity.addTag(visitTag(level, OwnEncounters.owner(entity)));
+        entity.addTag(STAY_TAG);
+        entity.addTag(getVisitTag(level, OwnEncounters.getOwner(entity)));
     }
 
-    private static String visitTag(ServerLevel level, @Nullable UUID owner) {
-        String visit = VISIT_TAG + VISITS.getOrDefault(level.dimension(), 0);
-        return owner == null ? visit : visit + "." + OWN_VISITS.getOrDefault(new Stay(level.dimension(), owner), 0);
+    private static String getVisitTag(Level level, @Nullable UUID owner) {
+        String visit = VISIT_TAG + VISIT_COUNTS.getOrDefault(level.dimension(), 0);
+        if (owner == null) return visit;
+        return visit + "." + PLAYER_VISIT_COUNTS.getOrDefault(new PlayerVisit(level.dimension(), owner), 0);
     }
 
-    static void startNewVisit(ServerLevel level, UUID owner) {
-        OWN_VISITS.merge(new Stay(level.dimension(), owner), 1, Integer::sum);
-        for (PokemonEntity pokemon : OwnEncounters.loaded()) {
-            if (pokemon.level() == level && owner.equals(OwnEncounters.owner(pokemon)) && isStale(pokemon)) pokemon.discard();
+    static void startNewVisit(Level level, UUID owner) {
+        PLAYER_VISIT_COUNTS.merge(new PlayerVisit(level.dimension(), owner), 1, Integer::sum);
+        for (PokemonEntity pokemon : OwnEncounters.getLoadedPokemon()) {
+            if (pokemon.level() == level && owner.equals(OwnEncounters.getOwner(pokemon)) && isStale(pokemon)) pokemon.discard();
         }
-    }
-
-    private static boolean empty(ServerLevel level, @Nullable ServerPlayer leaving) {
-        return level.players().stream().noneMatch(player -> player != leaving);
     }
 
     private static void onLeave(ServerLevel level, ServerPlayer leaving) {
         if (!UltraDimensions.isUltra(level)) return;
         startNewVisit(level, leaving.getUUID());
-        if (empty(level, leaving)) onEmptied(level);
+        if (level.players().stream().allMatch(player -> player == leaving)) onEmptied(level);
     }
 
     private static void onEmptied(ServerLevel level) {
-        VISITS.merge(level.dimension(), 1, Integer::sum);
-        OWN_VISITS.keySet().removeIf(stay -> stay.world() == level.dimension());
-        OCCUPIED.remove(level.dimension());
+        VISIT_COUNTS.merge(level.dimension(), 1, Integer::sum);
+        PLAYER_VISIT_COUNTS.keySet().removeIf(visit -> visit.world() == level.dimension());
+        OCCUPIED_WORLDS.remove(level.dimension());
         level.getEntities(EntityTypeTest.forClass(PokemonEntity.class), UltraStays::isStale).forEach(Entity::discard);
     }
 
     private static boolean isStale(PokemonEntity pokemon) {
-        if (!pokemon.getTags().contains(TAG) || pokemon.getOwnerUUID() != null || pokemon.isBattling()) return false;
-        return !pokemon.getTags().contains(visitTag((ServerLevel) pokemon.level(), OwnEncounters.owner(pokemon)));
+        if (!pokemon.getTags().contains(STAY_TAG) || pokemon.getOwnerUUID() != null || pokemon.isBattling()) return false;
+        return !pokemon.getTags().contains(getVisitTag(pokemon.level(), OwnEncounters.getOwner(pokemon)));
     }
 
-    private static void onLoad(Entity entity, ServerLevel level) {
-        if (entity instanceof PokemonEntity pokemon && UltraDimensions.isUltra(level) && isStale(pokemon)) pokemon.discard();
+    private static void tick(MinecraftServer server) {
+        if (server.getTickCount() % CHECK_EVERY != 0) return;
+        removeStalePokemon();
+        checkForEmptiedWorlds(server);
     }
 
-    private static void sweep(MinecraftServer server) {
-        if (server.getTickCount() % SWEEP_EVERY != 0) return;
-        for (PokemonEntity pokemon : OwnEncounters.loaded()) {
-            if (!(pokemon.level() instanceof ServerLevel level) || !UltraDimensions.isUltra(level)) continue;
-            UUID owner = OwnEncounters.owner(pokemon);
-            if (owner != null && level.getPlayerByUUID(owner) == null && !pokemon.isBattling()) startNewVisit(level, owner);
+    private static void removeStalePokemon() {
+        for (PokemonEntity pokemon : OwnEncounters.getLoadedPokemon()) {
+            Level level = pokemon.level();
+            if (!UltraDimensions.isUltra(level)) continue;
+            UUID owner = OwnEncounters.getOwner(pokemon);
+            if (level.getPlayerByUUID(owner) == null && !pokemon.isBattling()) startNewVisit(level, owner);
             if (!pokemon.isRemoved() && isStale(pokemon)) pokemon.discard();
         }
+    }
+
+    private static void checkForEmptiedWorlds(MinecraftServer server) {
         for (ServerLevel level : server.getAllLevels()) {
             if (!UltraDimensions.isUltra(level)) continue;
-            if (!empty(level, null)) {
-                OCCUPIED.add(level.dimension());
-            } else if (OCCUPIED.contains(level.dimension())) {
-                onEmptied(level);
-            }
+            if (!level.players().isEmpty()) OCCUPIED_WORLDS.add(level.dimension());
+            else if (OCCUPIED_WORLDS.contains(level.dimension())) onEmptied(level);
         }
     }
 }

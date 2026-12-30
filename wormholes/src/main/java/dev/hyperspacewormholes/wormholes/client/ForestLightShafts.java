@@ -1,35 +1,27 @@
 package dev.hyperspacewormholes.wormholes.client;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.google.gson.Gson;
+import com.mojang.blaze3d.vertex.*;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.ride.UltraZones;
-import dev.hyperspacewormholes.wormholes.world.Zone;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
+import java.io.*;
+import java.util.Objects;
+import net.fabricmc.fabric.api.client.rendering.v1.*;
+import net.minecraft.client.*;
+import net.minecraft.client.renderer.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
-import java.io.IOException;
-import java.io.Reader;
-
-/** Draws the beams of light and glows under the Ultra Forest's roof. */
 public final class ForestLightShafts {
     private static final ResourceLocation DATA = Wormholes.id("ultra_forest/light_shafts.json");
-    private static final float DUST = 108 / 255f;
-    private static final int STRIDE = 7;
+    private static final int GLOW_SIDES = 20;
+    private static final float[] BEAM_COLUMNS = {-1f, -0.55f, 0f, 0.55f, 1f};
+    private static final float[] COLUMN_BRIGHTNESS = {0f, 0.6f, 1f, 0.6f, 0f};
+    private static final float[] BEAM_ROWS = {0f, 0.08f, 0.75f, 1f};
+    private static final float HALO_WIDTH = 1.8f;
+    private static final float HALO_BRIGHTNESS = 0.3f;
+    private static final int[][] CORNERS = {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}};
     private static ShaderInstance shader;
     private static final RenderType BEAMS = RenderType.create("hyperspace_wormholes_forest_light",
             DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 1536, false, false,
@@ -40,176 +32,101 @@ public final class ForestLightShafts {
                     .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
                     .setWriteMaskState(RenderStateShard.COLOR_WRITE)
                     .createCompositeState(false));
-    private static final int GLOW_SIDES = 20;
-    private static float[] mesh;
-    private static float[][] glows = new float[0][];
-    private static float[][] shafts = new float[0][];
-    private static final float[] ACROSS = {-1f, -0.55f, 0f, 0.55f, 1f};
-    private static final float[] PROFILE = {0f, 0.6f, 1f, 0.6f, 0f};
-    private static final float[] ALONG = {0f, 0.08f, 0.75f, 1f};
-    private static boolean loaded;
+    private static Light light;
 
-    private ForestLightShafts() {}
+    // Each ring is a radius and its alpha
+    private record Glow(float[] at, float[] rgb, float[][] rings) {}
+
+    private record Shaft(float[] from, float[] to, float radius, float[] rgb, float[] alpha) {}
+
+    private record Light(Glow[] glows, Shaft[] shafts) {}
 
     public static void register() {
         CoreShaderRegistrationCallback.EVENT.register(context -> context.register(
                 Wormholes.id("forest_light"), DefaultVertexFormat.POSITION_COLOR, instance -> shader = instance));
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
-            if (!ShaderPacks.inUse()) render(context);
+            if (!ShaderPacks.isInUse()) render(context);
         });
-        ShaderPacks.onFinished(ForestLightShafts::render);
+        AfterShaders.register(ForestLightShafts::render);
     }
 
     private static void render(WorldRenderContext context) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.level.dimension() != Wormholes.ULTRA_FOREST || shader == null) return;
-        if (!loaded) {
-            loaded = true;
-            mesh = load(mc);
-        }
-        if (mesh == null) return;
+        if (context.world().dimension() != Wormholes.ULTRA_FOREST) return;
+        if (light == null) light = loadLight();
         Vec3 cam = context.camera().getPosition();
-        double copyX = 0, copyZ = 0;
-        Zone zone = UltraZones.of(mc.level);
-        if (zone != null) {
-            BlockPos home = zone.centre(), near = zone.near(cam.x, cam.z).centre();
-            copyX = near.getX() - home.getX();
-            copyZ = near.getZ() - home.getZ();
-        }
-        float dx = (float) (copyX - cam.x), dy = (float) -cam.y, dz = (float) (copyZ - cam.z);
-        ShaderPacks.inCameraView(context, () -> {
-            MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
+        BlockPos copy = ForestTrees.getNearestCopy(context.world(), cam);
+        Vector3f offset = new Vector3f((float) (copy.getX() - cam.x), (float) -cam.y, (float) (copy.getZ() - cam.z));
+        AfterShaders.drawInCameraView(context, () -> {
+            MultiBufferSource.BufferSource buffers = AfterShaders.getBuffers();
             VertexConsumer buffer = buffers.getBuffer(BEAMS);
-            for (int i = 0; i < mesh.length; i += STRIDE) {
-                buffer.addVertex(mesh[i] + dx, mesh[i + 1] + dy, mesh[i + 2] + dz)
-                        .setColor(mesh[i + 3], mesh[i + 4], mesh[i + 5], mesh[i + 6]);
-            }
-            Vector3f left = context.camera().getLeftVector(), up = context.camera().getUpVector();
-            for (float[] glow : glows) drawGlow(buffer, glow, glow[0] + dx, glow[1] + dy, glow[2] + dz, left, up);
-            for (float[] shaft : shafts) {
-                drawShaft(buffer, shaft, dx, dy, dz, 1f, 1f);
-                drawShaft(buffer, shaft, dx, dy, dz, 1.8f, 0.3f);
+            for (Glow glow : light.glows) drawGlow(buffer, glow, offset, context.camera());
+            for (Shaft shaft : light.shafts) {
+                drawShaft(buffer, shaft, offset, 1f, 1f);
+                drawShaft(buffer, shaft, offset, HALO_WIDTH, HALO_BRIGHTNESS);
             }
             buffers.endBatch(BEAMS);
         });
     }
 
-    private static void drawGlow(VertexConsumer buffer, float[] glow, float x, float y, float z, Vector3f left, Vector3f up) {
-        int rings = (int) glow[6];
-        for (int r = 0; r + 1 < rings; r++) {
-            float r0 = glow[7 + 2 * r], a0 = glow[8 + 2 * r];
-            float r1 = glow[9 + 2 * r], a1 = glow[10 + 2 * r];
+    private static void drawGlow(VertexConsumer buffer, Glow glow, Vector3f offset, Camera camera) {
+        Vector3f left = camera.getLeftVector();
+        Vector3f up = camera.getUpVector();
+        Vector3f centre = new Vector3f(glow.at).add(offset);
+        for (int r = 0; r + 1 < glow.rings.length; r++) {
             for (int s = 0; s < GLOW_SIDES; s++) {
-                double t0 = 2 * Math.PI * s / GLOW_SIDES, t1 = 2 * Math.PI * (s + 1) / GLOW_SIDES;
-                float c0 = (float) Math.cos(t0), s0 = (float) Math.sin(t0);
-                float c1 = (float) Math.cos(t1), s1 = (float) Math.sin(t1);
-                glowVertex(buffer, glow, x, y, z, left, up, r0 * c0, r0 * s0, a0);
-                glowVertex(buffer, glow, x, y, z, left, up, r1 * c0, r1 * s0, a1);
-                glowVertex(buffer, glow, x, y, z, left, up, r1 * c1, r1 * s1, a1);
-                glowVertex(buffer, glow, x, y, z, left, up, r0 * c0, r0 * s0, a0);
-                glowVertex(buffer, glow, x, y, z, left, up, r1 * c1, r1 * s1, a1);
-                glowVertex(buffer, glow, x, y, z, left, up, r0 * c1, r0 * s1, a0);
-            }
-        }
-    }
-
-    private static void drawShaft(VertexConsumer buffer, float[] shaft, float dx, float dy, float dz, float width, float bright) {
-        float ax = shaft[0] + dx, ay = shaft[1] + dy, az = shaft[2] + dz;
-        float bx = shaft[3] + dx, by = shaft[4] + dy, bz = shaft[5] + dz;
-        Vector3f axis = new Vector3f(bx - ax, by - ay, bz - az);
-        Vector3f[] sides = new Vector3f[ALONG.length];
-        for (int r = 0; r < ALONG.length; r++) {
-            float t = ALONG[r];
-            Vector3f toCam = new Vector3f(-(ax + (bx - ax) * t), -(ay + (by - ay) * t), -(az + (bz - az) * t));
-            Vector3f side = new Vector3f(axis).cross(toCam);
-            if (side.lengthSquared() < 1e-8f) return;
-            sides[r] = side.normalize().mul(shaft[6] * width);
-        }
-        float[] rowAlpha = {0f, shaft[10], shaft[11], shaft[12]};
-        for (int r = 0; r + 1 < ALONG.length; r++) {
-            for (int c = 0; c + 1 < ACROSS.length; c++) {
-                float[][] corners = new float[4][];
-                int next = 0;
-                for (int[] at : new int[][]{{r, c}, {r + 1, c}, {r + 1, c + 1}, {r, c + 1}}) {
-                    float t = ALONG[at[0]], u = ACROSS[at[1]];
-                    Vector3f side = sides[at[0]];
-                    corners[next++] = new float[]{ax + (bx - ax) * t + side.x * u, ay + (by - ay) * t + side.y * u,
-                            az + (bz - az) * t + side.z * u, rowAlpha[at[0]] * PROFILE[at[1]] * bright};
-                }
-                for (int i : new int[]{0, 1, 2, 0, 2, 3}) {
-                    buffer.addVertex(corners[i][0], corners[i][1], corners[i][2]).setColor(shaft[7], shaft[8], shaft[9], corners[i][3]);
+                for (int[] corner : CORNERS) {
+                    float[] ring = glow.rings[r + corner[0]];
+                    double angle = 2 * Math.PI * (s + corner[1]) / GLOW_SIDES;
+                    float across = ring[0] * (float) Math.cos(angle);
+                    float high = ring[0] * (float) Math.sin(angle);
+                    addVertex(buffer, centre, left, across, up, high, glow.rgb, ring[1]);
                 }
             }
         }
     }
 
-    private static void glowVertex(VertexConsumer buffer, float[] glow, float x, float y, float z, Vector3f left, Vector3f up,
-                                   float across, float high, float alpha) {
-        buffer.addVertex(x + left.x() * across + up.x() * high, y + left.y() * across + up.y() * high,
-                z + left.z() * across + up.z() * high).setColor(glow[3], glow[4], glow[5], alpha);
+    // It's flat and turns around its own length to face the camera
+    private static void drawShaft(VertexConsumer buffer, Shaft shaft, Vector3f offset, float width, float brightness) {
+        Vector3f from = new Vector3f(shaft.from).add(offset);
+        Vector3f axis = new Vector3f(shaft.to).add(offset).sub(from);
+        Vector3f[] sides = new Vector3f[BEAM_ROWS.length];
+        for (int r = 0; r < BEAM_ROWS.length; r++) {
+            Vector3f toCamera = new Vector3f(axis).mul(BEAM_ROWS[r]).add(from).negate();
+            sides[r] = new Vector3f(axis).cross(toCamera);
+            if (sides[r].lengthSquared() < 1e-8f) return;
+            sides[r].normalize().mul(shaft.radius * width);
+        }
+
+        for (int r = 0; r + 1 < BEAM_ROWS.length; r++) {
+            for (int c = 0; c + 1 < BEAM_COLUMNS.length; c++) {
+                for (int[] corner : CORNERS) {
+                    int row = r + corner[0];
+                    int column = c + corner[1];
+                    float alpha = row == 0 ? 0 : shaft.alpha[row - 1] * COLUMN_BRIGHTNESS[column] * brightness;
+                    addVertex(buffer, from, axis, BEAM_ROWS[row], sides[row], BEAM_COLUMNS[column], shaft.rgb, alpha);
+                }
+            }
+        }
     }
 
-    private static float[] load(Minecraft mc) {
-        try (Reader reader = mc.getResourceManager().openAsReader(DATA)) {
-            JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-            JsonArray texture = json.getAsJsonArray("texture_colour");
-            JsonArray vertices = json.getAsJsonArray("vertices");
-            JsonArray triangles = json.getAsJsonArray("triangles");
-            float[] out = new float[triangles.size() * STRIDE];
-            for (int i = 0; i < triangles.size(); i++) {
-                JsonArray vertex = vertices.get(triangles.get(i).getAsInt()).getAsJsonArray();
-                int at = i * STRIDE;
-                for (int k = 0; k < 3; k++) {
-                    out[at + k] = vertex.get(k).getAsFloat();
-                    out[at + 3 + k] = texture.get(k).getAsFloat() / 255f * vertex.get(5 + k).getAsFloat() / 255f * DUST;
-                }
-                out[at + 6] = vertex.get(8).getAsFloat() / 255f;
-            }
-            glows = readGlows(json);
-            shafts = readShafts(json);
-            return out;
+    private static void addVertex(VertexConsumer buffer, Vector3f origin, Vector3f a, float alongA, Vector3f b, float alongB,
+                                  float[] rgb, float alpha) {
+        buffer.addVertex(
+                origin.x + a.x * alongA + b.x * alongB,
+                origin.y + a.y * alongA + b.y * alongB,
+                origin.z + a.z * alongA + b.z * alongB)
+                .setColor(rgb[0], rgb[1], rgb[2], alpha);
+    }
+
+    private static Light loadLight() {
+        try (Reader reader = Minecraft.getInstance().getResourceManager().openAsReader(DATA)) {
+            Light light = new Gson().fromJson(reader, Light.class);
+            Glow[] glows = Objects.requireNonNullElse(light.glows, new Glow[0]);
+            Shaft[] shafts = Objects.requireNonNullElse(light.shafts, new Shaft[0]);
+            return new Light(glows, shafts);
         } catch (IOException | RuntimeException e) {
             Wormholes.LOGGER.warn("Couldn't read the Ultra Forest's light shafts from {}", DATA, e);
-            return null;
+            return new Light(new Glow[0], new Shaft[0]);
         }
-    }
-
-    private static float[][] readGlows(JsonObject json) {
-        JsonArray list = json.has("glows") ? json.getAsJsonArray("glows") : new JsonArray();
-        float[][] out = new float[list.size()][];
-        for (int i = 0; i < out.length; i++) {
-            JsonObject entry = list.get(i).getAsJsonObject();
-            JsonArray at = entry.getAsJsonArray("at"), rgb = entry.getAsJsonArray("rgb"), rings = entry.getAsJsonArray("rings");
-            float[] glow = new float[7 + 2 * rings.size()];
-            for (int k = 0; k < 3; k++) {
-                glow[k] = at.get(k).getAsFloat();
-                glow[3 + k] = rgb.get(k).getAsFloat();
-            }
-            glow[6] = rings.size();
-            for (int k = 0; k < rings.size(); k++) {
-                glow[7 + 2 * k] = rings.get(k).getAsJsonArray().get(0).getAsFloat();
-                glow[8 + 2 * k] = rings.get(k).getAsJsonArray().get(1).getAsFloat();
-            }
-            out[i] = glow;
-        }
-        return out;
-    }
-
-    private static float[][] readShafts(JsonObject json) {
-        JsonArray list = json.has("shafts") ? json.getAsJsonArray("shafts") : new JsonArray();
-        float[][] out = new float[list.size()][];
-        for (int i = 0; i < out.length; i++) {
-            JsonObject entry = list.get(i).getAsJsonObject();
-            float[] shaft = new float[13];
-            for (int k = 0; k < 3; k++) {
-                shaft[k] = entry.getAsJsonArray("from").get(k).getAsFloat();
-                shaft[3 + k] = entry.getAsJsonArray("to").get(k).getAsFloat();
-                shaft[7 + k] = entry.getAsJsonArray("rgb").get(k).getAsFloat();
-                shaft[10 + k] = entry.getAsJsonArray("alpha").get(k).getAsFloat();
-            }
-            shaft[6] = entry.get("radius").getAsFloat();
-            out[i] = shaft;
-        }
-        return out;
     }
 }

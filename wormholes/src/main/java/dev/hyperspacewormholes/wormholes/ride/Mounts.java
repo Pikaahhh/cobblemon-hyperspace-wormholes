@@ -1,93 +1,83 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-import com.cobblemon.mod.common.Cobblemon;
-import com.cobblemon.mod.common.CobblemonEntities;
+import com.cobblemon.mod.common.*;
 import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.cobblemon.mod.common.api.riding.RidingStyle;
+import com.cobblemon.mod.common.api.riding.behaviour.RidingBehaviourSettings;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import com.cobblemon.mod.common.pokemon.SpeciesAdditions;
 import dev.hyperspacewormholes.wormholes.WormholeConfig;
-import dev.hyperspacewormholes.wormholes.Wormholes;
+import java.util.*;
+import java.util.stream.Stream;
 import kotlin.Unit;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.Util;
+import net.minecraft.server.level.*;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
-/** Sends out, puts away and identifies ride mounts. */
 public final class Mounts {
+    static final String TEMPORARY_TAG = "hyperspace_wormholes.ride_mount";
     private static final double COPY_SEARCH_RADIUS = 128;
-    static final String TEMPORARY = "hyperspace_wormholes.ride_mount";
-    private static final int TEMPORARY_LEVEL = 70;
-    private static final String[] TEMPORARY_FORMS = {"solgaleo", "lunala", "necrozma prism_fusion=dusk", "necrozma prism_fusion=dawn"};
     static boolean allowDismount;
 
-    private Mounts() {}
-
     public static void register() {
+        // Mega Showdown's Necrozma can only fly and you couldn't get on from the ground
+        SpeciesAdditions.INSTANCE.getObservable().subscribe(Priority.NORMAL, additions -> {
+            Map<RidingStyle, RidingBehaviourSettings> riding = PokemonSpecies.getByName("necrozma").getRiding().getBehaviours();
+            RidingBehaviourSettings landRiding = PokemonSpecies.getByName("solgaleo").getRiding().getBehaviours().get(RidingStyle.LAND);
+            if (riding != null && landRiding != null) riding.putIfAbsent(RidingStyle.LAND, landRiding);
+        });
         CobblemonEvents.SELECT_DRIVER.subscribe(Priority.NORMAL, event -> {
-            for (LivingEntity option : event.getOptions()) {
-                if (option instanceof Player player && player.getVehicle() instanceof PokemonEntity mount
-                        && mount.getOwnerUUID() == null && mount.getFirstPassenger() == player
-                        && mount.level().dimension() == Wormholes.ULTRA_WARP) {
-                    event.suggest(player, 0);
-                }
+            for (LivingEntity passenger : event.getOptions()) {
+                if (!(passenger instanceof Player player) || !(player.getVehicle() instanceof PokemonEntity mount)) continue;
+                boolean drives = mount.getOwnerUUID() == null && mount.getFirstPassenger() == player;
+                if (drives && UltraWarpRules.inWarp(mount)) event.suggest(player, 0);
             }
-            return Unit.INSTANCE;
         });
     }
 
-    static @Nullable Pokemon temporaryMount(ServerPlayer player) {
-        List<Pokemon> forms = new ArrayList<>();
-        for (String form : TEMPORARY_FORMS) {
-            Pokemon pokemon = PokemonProperties.Companion.parse(form + " level=" + TEMPORARY_LEVEL).create();
-            if (isAllowed(pokemon)) forms.add(pokemon);
-        }
-        return forms.isEmpty() ? null : forms.get(player.getRandom().nextInt(forms.size()));
+    static @Nullable Pokemon createTemporaryMount(ServerPlayer player) {
+        List<Pokemon> forms = Stream.of("solgaleo", "lunala", "necrozma prism_fusion=dusk", "necrozma prism_fusion=dawn")
+                .map(form -> PokemonProperties.Companion.parse(form + " level=70").create()).filter(Mounts::isAllowedMount).toList();
+        return Util.getRandomSafe(forms, player.getRandom()).orElse(null);
     }
 
     static boolean isTemporary(@Nullable Pokemon pokemon) {
         return pokemon != null && !pokemon.isPlayerOwned();
     }
 
-    public static @Nullable Pokemon pokemonOf(@Nullable Entity entity) {
-        return entity instanceof PokemonEntity mount && mount.getPokemon().isPlayerOwned() ? mount.getPokemon() : null;
-    }
-
-    public static boolean isAllowed(Pokemon pokemon) {
-        ResourceLocation species = pokemon.getSpecies().getResourceIdentifier();
-        if (!WormholeConfig.get().allowedMounts.contains(species.toString())) return false;
-        return !species.getPath().equals("necrozma")
-                || pokemon.getAspects().contains("dusk-fusion") || pokemon.getAspects().contains("dawn-fusion");
-    }
-
-    public static @Nullable Pokemon findMount(ServerPlayer player) {
-        Pokemon ridden = pokemonOf(player.getVehicle());
-        if (ridden != null && isAllowed(ridden)) return ridden;
-        for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) {
-            if (pokemon != null && !pokemon.isFainted() && isAllowed(pokemon)) return pokemon;
-        }
+    public static @Nullable Pokemon getMountedPokemon(@Nullable Entity entity) {
+        if (entity instanceof PokemonEntity mount && mount.getPokemon().isPlayerOwned()) return mount.getPokemon();
         return null;
     }
 
-    public static @Nullable Pokemon randomMount(ServerPlayer player) {
-        List<Pokemon> eligible = new ArrayList<>();
+    public static boolean isAllowedMount(Pokemon pokemon) {
+        if (!WormholeConfig.get().allowedMounts.contains(pokemon.getSpecies().getResourceIdentifier().toString())) return false;
+        return getLegend(pokemon) != RideLegend.NECROZMA;
+    }
+
+    private static List<Pokemon> getPartyMounts(ServerPlayer player) {
+        List<Pokemon> mounts = new ArrayList<>();
         for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) {
-            if (pokemon != null && !pokemon.isFainted() && isAllowed(pokemon)) eligible.add(pokemon);
+            if (!pokemon.isFainted() && isAllowedMount(pokemon)) mounts.add(pokemon);
         }
-        return eligible.isEmpty() ? null : eligible.get(player.getRandom().nextInt(eligible.size()));
+        return mounts;
+    }
+
+    public static @Nullable Pokemon findMount(ServerPlayer player) {
+        Pokemon ridden = getMountedPokemon(player.getVehicle());
+        if (ridden != null && isAllowedMount(ridden)) return ridden;
+        return getPartyMounts(player).stream().findFirst().orElse(null);
+    }
+
+    public static @Nullable Pokemon getRandomMount(ServerPlayer player) {
+        return Util.getRandomSafe(getPartyMounts(player), player.getRandom()).orElse(null);
     }
 
     public static boolean canFly(Pokemon pokemon) {
@@ -95,60 +85,64 @@ public final class Mounts {
         return behaviours != null && behaviours.get(RidingStyle.AIR) != null;
     }
 
-    public static RideLegend kindOf(@Nullable Pokemon pokemon) {
+    public static RideLegend getLegend(@Nullable Pokemon pokemon) {
         if (pokemon == null) return RideLegend.NONE;
         return switch (pokemon.getSpecies().getResourceIdentifier().getPath()) {
             case "solgaleo" -> RideLegend.SOLGALEO;
             case "lunala" -> RideLegend.LUNALA;
             case "necrozma" -> {
                 if (pokemon.getAspects().contains("dusk-fusion")) yield RideLegend.SOLGALEO;
-                yield pokemon.getAspects().contains("dawn-fusion") ? RideLegend.LUNALA : RideLegend.NECROZMA;
+                if (pokemon.getAspects().contains("dawn-fusion")) yield RideLegend.LUNALA;
+                yield RideLegend.NECROZMA;
             }
             default -> RideLegend.NONE;
         };
     }
 
-    static @Nullable PokemonEntity mount(ServerPlayer player, Pokemon pokemon, ServerLevel level, Vec3 pos, float yaw) {
+    static @Nullable PokemonEntity mountPlayer(ServerPlayer player, Pokemon pokemon, ServerLevel level, Vec3 pos, float yaw) {
         removeCopies(level, pokemon, pos);
         PokemonEntity entity;
         if (isTemporary(pokemon)) {
             entity = new PokemonEntity(level, pokemon, CobblemonEntities.POKEMON);
-            entity.addTag(TEMPORARY);
+            entity.addTag(TEMPORARY_TAG);
             entity.setInvulnerable(true);
-            entity.moveTo(pos.x, pos.y, pos.z, yaw, 0f);
-            entity.setYHeadRot(yaw);
-            entity.setYBodyRot(yaw);
+            StaticPokemon.standAt(entity, pos, yaw);
             PokemonProperties.Companion.parse("uncatchable").apply(entity);
-            if (!level.addFreshEntity(entity)) entity = null;
+            if (!level.addFreshEntity(entity)) return null;
         } else {
-            entity = pokemon.sendOut(level, pos, null, e -> {
-                e.setYRot(yaw);
-                e.setYHeadRot(yaw);
-                e.setYBodyRot(yaw);
+            entity = pokemon.sendOut(level, pos, null, sent -> {
+                StaticPokemon.setYaw(sent, yaw);
                 return Unit.INSTANCE;
             });
         }
-        if (entity != null) seat(player, entity);
+        if (entity == null) return null;
+        seatPlayer(player, entity);
         return entity;
     }
 
-    static void seat(ServerPlayer player, PokemonEntity entity) {
+    static void seatPlayer(ServerPlayer player, PokemonEntity entity) {
         if (entity.getBeamMode() != 0) entity.setBeamMode(0);
-        if (player.getVehicle() != null && player.getVehicle() != entity) dismount(player);
-        if (player.getVehicle() != entity) withDismountAllowed(() -> player.startRiding(entity, true));
+        if (player.getVehicle() != entity) {
+            dismount(player);
+            withDismountAllowed(() -> player.startRiding(entity, true));
+        }
         if (!entity.hasPassenger(player) && player.getVehicle() == entity) dismount(player);
     }
 
     static void seatPassengers(List<ServerPlayer> passengers, PokemonEntity entity) {
-        for (ServerPlayer p : passengers) {
-            if (p.getVehicle() == entity || p.level() != entity.level()) continue;
-            if (p.getVehicle() != null) dismount(p);
-            withDismountAllowed(() -> p.startRiding(entity, true));
+        for (ServerPlayer passenger : passengers) {
+            if (passenger.getVehicle() == entity || passenger.level() != entity.level()) continue;
+            dismount(passenger);
+            withDismountAllowed(() -> passenger.startRiding(entity, true));
         }
     }
 
     static void dismount(ServerPlayer player) {
         withDismountAllowed(player::stopRiding);
+    }
+
+    static void dismountAll(PokemonEntity entity) {
+        withDismountAllowed(entity::ejectPassengers);
     }
 
     private static void withDismountAllowed(Runnable action) {
@@ -169,9 +163,8 @@ public final class Mounts {
         removeCopies(near.serverLevel(), pokemon, near.position());
     }
 
-    static void removeCopies(ServerLevel level, Pokemon pokemon, Vec3 pos) {
-        UUID id = pokemon.getUuid();
+    private static void removeCopies(ServerLevel level, Pokemon pokemon, Vec3 pos) {
         level.getEntitiesOfClass(PokemonEntity.class, new AABB(pos, pos).inflate(COPY_SEARCH_RADIUS),
-                e -> e.getPokemon().getUuid().equals(id)).forEach(Entity::discard);
+                copy -> copy.getPokemon().getUuid().equals(pokemon.getUuid())).forEach(Entity::discard);
     }
 }

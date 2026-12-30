@@ -2,17 +2,14 @@ package dev.hyperspacewormholes.hyperspace.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.hyperspacewormholes.hyperspace.MoveKeys;
+import java.util.Map;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.Map;
-
-/** Lets the move keys share a key with another mapping. */
+// A key only works for one thing at a time in Minecraft. If something else is on a move's key, let that have it
 @Mixin(KeyMapping.class)
 public abstract class KeyMappingMixin {
     @Shadow @Final private static Map<String, KeyMapping> ALL;
@@ -21,13 +18,11 @@ public abstract class KeyMappingMixin {
     @Inject(method = "resetMapping", at = @At("TAIL"))
     private static void hyperspace_wormholes$shareMoveKeys(CallbackInfo ci) {
         for (KeyMapping move : MoveKeys.keys) {
-            InputConstants.Key key = ((KeyMappingKeyAccessor) move).hyperspace_wormholes$key();
+            InputConstants.Key key = KeyBindingHelper.getBoundKeyOf(move);
             if (MAP.get(key) != move) continue;
-            KeyMapping other = null;
-            for (KeyMapping mapping : ALL.values()) {
-                if (mapping != move && !MoveKeys.isMoveKey(mapping) && mapping.same(move)) other = mapping;
+            for (KeyMapping other : ALL.values()) {
+                if (!MoveKeys.keys.contains(other) && other.same(move)) MAP.put(key, other);
             }
-            if (other != null) MAP.put(key, other);
         }
     }
 }

@@ -4,46 +4,36 @@ import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.api.storage.party.PlayerPartyStore;
+import com.cobblemon.mod.common.config.CobblemonConfig;
 import com.cobblemon.mod.common.net.messages.client.storage.party.SetPartyReferencePacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import java.util.function.Predicate;
 import kotlin.Unit;
-import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
-import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.entity.event.v1.*;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
+import net.minecraft.util.*;
+import net.minecraft.world.entity.Entity;
 
-import java.util.Random;
-import java.util.function.Consumer;
-
-/** Raises your Pokemon's levels in Hyperspace and puts them back afterwards. */
 public class LevelScaling {
-    public static int maxLevel = 200;
-    public static int normalCap = 100;
-    public static int legendaryCaughtMin = 80;
-
-    private static final String BOOST = "hyperspace_boost";
-
-    private static final Random random = new Random();
+    public static final int MAX_LEVEL = 200;
+    private static final int NORMAL_MAX_LEVEL = 100;
+    private static final int MIN_LEGENDARY_LEVEL = 80;
+    private static final String BOOST_TAG = "hyperspace_boost";
+    private static final RandomSource random = RandomSource.create();
 
     public static void register() {
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
-            if (Cobblemon.INSTANCE.getConfig().getMaxPokemonLevel() < maxLevel) {
-                Cobblemon.INSTANCE.getConfig().setMaxPokemonLevel(maxLevel);
-            }
-        });
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> raiseLevelCap());
 
         CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.subscribe(Priority.LOWEST, event -> {
-            Pokemon mon = event.getPokemon();
-            if (ownerInHyperspace(mon)) {
-                event.cancel();
-                return Unit.INSTANCE;
-            }
-            int maxXp = mon.getExperienceGroup().getExperience(normalCap);
-            if (mon.getLevel() >= normalCap || mon.getExperience() >= maxXp) event.cancel();
-            else event.setExperience(Math.min(event.getExperience(), maxXp - mon.getExperience()));
+            Pokemon pokemon = event.getPokemon();
+            // Cobblemon would let them go past 100 with the cap at 200
+            int maxXp = pokemon.getExperienceGroup().getExperience(NORMAL_MAX_LEVEL);
+            boolean isMaxed = pokemon.getLevel() >= NORMAL_MAX_LEVEL || pokemon.getExperience() >= maxXp;
+            if (isMaxed || isOwnerInHyperspace(pokemon)) event.cancel();
+            else event.setExperience(Math.min(event.getExperience(), maxXp - pokemon.getExperience()));
             return Unit.INSTANCE;
         });
 
@@ -53,28 +43,24 @@ public class LevelScaling {
         });
 
         CobblemonEvents.LEVEL_UP_EVENT.subscribe(Priority.LOWEST, event -> {
-            if (ownerInHyperspace(event.getPokemon())) event.setNewLevel(event.getOldLevel());
-            else if (event.getNewLevel() > normalCap) event.setNewLevel(Math.max(event.getOldLevel(), normalCap));
+            if (isOwnerInHyperspace(event.getPokemon())) event.setNewLevel(event.getOldLevel());
+            else if (event.getNewLevel() > NORMAL_MAX_LEVEL) event.setNewLevel(Math.max(event.getOldLevel(), NORMAL_MAX_LEVEL));
             return Unit.INSTANCE;
         });
 
         CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
-            ServerPlayer player = event.getPlayer();
-            Pokemon pokemon = event.getPokemon();
-            if (Hyperspace.inHyperspace(player)) caughtInHyperspace(player, pokemon);
-            if (Hyperspace.inHyperspace(player) && pokemon.getShiny()) HyperspaceAdvancements.shiny(player);
-            HyperspaceLegendaries.captured(player, pokemon);
-            if (pokemon.getAbility().getName().equals(Spawns.GUARD)) pokemon.updateAbility(pokemon.rollAbility());
+            onCaptured(event.getPlayer(), event.getPokemon(), event.getPokeBallEntity());
             return Unit.INSTANCE;
         });
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            forAll(handler.getPlayer(), LevelScaling::restoreOld);
-            if (!Hyperspace.inHyperspace(handler.getPlayer())) unboostAll(handler.getPlayer());
+            changeAll(handler.getPlayer(), LevelScaling::removeOldBoost);
+            // Don't resend the party here. The client doesn't know any species yet and Cobblemon sends it soon anyway
+            if (!Hyperspace.inHyperspace(handler.getPlayer())) changeAll(handler.getPlayer(), LevelScaling::unboost);
         });
 
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
-            if (origin.dimension().equals(Hyperspace.HYPERSPACE)) unboostAll(player);
+            if (origin.dimension() == Hyperspace.HYPERSPACE) unboostAll(player);
         });
 
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
@@ -82,92 +68,107 @@ public class LevelScaling {
         });
     }
 
-    private static boolean ownerInHyperspace(Pokemon mon) {
-        ServerPlayer owner = mon.getOwnerPlayer();
+    static void raiseLevelCap() {
+        CobblemonConfig config = Cobblemon.INSTANCE.getConfig();
+        config.setMaxPokemonLevel(Math.max(config.getMaxPokemonLevel(), MAX_LEVEL));
+    }
+
+    private static boolean isOwnerInHyperspace(Pokemon pokemon) {
+        ServerPlayer owner = pokemon.getOwnerPlayer();
         return owner != null && Hyperspace.inHyperspace(owner);
     }
 
-    private static void caughtInHyperspace(ServerPlayer player, Pokemon mon) {
-        if (HoopaEvent.inEvent(player)) return;
-        int stars = Spawns.stars(WorldData.get(player.server).trips.get(player.getUUID()));
-        int min = DonutBoosts.minCaughtLevel(stars);
-        int level = min + random.nextInt(DonutBoosts.maxCaughtLevel(stars) - min + 1);
-        if (Spawns.isLegend(mon.getSpecies())) level = Math.max(level, legendaryCaughtMin);
-        setLevel(mon, Mth.clamp(level, 1, normalCap));
+    private static void onCaptured(ServerPlayer player, Pokemon pokemon, Entity ball) {
+        if (Hyperspace.inHyperspace(ball)) {
+            setCaughtLevel(player, pokemon, Zones.getIslandAt(ball.blockPosition()));
+            if (pokemon.getShiny()) HyperspaceAdvancements.fire(player, "shiny");
+        }
+        HyperspaceBosses.onCaptured(player, pokemon);
+        if (pokemon.getAbility().getName().equals(BossSpawns.GUARD_ABILITY)) pokemon.updateAbility(pokemon.rollAbility());
     }
 
-    public static void boost(ServerPlayer player, int stars) {
-        stars = Math.max(1, stars);
-        int min = DonutBoosts.minLevel(stars), max = DonutBoosts.maxLevel(stars);
+    private static void setCaughtLevel(ServerPlayer player, Pokemon pokemon, int island) {
+        if (HoopaEvent.isRunning(island)) return;
+        WorldData.Trip trip = WorldData.trip(player);
+        if (trip == WorldData.Trip.NONE || trip.island != island) {
+            trip = WorldData.get(player.server).trips.values().stream().filter(other -> other.island == island)
+                    .findFirst().orElse(WorldData.Trip.NONE);
+        }
+        int level = DonutBoosts.rollCaughtLevel(trip.getStarsOrOne(), random);
+        if (LegendaryPool.isLegendary(pokemon.getSpecies())) level = Math.max(level, MIN_LEGENDARY_LEVEL);
+        setLevel(pokemon, Mth.clamp(level, 1, NORMAL_MAX_LEVEL));
+    }
+
+    public static void boostParty(ServerPlayer player, int stars) {
         boolean changed = false;
-        for (Pokemon mon : Cobblemon.INSTANCE.getStorage().getParty(player)) {
-            if (mon.getPersistentData().contains(BOOST)) continue;
-            int level = min + random.nextInt(max - min + 1);
-            if (level <= mon.getLevel()) continue;
+        for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) {
+            if (isBoosted(pokemon)) continue;
+            int level = DonutBoosts.rollWildLevel(Math.max(1, stars), random);
+            if (level <= pokemon.getLevel()) continue;
             CompoundTag tag = new CompoundTag();
-            tag.putInt("xp", mon.getExperience());
-            tag.putInt("level", mon.getLevel());
-            mon.getPersistentData().put(BOOST, tag);
-            setLevel(mon, level);
+            tag.putInt("xp", pokemon.getExperience());
+            tag.putInt("level", pokemon.getLevel());
+            pokemon.getPersistentData().put(BOOST_TAG, tag);
+            setLevel(pokemon, level);
             changed = true;
         }
-        if (changed) resend(player);
+        if (changed) resendParty(player);
     }
 
-    public static boolean boosted(Pokemon mon) {
-        return mon.getPersistentData().contains(BOOST);
+    public static boolean isBoosted(Pokemon pokemon) {
+        return pokemon.getPersistentData().contains(BOOST_TAG);
     }
 
-    public static int baseLevel(Pokemon mon) {
-        if (!boosted(mon)) return mon.getLevel();
-        int level = mon.getPersistentData().getCompound(BOOST).getInt("level");
-        return level > 0 ? level : mon.getLevel();
+    public static int getRealLevel(Pokemon pokemon) {
+        int level = pokemon.getPersistentData().getCompound(BOOST_TAG).getInt("level");
+        return level > 0 ? level : pokemon.getLevel();
     }
 
-    private static void forAll(ServerPlayer player, Consumer<Pokemon> action) {
+    private static boolean changeAll(ServerPlayer player, Predicate<Pokemon> change) {
+        boolean changed = false;
         try {
-            for (Pokemon mon : Cobblemon.INSTANCE.getStorage().getParty(player)) action.accept(mon);
-            for (Pokemon mon : Cobblemon.INSTANCE.getStorage().getPC(player)) action.accept(mon);
+            for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) changed |= change.test(pokemon);
+            for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getPC(player)) changed |= change.test(pokemon);
         } catch (Exception e) {
             Hyperspace.LOGGER.error("Couldn't put levels back for {}", player.getName().getString(), e);
         }
+        return changed;
     }
 
     private static void unboostAll(ServerPlayer player) {
-        boolean[] changed = {false};
-        forAll(player, mon -> changed[0] |= unboost(mon));
-        if (changed[0]) resend(player);
+        if (changeAll(player, LevelScaling::unboost)) resendParty(player);
     }
 
-    private static void resend(ServerPlayer player) {
+    private static void resendParty(ServerPlayer player) {
         PlayerPartyStore party = Cobblemon.INSTANCE.getStorage().getParty(player);
         party.sendTo(player);
         new SetPartyReferencePacket(party.getUuid()).sendToPlayer(player);
     }
 
-    private static boolean unboost(Pokemon mon) {
-        if (!mon.getPersistentData().contains(BOOST)) return false;
-        int xp = mon.getPersistentData().getCompound(BOOST).getInt("xp");
-        mon.getPersistentData().remove(BOOST);
-        mon.setExperienceAndUpdateLevel(xp);
-        mon.onChange(null);
+    private static boolean unboost(Pokemon pokemon) {
+        if (!isBoosted(pokemon)) return false;
+        int xp = pokemon.getPersistentData().getCompound(BOOST_TAG).getInt("xp");
+        pokemon.getPersistentData().remove(BOOST_TAG);
+        pokemon.setExperienceAndUpdateLevel(xp);
+        pokemon.onChange(null);
         return true;
     }
 
-    private static void setLevel(Pokemon mon, int level) {
-        mon.setLevel(level);
-        mon.setExperienceAndUpdateLevel(mon.getExperienceGroup().getExperience(level));
-        mon.onChange(null);
+    private static void setLevel(Pokemon pokemon, int level) {
+        pokemon.setLevel(level);
+        pokemon.setExperienceAndUpdateLevel(pokemon.getExperienceGroup().getExperience(level));
+        pokemon.onChange(null);
     }
 
-    private static void restoreOld(Pokemon mon) {
-        if (!mon.getPersistentData().contains("hyperspace_levels")) return;
-        CompoundTag tag = mon.getPersistentData().getCompound("hyperspace_levels");
-        mon.getPersistentData().remove("hyperspace_levels");
+    private static boolean removeOldBoost(Pokemon pokemon) {
+        if (!pokemon.getPersistentData().contains("hyperspace_levels")) return false;
+        CompoundTag tag = pokemon.getPersistentData().getCompound("hyperspace_levels");
+        pokemon.getPersistentData().remove("hyperspace_levels");
         if (tag.getBoolean("in_hyperspace") && tag.contains("normal_xp")) {
-            setLevel(mon, Mth.clamp(mon.getExperienceGroup().getLevel(tag.getInt("normal_xp")), 1, normalCap));
+            setLevel(pokemon, Mth.clamp(pokemon.getExperienceGroup().getLevel(tag.getInt("normal_xp")), 1, NORMAL_MAX_LEVEL));
         } else {
-            mon.onChange(null);
+            pokemon.onChange(null);
         }
+        return true;
     }
 }

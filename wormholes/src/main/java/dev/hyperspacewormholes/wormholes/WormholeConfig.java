@@ -1,15 +1,11 @@
 package dev.hyperspacewormholes.wormholes;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
+import com.google.gson.*;
+import java.io.IOException;
+import java.nio.file.*;
+import java.util.*;
 import net.fabricmc.loader.api.FabricLoader;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-
-/** The config for wormhole mounts and wormhole colours. */
 public final class WormholeConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static WormholeConfig instance = new WormholeConfig();
@@ -23,15 +19,21 @@ public final class WormholeConfig {
     }
 
     public static void load() {
-        Path path = FabricLoader.getInstance().getConfigDir().resolve(Wormholes.MOD_ID + ".json");
+        instance = read(".json", instance);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static <T> T read(String suffix, T defaults) {
+        Path path = FabricLoader.getInstance().getConfigDir().resolve(Wormholes.MOD_ID + suffix);
+        T config = defaults;
         try {
             if (Files.exists(path)) {
-                WormholeConfig loaded = GSON.fromJson(Files.readString(path), WormholeConfig.class);
-                if (loaded != null) instance = loaded;
+                config = Objects.requireNonNullElse(GSON.fromJson(Files.readString(path), (Class<T>) defaults.getClass()), defaults);
             }
-            Files.writeString(path, GSON.toJson(instance));
+            Files.writeString(path, GSON.toJson(config));
         } catch (IOException | RuntimeException e) {
             Wormholes.LOGGER.error("Failed to read {}, using defaults", path, e);
         }
+        return config;
     }
 }

@@ -1,115 +1,102 @@
 package dev.hyperspacewormholes.wormholes.client.cinematic;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
-import dev.hyperspacewormholes.wormholes.client.render.WarpRenderTypes;
-import dev.hyperspacewormholes.wormholes.client.render.WarpTextures;
+import dev.hyperspacewormholes.wormholes.client.AfterShaders;
+import dev.hyperspacewormholes.wormholes.client.render.*;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.*;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.Arrays;
-
-/** Collects a frame's glow quads for Necrozma's cutscenes and draws them together. */
 final class GlowQuads {
-    private static final int VERTEX = 9;
-    private final Vec3 cam, right, up;
-    private float[] data = new float[VERTEX * 4 * 64];
-    private int size;
+    final Vec3 cam;
+    private final Vec3 right;
+    private final Vec3 up;
+    private final RenderType type = WarpRenderTypes.additive(WarpTextures.GLOW);
+    private final MultiBufferSource.BufferSource buffers = AfterShaders.getBuffers();
+    private final VertexConsumer buffer = buffers.getBuffer(type);
 
     GlowQuads(WorldRenderContext context) {
         cam = context.camera().getPosition();
-        Quaternionf orientation = context.camera().rotation();
-        Vector3f r = orientation.transform(new Vector3f(1, 0, 0)), u = orientation.transform(new Vector3f(0, 1, 0));
-        right = new Vec3(r.x, r.y, r.z);
-        up = new Vec3(u.x, u.y, u.z);
+        right = new Vec3(context.camera().rotation().transform(new Vector3f(1, 0, 0)));
+        up = new Vec3(context.camera().rotation().transform(new Vector3f(0, 1, 0)));
     }
 
-    Vec3 right() {
-        return right;
+    Vec3 toScreenPlane(double x, double y) {
+        return right.scale(x).add(up.scale(y));
     }
 
-    Vec3 up() {
-        return up;
+    private void addVertex(Vec3 pos, float u, float v, float r, float g, float b, float alpha) {
+        buffer.addVertex((float) (pos.x - cam.x), (float) (pos.y - cam.y), (float) (pos.z - cam.z))
+                .setUv(u, v)
+                .setColor(r, g, b, alpha);
     }
 
-    Vec3 cam() {
-        return cam;
+    // Every corner is the bright middle of the glow texture, which makes it one plain colour
+    void addQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float red, float green, float blue,
+                 float alphaA, float alphaB, float alphaC, float alphaD) {
+        addVertex(a, 0.5f, 0.5f, red, green, blue, alphaA);
+        addVertex(b, 0.5f, 0.5f, red, green, blue, alphaB);
+        addVertex(c, 0.5f, 0.5f, red, green, blue, alphaC);
+        addVertex(d, 0.5f, 0.5f, red, green, blue, alphaD);
     }
 
-    private void vertex(Vec3 p, float u, float v, float r, float g, float b, float a) {
-        if (size + VERTEX > data.length) data = Arrays.copyOf(data, data.length * 2);
-        float[] d = data;
-        int o = size;
-        d[o] = (float) (p.x - cam.x);
-        d[o + 1] = (float) (p.y - cam.y);
-        d[o + 2] = (float) (p.z - cam.z);
-        d[o + 3] = u;
-        d[o + 4] = v;
-        d[o + 5] = r;
-        d[o + 6] = g;
-        d[o + 7] = b;
-        d[o + 8] = a;
-        size = o + VERTEX;
+    private void addTexturedQuad(Vec3 pos, Vec3 across, Vec3 along, float r, float g, float b, float alpha) {
+        addVertex(pos.subtract(across).subtract(along), 0, 1, r, g, b, alpha);
+        addVertex(pos.add(across).subtract(along), 1, 1, r, g, b, alpha);
+        addVertex(pos.add(across).add(along), 1, 0, r, g, b, alpha);
+        addVertex(pos.subtract(across).add(along), 0, 0, r, g, b, alpha);
     }
 
-    void quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float r, float g, float bl, float alphaA, float alphaB, float alphaC, float alphaD) {
-        vertex(a, 0.5f, 0.5f, r, g, bl, alphaA);
-        vertex(b, 0.5f, 0.5f, r, g, bl, alphaB);
-        vertex(c, 0.5f, 0.5f, r, g, bl, alphaC);
-        vertex(d, 0.5f, 0.5f, r, g, bl, alphaD);
+    void addSprite(Vec3 pos, double size, float r, float g, float b, float alpha) {
+        addTexturedQuad(pos, right.scale(size), up.scale(size), r, g, b, alpha);
     }
 
-    void textured(Vec3 a, Vec3 b, Vec3 c, Vec3 d, float r, float g, float bl, float alpha) {
-        vertex(a, 0, 1, r, g, bl, alpha);
-        vertex(b, 1, 1, r, g, bl, alpha);
-        vertex(c, 1, 0, r, g, bl, alpha);
-        vertex(d, 0, 0, r, g, bl, alpha);
+    void addStretchedSprite(Vec3 pos, Vec3 axis, double along, double across, float r, float g, float b, float alpha) {
+        Vec3 side = axis.cross(pos.subtract(cam));
+        if (side.lengthSqr() < 1e-8) side = right;
+        else side = side.normalize();
+        addTexturedQuad(pos, side.scale(across * axis.length()), axis.scale(along), r, g, b, alpha);
     }
 
-    void sprite(Vec3 at, double size, float r, float g, float b, float alpha) {
-        Vec3 rx = right.scale(size), uy = up.scale(size);
-        textured(at.subtract(rx).subtract(uy), at.add(rx).subtract(uy), at.add(rx).add(uy), at.subtract(rx).add(uy), r, g, b, alpha);
-    }
-
-    void billboard(Vec3 at, double size, float r, float g, float b, float alpha) {
-        if (alpha <= 0.002f || size <= 0) return;
-        sprite(at, size, r, g, b, alpha);
-    }
-
-    void ray(Vec3 from, Vec3 to, double width, float r, float g, float b, float alphaFrom, float alphaTo) {
+    void addRay(Vec3 from, Vec3 to, double width, float r, float g, float b, float alpha) {
         Vec3 side = to.subtract(from).cross(from.subtract(cam));
         if (side.lengthSqr() < 1e-10) return;
         side = side.normalize().scale(width);
-        quad(from.add(side), from.subtract(side), to, to, r, g, b, alphaFrom, alphaFrom, alphaTo, alphaTo);
+        addQuad(from.add(side), from.subtract(side), to, to, r, g, b, alpha, alpha, 0, 0);
     }
 
-    void ribbon(Vec3[] trail, double width, float r, float g, float b, float alpha) {
-        for (int t = 0; t < trail.length - 1; t++) {
-            Vec3 a = trail[t], c = trail[t + 1];
-            Vec3 side = c.subtract(a).cross(a.subtract(cam));
+    void addRibbon(Vec3[] trail, double width, boolean thinsOut, float r, float g, float b, float alpha) {
+        for (int i = 0; i < trail.length - 1; i++) {
+            Vec3 from = trail[i];
+            Vec3 to = trail[i + 1];
+            Vec3 side = to.subtract(from).cross(from.subtract(cam));
             if (side.lengthSqr() < 1e-10) continue;
             side = side.normalize();
-            float k0 = 1 - t / (float) (trail.length - 1), k1 = 1 - (t + 1) / (float) (trail.length - 1);
-            float w0 = (float) Math.sin(Math.PI * k0), w1 = (float) Math.sin(Math.PI * k1);
-            Vec3 s0 = side.scale(width * (0.3 + 0.7 * w0)), s1 = side.scale(width * (0.3 + 0.7 * w1));
-            quad(a.add(s0), a.subtract(s0), c.subtract(s1), c.add(s1), r, g, b, alpha * w0, alpha * w0, alpha * w1, alpha * w1);
+
+            float fromStrength = getRibbonStrength(trail, i, thinsOut);
+            float toStrength = getRibbonStrength(trail, i + 1, thinsOut);
+            Vec3 fromSide = side.scale(getRibbonWidth(width, fromStrength, thinsOut));
+            Vec3 toSide = side.scale(getRibbonWidth(width, toStrength, thinsOut));
+            float fromAlpha = alpha * fromStrength;
+            float toAlpha = alpha * toStrength;
+            addQuad(from.add(fromSide), from.subtract(fromSide), to.subtract(toSide), to.add(toSide), r, g, b,
+                    fromAlpha, fromAlpha, toAlpha, toAlpha);
         }
+    }
+
+    private static float getRibbonStrength(Vec3[] trail, int i, boolean thinsOut) {
+        float left = 1 - i / (float) (trail.length - 1);
+        if (thinsOut) return left;
+        return (float) Math.sin(Math.PI * left);
+    }
+
+    private static double getRibbonWidth(double width, float strength, boolean thinsOut) {
+        if (thinsOut) return width * strength;
+        return width * (0.3 + 0.7 * strength);
     }
 
     void draw() {
-        if (size == 0) return;
-        WarpTextures.ensureReady();
-        float[] d = data;
-        RenderType type = WarpRenderTypes.additive(WarpTextures.GLOW);
-        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
-        VertexConsumer buffer = buffers.getBuffer(type);
-        for (int o = 0; o < size; o += VERTEX) {
-            buffer.addVertex(d[o], d[o + 1], d[o + 2]).setUv(d[o + 3], d[o + 4]).setColor(d[o + 5], d[o + 6], d[o + 7], d[o + 8]);
-        }
         buffers.endBatch(type);
     }
 }

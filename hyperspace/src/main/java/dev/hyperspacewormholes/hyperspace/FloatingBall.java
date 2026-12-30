@@ -2,58 +2,41 @@ package dev.hyperspacewormholes.hyperspace;
 
 import com.bedrockk.molang.runtime.struct.QueryStruct;
 import com.cobblemon.mod.common.api.entity.EntitySideDelegate;
-import com.cobblemon.mod.common.entity.PosableEntity;
-import com.cobblemon.mod.common.entity.PoseType;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
+import com.cobblemon.mod.common.entity.*;
+import java.util.*;
+import java.util.function.*;
+import net.minecraft.core.particles.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.syncher.EntityDataAccessor;
-import net.minecraft.network.syncher.EntityDataSerializers;
-import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.network.syncher.*;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.level.*;
+import net.minecraft.sounds.*;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.*;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.storage.loot.LootParams;
-import net.minecraft.world.level.storage.loot.LootTable;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.level.storage.loot.*;
+import net.minecraft.world.level.storage.loot.parameters.*;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.function.Function;
-import java.util.function.Predicate;
-
-/** A Poke Ball floating on a Hyperspace island that drops loot when it's popped. */
 public class FloatingBall extends Entity implements PosableEntity {
-    private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(FloatingBall.class, EntityDataSerializers.OPTIONAL_UUID);
-    public static Function<FloatingBall, EntitySideDelegate<FloatingBall>> clientDelegate;
-    public static Predicate<FloatingBall> seen = ball -> true;
-
+    private static final EntityDataAccessor<Optional<UUID>> OWNER =
+            SynchedEntityData.defineId(FloatingBall.class, EntityDataSerializers.OPTIONAL_UUID);
     public static final float SIZE = 0.75f;
-    public static final ResourceKey<LootTable> LOOT = ResourceKey.create(Registries.LOOT_TABLE, Hyperspace.id("gameplay/floating_poke_ball"));
     public static final float GOLDEN_SCALE = 1.5f;
-    public static final long MONEY = 2_500;
-    public static final long GOLDEN_MONEY = 10_000;
-    public static final ResourceKey<LootTable> GOLDEN_LOOT = ResourceKey.create(Registries.LOOT_TABLE,
-            Hyperspace.id("gameplay/golden_floating_poke_ball"));
+    private static final ResourceKey<LootTable> LOOT = createLootKey("floating_poke_ball");
+    private static final ResourceKey<LootTable> GOLDEN_LOOT = createLootKey("golden_floating_poke_ball");
 
+    // HyperspaceClient fills these in because servers can't load client classes
+    public static Function<FloatingBall, EntitySideDelegate<FloatingBall>> clientDelegate;
+    public static Predicate<FloatingBall> canSeeBall;
+
+    private final QueryStruct struct = new QueryStruct(new HashMap<>());
     private EntitySideDelegate<FloatingBall> delegate;
-    private QueryStruct struct;
     private long born = -1;
 
     public FloatingBall(EntityType<? extends FloatingBall> type, Level level) {
@@ -62,13 +45,13 @@ public class FloatingBall extends Entity implements PosableEntity {
         setNoGravity(true);
     }
 
+    private static ResourceKey<LootTable> createLootKey(String name) {
+        return ResourceKey.create(Registries.LOOT_TABLE, Hyperspace.id("gameplay/" + name));
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(OWNER, Optional.empty());
-    }
-
-    public Optional<UUID> owner() {
-        return entityData.get(OWNER);
     }
 
     public void setOwner(UUID owner) {
@@ -76,7 +59,7 @@ public class FloatingBall extends Entity implements PosableEntity {
     }
 
     public boolean belongsTo(Entity entity) {
-        return owner().map(id -> entity != null && id.equals(entity.getUUID())).orElse(true);
+        return entityData.get(OWNER).map(id -> entity != null && id.equals(entity.getUUID())).orElse(true);
     }
 
     @Override
@@ -85,36 +68,33 @@ public class FloatingBall extends Entity implements PosableEntity {
     }
 
     @Override
-    public boolean isAttackable() {
-        return false;
-    }
+    public boolean isAttackable() { return false; }
 
     @Override
-    public boolean hurt(DamageSource source, float amount) {
-        return false;
-    }
+    public boolean hurt(DamageSource source, float amount) { return false; }
 
-    public void pop(ServerLevel level) {
+    public void pop(ServerLevel level, @Nullable ServerPlayer player) {
         if (isRemoved()) return;
-        Vec3 centre = position().add(0, size() / 2, 0);
+        Vec3 centre = position().add(0, getSize() / 2, 0);
         LootParams params = new LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, centre)
-                .withOptionalParameter(LootContextParams.THIS_ENTITY, looter()).create(LootContextParamSets.CHEST);
-        DonutPowers powers = FloatingBalls.powers(level, looter());
-        boolean rich = golden() || random.nextFloat() < powers.itemChance();
-        LootTable table = level.getServer().reloadableRegistries().getLootTable(rich ? GOLDEN_LOOT : LOOT);
+                .withOptionalParameter(LootContextParams.THIS_ENTITY, player).create(LootContextParamSets.CHEST);
+        DonutPowers powers = player == null ? DonutPowers.NONE : WorldData.trip(player).powers;
+        boolean goldenLoot = isGolden() || random.nextFloat() < powers.getItemChance();
+        LootTable table = level.getServer().reloadableRegistries().getLootTable(goldenLoot ? GOLDEN_LOOT : LOOT);
         List<ItemStack> loot = new ArrayList<>(table.getRandomItems(params));
-        for (int i = 0; i < powers.bigHaul(); i++) {
-            List<ItemStack> more = table.getRandomItems(params);
-            if (!more.isEmpty()) loot.add(more.get(0));
+        for (int i = 0; i < powers.getExtraItems(); i++) {
+            table.getRandomItems(params).stream().findFirst().ifPresent(loot::add);
         }
-        for (ItemStack stack : loot) {
-            if (!stack.isEmpty()) spawnAtLocation(stack, size() / 2);
-        }
+        loot.forEach(stack -> spawnAtLocation(stack, getSize() / 2));
+
         level.playSound(null, centre.x, centre.y, centre.z, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 1.5f, 1.4f);
         level.sendParticles(ParticleTypes.POOF, centre.x, centre.y, centre.z, 12, 0.4, 0.4, 0.4, 0.05);
-        level.sendParticles(new DustParticleOptions(new Vector3f(0.93f, 0.2f, 0.2f), 1.5f), centre.x, centre.y + 0.3, centre.z, 16, 0.5, 0.3, 0.5, 0);
-        level.sendParticles(new DustParticleOptions(new Vector3f(1f, 1f, 1f), 1.5f), centre.x, centre.y - 0.3, centre.z, 16, 0.5, 0.3, 0.5, 0);
-        FloatingBalls.popped(this, onlineOwner());
+        level.sendParticles(new DustParticleOptions(new Vector3f(0.93f, 0.2f, 0.2f), 1.5f),
+                centre.x, centre.y + 0.3, centre.z, 16, 0.5, 0.3, 0.5, 0);
+        level.sendParticles(new DustParticleOptions(new Vector3f(1f, 1f, 1f), 1.5f),
+                centre.x, centre.y - 0.3, centre.z, 16, 0.5, 0.3, 0.5, 0);
+
+        if (player != null) FloatingBalls.onPopped(this, player);
         discard();
     }
 
@@ -122,69 +102,59 @@ public class FloatingBall extends Entity implements PosableEntity {
     public void tick() {
         super.tick();
         if (born < 0) born = level().getGameTime();
-        if (!level().isClientSide() && tickCount % 20 == 0 && Zones.leftover(blockPosition(), born)) discard();
         if (level().isClientSide()) {
-            sparkle();
+            spawnSparkles();
             getDelegate().tick(this);
+        } else if (tickCount % 20 == 0 && Zones.isLeftover(blockPosition(), born)) {
+            discard();
         }
     }
 
-    public long money(ServerPlayer payer) {
-        long money = golden() ? GOLDEN_MONEY : MONEY;
-        return Math.round(money * HoopaStarsCount.factor(HoopaStars.of(payer != null ? payer : onlineOwner())));
+    public long getMoney(ServerPlayer player) {
+        int money = isGolden() ? 10_000 : 2_500;
+        return Math.round(money * HoopaStars.getLootMultiplier(HoopaStars.getStars(player)));
     }
 
-    private ServerPlayer looter() {
-        ServerPlayer popper = FloatingBalls.popper();
-        return popper != null ? popper : onlineOwner();
-    }
-
-    private ServerPlayer onlineOwner() {
-        MinecraftServer server = getServer();
-        return server == null ? null : owner().map(server.getPlayerList()::getPlayer).orElse(null);
-    }
-
-    public boolean golden() {
+    public boolean isGolden() {
         return getType() == FloatingBalls.GOLDEN;
     }
 
-    public float size() {
-        return golden() ? SIZE * GOLDEN_SCALE : SIZE;
+    public float getSize() {
+        if (isGolden()) return SIZE * GOLDEN_SCALE;
+        return SIZE;
     }
 
     @Override
-    public PoseType getCurrentPoseType() {
-        return PoseType.STAND;
-    }
+    public PoseType getCurrentPoseType() { return PoseType.STAND; }
 
     @Override
     public EntitySideDelegate<FloatingBall> getDelegate() {
-        if (delegate == null) {
-            delegate = level().isClientSide() && clientDelegate != null ? clientDelegate.apply(this) : new EntitySideDelegate<>() {};
-        }
+        if (delegate != null) return delegate;
+        delegate = level().isClientSide() ? clientDelegate.apply(this) : new EntitySideDelegate<>() {};
         return delegate;
     }
 
     @Override
-    public QueryStruct getStruct() {
-        if (struct == null) struct = new QueryStruct(new HashMap<>());
-        return struct;
-    }
+    public QueryStruct getStruct() { return struct; }
 
-    private void sparkle() {
-        if (random.nextInt(4) != 0 || !seen.test(this)) return;
+    private void spawnSparkles() {
+        if (random.nextInt(4) != 0 || !canSeeBall.test(this)) return;
         double angle = random.nextDouble() * Math.PI * 2;
-        double distance = size() * (0.7 + random.nextDouble() * 0.5);
+        double distance = getSize() * (0.7 + random.nextDouble() * 0.5);
         double x = getX() + Math.cos(angle) * distance;
-        double y = getY() + size() / 2 + (random.nextDouble() - 0.5) * size() * 1.4;
+        double y = getY() + getSize() / 2 + (random.nextDouble() - 0.5) * getSize() * 1.4;
         double z = getZ() + Math.sin(angle) * distance;
         if (random.nextInt(3) == 0) {
             level().addParticle(ParticleTypes.END_ROD, x, y, z, 0, 0.01, 0);
-        } else {
-            int rgb = golden() ? Mth.hsvToRgb(0.1f + random.nextFloat() * 0.06f, 0.6f, 1f) : Mth.hsvToRgb(random.nextFloat(), 0.45f, 1f);
-            Vector3f colour = new Vector3f((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f);
-            level().addParticle(new DustParticleOptions(colour, 0.6f), x, y, z, 0, 0, 0);
+            return;
         }
+        int colour;
+        if (isGolden()) {
+            colour = Mth.hsvToRgb(0.1f + random.nextFloat() * 0.06f, 0.6f, 1f);
+        } else {
+            colour = Mth.hsvToRgb(random.nextFloat(), 0.45f, 1f);
+        }
+        level().addParticle(new DustParticleOptions(Vec3.fromRGB24(colour).toVector3f(), 0.6f), x, y, z, 0, 0, 0);
     }
 
     @Override
@@ -196,6 +166,6 @@ public class FloatingBall extends Entity implements PosableEntity {
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putLong("born", born);
-        owner().ifPresent(id -> tag.putUUID("owner", id));
+        entityData.get(OWNER).ifPresent(id -> tag.putUUID("owner", id));
     }
 }
