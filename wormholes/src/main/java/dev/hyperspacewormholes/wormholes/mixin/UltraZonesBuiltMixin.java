@@ -2,20 +2,13 @@ package dev.hyperspacewormholes.wormholes.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import dev.hyperspacewormholes.wormholes.ride.UltraDimensions;
-import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.StructureManager;
-import net.minecraft.world.level.WorldGenLevel;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
+import net.minecraft.world.level.*;
+import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Builds our zones even when Generate Structures is off. */
 @Mixin(StructureManager.class)
 public abstract class UltraZonesBuiltMixin {
-    @Shadow
-    @Final
-    private LevelAccessor level;
+    @Shadow @Final private LevelAccessor level;
 
     @ModifyReturnValue(method = "shouldGenerateStructures", at = @At("RETURN"))
     private boolean hyperspace_wormholes$buildZones(boolean generateStructures) {

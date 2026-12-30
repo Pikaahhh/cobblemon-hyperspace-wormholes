@@ -1,43 +1,30 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import java.util.*;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.level.*;
+import net.minecraft.sounds.*;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
-/** Keeps what players drop when they die in Hyperspace until they come back for it. */
 public class LostItems {
-    private static final double REACH = 8;
-    private static final int SPIT_EVERY = 2;
+    private static final double THROW_RANGE = 8;
 
     static class Door {
-        ResourceKey<Level> dim;
-        Vec3 base, normal;
-        boolean splice;
+        final ResourceKey<Level> dim;
+        final Vec3 base, normal;
+        final boolean splice;
         final Map<UUID, ListTag> items = new LinkedHashMap<>();
         Rift rift;
 
@@ -48,11 +35,11 @@ public class LostItems {
             this.splice = splice;
         }
 
-        boolean at(Level level, Vec3 spot) {
-            return dim.equals(level.dimension()) && base.distanceToSqr(spot) < 1;
+        boolean isAt(ResourceKey<Level> level, Vec3 pos) {
+            return dim.equals(level) && base.distanceToSqr(pos) < 1;
         }
 
-        boolean shown() {
+        boolean hasRift() {
             return rift != null && !rift.isRemoved();
         }
 
@@ -87,46 +74,50 @@ public class LostItems {
 
     private static void tick(MinecraftServer server) {
         WorldData data = WorldData.get(server);
-        if (data.lost.isEmpty()) return;
-        boolean showNow = server.getTickCount() % 20 == 0;
-        boolean spitNow = server.getTickCount() % SPIT_EVERY == 0;
-        data.lost.removeIf(door -> {
+        if (data.lostItems.isEmpty()) return;
+        int now = server.getTickCount();
+        data.lostItems.removeIf(door -> {
             ServerLevel level = server.getLevel(door.dim);
             if (level == null || !level.isPositionEntityTicking(BlockPos.containing(door.base))) return false;
-            boolean open = Portals.openAt(level, door.base);
-            if (showNow && !open && !door.shown()) door.rift = Rift.opened(level, door.base, door.normal, door.splice);
-            if (!spitNow || !open && !door.shown()) return false;
-            door.items.forEach((id, items) -> {
-                ServerPlayer owner = server.getPlayerList().getPlayer(id);
-                if (owner == null || !owner.isAlive() || owner.isSpectator() || owner.level() != level
-                        || owner.position().distanceToSqr(door.base) > REACH * REACH) return;
-                spit(level, door, spitDirection(level, door, owner), items.remove(0));
-                data.setDirty();
-            });
-            door.items.values().removeIf(ListTag::isEmpty);
+            boolean open = Portals.isOpenAt(level, door.base);
+            if (now % 20 == 0 && !open && !door.hasRift()) door.rift = Rift.spawnOpened(level, door.base, door.normal, door.splice);
+            if (now % 2 != 0 || !open && !door.hasRift()) return false;
+
+            throwItems(level, door, data);
             if (!door.items.isEmpty()) return false;
             if (door.rift != null) door.rift.end();
             return true;
         });
     }
 
-    private static Vec3 spitDirection(ServerLevel level, Door door, ServerPlayer owner) {
-        if (owner.position().subtract(door.base).dot(door.normal) >= 0) return door.normal;
-        Vec3 other = door.normal.scale(-1);
-        return level.noCollision(AABB.ofSize(door.base.add(other).add(0, 1, 0), 0.5, 1, 0.5)) ? other : door.normal;
+    private static void throwItems(ServerLevel level, Door door, WorldData data) {
+        door.items.forEach((id, items) -> {
+            if (!(level.getPlayerByUUID(id) instanceof ServerPlayer owner) || !owner.isAlive() || owner.isSpectator()) return;
+            if (owner.position().distanceToSqr(door.base) > THROW_RANGE * THROW_RANGE) return;
+            throwItem(level, door, getThrowDirection(level, door, owner), items.removeFirst());
+            data.setDirty();
+        });
+        door.items.values().removeIf(ListTag::isEmpty);
     }
 
-    private static void spit(ServerLevel level, Door door, Vec3 out, Tag saved) {
+    private static Vec3 getThrowDirection(ServerLevel level, Door door, ServerPlayer owner) {
+        if (owner.position().subtract(door.base).dot(door.normal) >= 0) return door.normal;
+        Vec3 opposite = door.normal.scale(-1);
+        if (level.noCollision(AABB.ofSize(door.base.add(opposite).add(0, 1, 0), 0.5, 1, 0.5))) return opposite;
+        return door.normal;
+    }
+
+    private static void throwItem(ServerLevel level, Door door, Vec3 direction, Tag itemTag) {
         var ops = level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
-        ItemStack.CODEC.parse(ops, saved).resultOrPartial(Hyperspace.LOGGER::error).ifPresent(stack -> {
+        ItemStack.CODEC.parse(ops, itemTag).resultOrPartial(Hyperspace.LOGGER::error).ifPresent(stack -> {
             RandomSource random = level.getRandom();
-            Vec3 from = door.base.add(out.scale(0.4)).add(0, 1.2, 0);
+            Vec3 from = door.base.add(direction.scale(0.4)).add(0, 1.2, 0);
             ItemEntity item = new ItemEntity(level, from.x, from.y, from.z, stack,
-                    out.x * 0.2 + random.nextGaussian() * 0.05, 0.2, out.z * 0.2 + random.nextGaussian() * 0.05);
+                    direction.x * 0.2 + random.nextGaussian() * 0.05, 0.2, direction.z * 0.2 + random.nextGaussian() * 0.05);
             item.setDefaultPickUpDelay();
             level.addFreshEntity(item);
-            level.playSound(null, from.x, from.y, from.z, SoundEvents.BUNDLE_REMOVE_ONE, SoundSource.BLOCKS, 1f,
-                    0.8f + random.nextFloat() * 0.4f);
+            level.playSound(null, from.x, from.y, from.z, SoundEvents.BUNDLE_REMOVE_ONE, SoundSource.BLOCKS,
+                    1f, 0.8f + random.nextFloat() * 0.4f);
         });
     }
 
@@ -134,34 +125,28 @@ public class LostItems {
         ListTag items = new ListTag();
         var ops = player.registryAccess().createSerializationContext(NbtOps.INSTANCE);
         for (ItemStack stack : stacks) {
-            if (!stack.isEmpty()) ItemStack.CODEC.encodeStart(ops, stack).resultOrPartial(Hyperspace.LOGGER::error).ifPresent(items::add);
+            if (stack.isEmpty()) continue;
+            ItemStack.CODEC.encodeStart(ops, stack).resultOrPartial(Hyperspace.LOGGER::error).ifPresent(items::add);
         }
         if (items.isEmpty()) return;
+
         WorldData data = WorldData.get(player.server);
-        Door kept = data.lost.stream()
-                .filter(other -> other.dim.equals(door.dim) && other.base.distanceToSqr(door.base) < 1)
-                .findFirst().orElse(null);
-        if (kept == null) {
-            kept = door;
-            data.lost.add(door);
-        }
+        if (data.lostItems.stream().noneMatch(other -> other.isAt(door.dim, door.base))) data.lostItems.add(door);
+        Door kept = data.lostItems.stream().filter(other -> other.isAt(door.dim, door.base)).findFirst().get();
         kept.items.computeIfAbsent(player.getUUID(), id -> new ListTag()).addAll(items);
         data.setDirty();
-        BlockPos spot = BlockPos.containing(door.base);
-        player.sendSystemMessage(Component.translatable("distortion.hyperspace_wormholes.items", spot.getX(), spot.getY(), spot.getZ())
+        BlockPos pos = BlockPos.containing(door.base);
+        player.sendSystemMessage(Component.translatable("distortion.hyperspace_wormholes.items", pos.getX(), pos.getY(), pos.getZ())
                 .withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 
-    static boolean openAt(ServerLevel level, Vec3 base) {
-        for (Door door : WorldData.get(level.getServer()).lost) {
-            if (door.at(level, base) && door.shown()) return true;
-        }
-        return false;
+    static boolean isOpenAt(ServerLevel level, Vec3 base) {
+        return WorldData.get(level.getServer()).lostItems.stream().anyMatch(door -> door.isAt(level.dimension(), base) && door.hasRift());
     }
 
-    static boolean takeOver(ServerLevel level, Vec3 base, Rift rift) {
-        for (Door door : WorldData.get(level.getServer()).lost) {
-            if (!door.at(level, base) || door.shown()) continue;
+    static boolean takeOverRift(ServerLevel level, Vec3 base, Rift rift) {
+        for (Door door : WorldData.get(level.getServer()).lostItems) {
+            if (!door.isAt(level.dimension(), base) || door.hasRift()) continue;
             door.rift = rift;
             return true;
         }

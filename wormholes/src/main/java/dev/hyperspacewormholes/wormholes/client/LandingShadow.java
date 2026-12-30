@@ -1,15 +1,12 @@
 package dev.hyperspacewormholes.wormholes.client;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.*;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.ride.UltraZones;
-import dev.hyperspacewormholes.wormholes.ride.WildsShadows;
+import dev.hyperspacewormholes.wormholes.ride.*;
 import dev.hyperspacewormholes.wormholes.world.Zone;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -17,50 +14,45 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-/** Draws the shadow on the ground where Cliff World's flying Pokemon will land. */
 public final class LandingShadow {
-    private static final RenderType SHADOW = RenderType.entityShadow(ResourceLocation.withDefaultNamespace("textures/misc/shadow.png"));
-    private static final double FADE_HEIGHT = 48;
-
-    private LandingShadow() {}
-
-    static void renderInWorld(RenderLevelStageEvent event) {
-        if (!ShaderPacks.inUse()) render(event);
-    }
+    private static final RenderType SHADOW =
+            RenderType.entityShadow(ResourceLocation.withDefaultNamespace("textures/misc/shadow.png"));
 
     public static void render(RenderLevelStageEvent event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.level.dimension() != Wormholes.WILDS_CLIFF) return;
-        Zone zone = UltraZones.of(mc.level);
-        if (zone == null || zone.spot() == null) return;
-        Entity flier = null;
-        for (Entity entity : mc.level.entitiesForRendering()) {
-            if (WildsShadows.isFlyingShadow(entity)) {
-                flier = entity;
-                break;
-            }
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level.dimension() != Wormholes.WILDS_CLIFF) return;
+        for (Entity entity : level.entitiesForRendering()) {
+            if (!WildsShadows.isFlyingShadow(entity)) continue;
+            draw(event, entity);
+            return;
         }
-        if (flier == null) return;
-        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Vec3 spot = zone.standOn(zone.spot());
-        double height = Math.max(0, Mth.lerp(partialTick, flier.yOld, flier.getY()) - spot.y);
-        float near = (float) Mth.clamp(1 - height / FADE_HEIGHT, 0, 1);
-        float alpha = 0.3f + 0.45f * near;
-        float radius = Math.max(0.9f, flier.getBbWidth() * 0.9f) * (1.4f - 0.4f * near);
+    }
+
+    private static void draw(RenderLevelStageEvent event, Entity pokemon) {
+        Zone zone = UltraZones.getZone(pokemon.level());
+        if (zone.spot() == null) return;
+        Vec3 spot = zone.getStandingPos(zone.spot());
         Vec3 cam = event.getCamera().getPosition();
-        float x = (float) (spot.x - cam.x), y = (float) (spot.y - cam.y + 0.01), z = (float) (spot.z - cam.z);
-        PoseStack.Pose pose = new PoseStack().last();
-        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
+        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+
+        double height = Math.max(0, Mth.lerp(partialTick, pokemon.yOld, pokemon.getY()) - spot.y);
+        float closeness = (float) Mth.clamp(1 - height / 48, 0, 1);
+        float alpha = 0.3f + 0.45f * closeness;
+        float radius = Math.max(0.9f, pokemon.getBbWidth() * 0.9f) * (1.4f - 0.4f * closeness);
+        float x = (float) (spot.x - cam.x);
+        float y = (float) (spot.y - cam.y + 0.01);
+        float z = (float) (spot.z - cam.z);
+        MultiBufferSource.BufferSource buffers = AfterShaders.getBuffers();
         VertexConsumer buffer = buffers.getBuffer(SHADOW);
-        corner(buffer, pose, x - radius, y, z - radius, 0, 0, alpha);
-        corner(buffer, pose, x - radius, y, z + radius, 0, 1, alpha);
-        corner(buffer, pose, x + radius, y, z + radius, 1, 1, alpha);
-        corner(buffer, pose, x + radius, y, z - radius, 1, 0, alpha);
+        addCorner(buffer, x - radius, y, z - radius, 0, 0, alpha);
+        addCorner(buffer, x - radius, y, z + radius, 0, 1, alpha);
+        addCorner(buffer, x + radius, y, z + radius, 1, 1, alpha);
+        addCorner(buffer, x + radius, y, z - radius, 1, 0, alpha);
         buffers.endBatch(SHADOW);
     }
 
-    private static void corner(VertexConsumer buffer, PoseStack.Pose pose, float x, float y, float z, float u, float v, float alpha) {
-        buffer.addVertex(pose, x, y, z).setColor(1f, 1f, 1f, alpha).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+    private static void addCorner(VertexConsumer buffer, float x, float y, float z, float u, float v, float alpha) {
+        buffer.addVertex(x, y, z).setColor(1f, 1f, 1f, alpha).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(LightTexture.FULL_BRIGHT).setNormal(0, 1, 0);
     }
 }

@@ -3,57 +3,34 @@ package dev.hyperspacewormholes.wormholes.client;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.neoforged.fml.ModList;
 
-/** Hides Jade's tooltip during a ride, by reflection so Jade stays optional. */
 final class JadeCompat {
     private static boolean hiddenByUs;
     private static boolean failed;
 
-    private JadeCompat() {}
-
     static void hide() {
-        if (hiddenByUs) return;
-        Object general = general();
-        if (general == null) return;
-        try {
-            if (!(boolean) general.getClass().getMethod("shouldDisplayTooltip").invoke(general)) return;
-            setDisplay(general, false);
-            hiddenByUs = true;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            fail(e);
-        }
+        if (!hiddenByUs) hiddenByUs = setShown(false);
     }
 
     static void restore() {
-        if (!hiddenByUs) return;
+        if (hiddenByUs) setShown(true);
         hiddenByUs = false;
-        Object general = general();
-        if (general == null) return;
-        try {
-            setDisplay(general, true);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            fail(e);
-        }
     }
 
-    private static void setDisplay(Object general, boolean display) throws ReflectiveOperationException {
-        Class.forName("snownee.jade.api.config.IWailaConfig$IConfigGeneral")
-                .getMethod("setDisplayTooltip", boolean.class).invoke(general, display);
-    }
-
-    private static Object general() {
-        if (failed || !ModList.get().isLoaded("jade")) return null;
+    // Only true if we changed it. Some players hide the tooltip themselves
+    private static boolean setShown(boolean shown) {
+        if (failed || !ModList.get().isLoaded("jade")) return false;
         try {
             Class<?> config = Class.forName("snownee.jade.api.config.IWailaConfig");
-            Object instance = config.getMethod("get").invoke(null);
-            return config.getMethod("getGeneral").invoke(instance);
+            Object general = config.getMethod("getGeneral").invoke(config.getMethod("get").invoke(null));
+            boolean wasShown = (boolean) general.getClass().getMethod("shouldDisplayTooltip").invoke(general);
+            if (!shown && !wasShown) return false;
+            Class<?> generalType = Class.forName("snownee.jade.api.config.IWailaConfig$IConfigGeneral");
+            generalType.getMethod("setDisplayTooltip", boolean.class).invoke(general, shown);
+            return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            fail(e);
-            return null;
+            Wormholes.LOGGER.warn("Couldn't toggle Jade's tooltip for the ride", e);
+            failed = true;
+            return false;
         }
-    }
-
-    private static void fail(Exception e) {
-        if (!failed) Wormholes.LOGGER.warn("Couldn't toggle Jade's tooltip for the ride", e);
-        failed = true;
     }
 }

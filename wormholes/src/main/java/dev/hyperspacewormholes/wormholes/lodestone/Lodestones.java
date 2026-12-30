@@ -2,32 +2,23 @@ package dev.hyperspacewormholes.wormholes.lodestone;
 
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.compat.WaystoneLinks;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.GlobalPos;
+import java.util.*;
+import java.util.function.Supplier;
+import net.minecraft.core.*;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.storage.loot.LootTable;
-import net.minecraft.world.level.storage.loot.functions.FunctionReference;
-import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
+import net.minecraft.world.level.storage.loot.functions.*;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.LootTableLoadEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.function.Supplier;
-
-/** Registers named lodestones and finds where to land beside one. */
 public final class Lodestones {
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, Wormholes.MOD_ID);
@@ -35,8 +26,6 @@ public final class Lodestones {
             () -> BlockEntityType.Builder.of(LodestoneBlockEntity::new, Blocks.LODESTONE).build(null));
     private static final ResourceKey<LootItemFunction> KEEP_NAME =
             ResourceKey.create(Registries.ITEM_MODIFIER, Wormholes.id("keep_lodestone_name"));
-
-    private Lodestones() {}
 
     public static void register(IEventBus modBus) {
         BLOCK_ENTITIES.register(modBus);
@@ -53,26 +42,24 @@ public final class Lodestones {
         event.setTable(named);
     }
 
-    public static List<WaystoneLinks.Target> destinations(ServerPlayer player) {
-        MinecraftServer server = player.server;
-        return LodestoneIndex.of(server).existing(server).stream()
-                .map(entry -> new WaystoneLinks.Target(null, entry.name(), entry.at().dimension(), entry.at().pos())).toList();
+    public static List<WaystoneLinks.Target> getDestinations(ServerPlayer player) {
+        return LodestoneIndex.get(player.server).refreshEntries(player.server).stream()
+                .map(entry -> new WaystoneLinks.Target(null, entry.name(), entry.globalPos().dimension(), entry.globalPos().pos()))
+                .toList();
     }
 
-    public static Optional<WaystoneLinks.Landing> landing(MinecraftServer server, WaystoneLinks.Target target) {
+    public static Optional<WaystoneLinks.Landing> findLanding(MinecraftServer server, WaystoneLinks.Target target) {
         ServerLevel level = server.getLevel(target.dimension());
         if (level == null) return Optional.empty();
-        if (named(level, target.pos()) == null) {
-            LodestoneIndex.of(server).remove(GlobalPos.of(target.dimension(), target.pos()));
+        if (!isNamed(level, target.pos())) {
+            LodestoneIndex.get(server).remove(GlobalPos.of(target.dimension(), target.pos()));
             return Optional.empty();
         }
-        for (Direction side : Direction.Plane.HORIZONTAL) {
-            BlockPos beside = target.pos().relative(side);
-            if (hasRoom(level, beside)) {
-                return Optional.of(new WaystoneLinks.Landing(level, Vec3.atBottomCenterOf(beside), side.toYRot()));
-            }
-        }
-        return Optional.of(new WaystoneLinks.Landing(level, Vec3.atBottomCenterOf(target.pos().above()), Direction.SOUTH.toYRot()));
+
+        Direction side = Direction.Plane.HORIZONTAL.stream().filter(direction -> hasRoom(level, target.pos().relative(direction)))
+                .findFirst().orElse(Direction.UP);
+        float yaw = side == Direction.UP ? 0 : side.toYRot();
+        return Optional.of(new WaystoneLinks.Landing(level, Vec3.atBottomCenterOf(target.pos().relative(side)), yaw));
     }
 
     private static boolean hasRoom(ServerLevel level, BlockPos feet) {
@@ -80,7 +67,7 @@ public final class Lodestones {
                 && level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty();
     }
 
-    static @Nullable LodestoneBlockEntity named(ServerLevel level, BlockPos pos) {
-        return level.getBlockEntity(pos) instanceof LodestoneBlockEntity lodestone && lodestone.hasCustomName() ? lodestone : null;
+    static boolean isNamed(ServerLevel level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof LodestoneBlockEntity lodestone && lodestone.hasCustomName();
     }
 }

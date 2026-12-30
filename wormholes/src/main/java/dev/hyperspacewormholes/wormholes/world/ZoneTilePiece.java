@@ -3,33 +3,23 @@ package dev.hyperspacewormholes.wormholes.world;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.*;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.LevelReader;
-import net.minecraft.world.level.StructureManager;
-import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.ChunkGenerator;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.levelgen.structure.StructurePiece;
-import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
-import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
-import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessor;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorList;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.levelgen.structure.*;
+import net.minecraft.world.level.levelgen.structure.pieces.*;
+import net.minecraft.world.level.levelgen.structure.templatesystem.*;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 
-/** One template tile of a zone, loaded when its chunk is built. */
 public class ZoneTilePiece extends StructurePiece {
     public static final StructurePieceType TYPE = (context, tag) -> new ZoneTilePiece(tag);
+    // Has to be first or the other processors look at blocks outside of the chunk
     private static final StructureProcessor IN_CHUNK = new StructureProcessor() {
         @Override
-        public StructureTemplate.StructureBlockInfo processBlock(LevelReader level, BlockPos origin, BlockPos pivot,
-                StructureTemplate.StructureBlockInfo raw, StructureTemplate.StructureBlockInfo info, StructurePlaceSettings settings) {
+        public StructureBlockInfo processBlock(LevelReader level, BlockPos origin, BlockPos pivot, StructureBlockInfo raw,
+                                               StructureBlockInfo info, StructurePlaceSettings settings) {
             return settings.getBoundingBox().isInside(info.pos()) ? info : null;
         }
 
@@ -39,7 +29,8 @@ public class ZoneTilePiece extends StructurePiece {
         }
     };
 
-    private final ResourceLocation template, processors;
+    private final ResourceLocation template;
+    private final ResourceLocation processors;
 
     ZoneTilePiece(ResourceLocation template, ResourceLocation processors, BoundingBox box) {
         super(TYPE, 0, box);
@@ -62,20 +53,13 @@ public class ZoneTilePiece extends StructurePiece {
     @Override
     public void postProcess(WorldGenLevel level, StructureManager structures, ChunkGenerator generator, RandomSource random,
                             BoundingBox box, ChunkPos chunk, BlockPos pivot) {
-        long began = System.nanoTime();
-        StructureTemplate tile = level.getLevel().getStructureManager().getOrCreate(template);
-        StructureProcessorList list = level.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST)
-                .getOrThrow(ResourceKey.create(Registries.PROCESSOR_LIST, processors));
-        place(level, tile, list, box, pivot, random);
-        ZoneCheck.placed(began);
-    }
-
-    void place(WorldGenLevel level, StructureTemplate tile, StructureProcessorList list, BoundingBox box, BlockPos pivot,
-               RandomSource random) {
         StructurePlaceSettings settings = new StructurePlaceSettings().setIgnoreEntities(true).setKnownShape(true)
                 .setLiquidSettings(LiquidSettings.IGNORE_WATERLOGGING).setBoundingBox(box).addProcessor(IN_CHUNK);
-        list.list().forEach(settings::addProcessor);
+        ResourceKey<StructureProcessorList> key = ResourceKey.create(Registries.PROCESSOR_LIST, processors);
+        level.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST).getOrThrow(key).list().forEach(settings::addProcessor);
+
         BlockPos corner = new BlockPos(boundingBox.minX(), boundingBox.minY(), boundingBox.minZ());
-        tile.placeInWorld(level, corner, pivot, settings, random, Block.UPDATE_CLIENTS);
+        level.getLevel().getStructureManager().getOrCreate(template)
+                .placeInWorld(level, corner, pivot, settings, random, Block.UPDATE_CLIENTS);
     }
 }

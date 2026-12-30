@@ -1,101 +1,84 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import dev.hyperspacewormholes.wormholes.PokemonEntry;
-import dev.hyperspacewormholes.wormholes.PokemonTags;
-import dev.hyperspacewormholes.wormholes.Wormholes;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.packs.resources.Resource;
-import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import com.google.gson.*;
+import dev.hyperspacewormholes.wormholes.*;
+import java.io.*;
+import java.util.*;
+import net.minecraft.resources.*;
+import net.minecraft.server.packs.resources.*;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
-/** Loads the Pokemon past each Wilds wormhole from the wormhole_pools files. */
 public final class WormholePools implements ResourceManagerReloadListener {
-    private static final String DIRECTORY = "wormhole_pools";
-    private static final List<String> OLD_TAGS = List.of("wilds_cliff", "wilds_crag", "wilds_cave", "wilds_water");
+    private static final FileToIdConverter FILES = FileToIdConverter.json("wormhole_pools");
     private static Map<String, Pool> pools = Map.of();
 
-    public record Pool(List<PokemonEntry> pokemon, List<PokemonEntry> legendaries) {
-        static final Pool EMPTY = new Pool(List.of(), List.of());
-    }
+    public record Pool(List<PokemonEntry> pokemon, List<PokemonEntry> legendaries) {}
 
     public static void register() {
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent event) -> event.addListener(new WormholePools()));
     }
 
-    public static String colourName(WormholeType type) {
-        return switch (type) {
-            case RED -> "red";
-            case GREEN -> "green";
-            case YELLOW -> "yellow";
-            case WATER -> "blue";
-            default -> type.name().toLowerCase(Locale.ROOT);
-        };
+    public static List<Pool> getWilds() {
+        return WormholeType.WILDS_COLOURS.stream().map(WormholePools::getPool).toList();
     }
 
-    public static List<Pool> wilds() {
-        return List.of(WormholeType.RED, WormholeType.GREEN, WormholeType.YELLOW, WormholeType.WATER).stream()
-                .map(type -> pools.getOrDefault(colourName(type), Pool.EMPTY)).toList();
+    public static Pool getPool(ResourceKey<Level> wildsWorld) {
+        return getPool(WormholeType.ofWilds(wildsWorld));
     }
 
-    public static Pool of(ResourceKey<Level> wildsWorld) {
-        return pools.getOrDefault(colourName(WormholeType.ofWilds(wildsWorld)), Pool.EMPTY);
+    private static Pool getPool(WormholeType colour) {
+        return pools.getOrDefault(colour.colourName(), new Pool(List.of(), List.of()));
     }
 
     @Override
     public void onResourceManagerReload(ResourceManager manager) {
         Map<String, Pool> loaded = new HashMap<>();
-        manager.listResourceStacks(DIRECTORY, path -> path.getPath().endsWith(".json")).forEach((file, stack) -> {
-            if (!file.getNamespace().equals(Wormholes.MOD_ID)) return;
-            String path = file.getPath();
-            String colour = path.substring(DIRECTORY.length() + 1, path.length() - ".json".length());
-            Map<String, PokemonEntry> pokemon = new LinkedHashMap<>(), legendaries = new LinkedHashMap<>();
-            for (Resource resource : stack) {
-                try (Reader reader = resource.openAsReader()) {
-                    JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                    if (json.has("replace") && json.get("replace").getAsBoolean()) {
-                        pokemon.clear();
-                        legendaries.clear();
-                    }
-                    if (json.has("pokemon")) PokemonEntry.readAll(json.getAsJsonArray("pokemon"), pokemon, file.toString());
-                    if (json.has("legendaries")) {
-                        PokemonEntry.readAll(json.getAsJsonArray("legendaries"), legendaries, file.toString());
-                    }
-                } catch (IOException | RuntimeException e) {
-                    Wormholes.LOGGER.error("Couldn't read wormhole pool {} from {}", file, resource.sourcePackId(), e);
-                }
-            }
-            loaded.put(colour, new Pool(PokemonEntry.weighted(pokemon), PokemonEntry.weighted(legendaries)));
+        FILES.listMatchingResourceStacks(manager).forEach((file, stack) -> {
+            if (file.getNamespace().equals(Wormholes.MOD_ID)) loaded.put(FILES.fileToId(file).getPath(), readPool(file, stack));
         });
         pools = loaded;
-        for (String tag : OLD_TAGS) {
-            if (!PokemonTags.get(Wormholes.id(tag)).isEmpty() || !PokemonTags.get(Wormholes.id(tag + "_legendaries")).isEmpty()) {
-                Wormholes.LOGGER.warn("The Pokémon tag {}:{} isn't used since 2.1.0; the Wilds Pokémon are in data/{}/{}/<colour>.json",
-                        Wormholes.MOD_ID, tag, Wormholes.MOD_ID, DIRECTORY);
+        warnAboutOldTags();
+    }
+
+    private static Pool readPool(ResourceLocation file, List<Resource> stack) {
+        Map<String, PokemonEntry> pokemon = new LinkedHashMap<>();
+        Map<String, PokemonEntry> legendaries = new LinkedHashMap<>();
+        for (Resource resource : stack) {
+            try (Reader reader = resource.openAsReader()) {
+                JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+                if (json.has("replace") && json.get("replace").getAsBoolean()) {
+                    pokemon.clear();
+                    legendaries.clear();
+                }
+                if (json.has("pokemon")) PokemonEntry.readAll(json.getAsJsonArray("pokemon"), pokemon, file.toString());
+                if (json.has("legendaries")) PokemonEntry.readAll(json.getAsJsonArray("legendaries"), legendaries, file.toString());
+            } catch (IOException | RuntimeException e) {
+                Wormholes.LOGGER.error("Couldn't read wormhole pool {} from {}", file, resource.sourcePackId(), e);
             }
+        }
+        return new Pool(PokemonEntry.filterUsable(pokemon), PokemonEntry.filterUsable(legendaries));
+    }
+
+    private static void warnAboutOldTags() {
+        for (String tag : List.of("wilds_cliff", "wilds_crag", "wilds_cave", "wilds_water")) {
+            List<PokemonEntry> legendaries = PokemonTags.get(Wormholes.id(tag + "_legendaries"));
+            if (PokemonTags.get(Wormholes.id(tag)).isEmpty() && legendaries.isEmpty()) continue;
+            Wormholes.LOGGER.warn("The Pokémon tag {}:{} isn't used since 2.1.0; the Wilds Pokémon are in"
+                    + " data/{}/wormhole_pools/<colour>.json", Wormholes.MOD_ID, tag, Wormholes.MOD_ID);
         }
     }
 
-    static void check() {
+    static void validate() {
         pools.forEach((colour, pool) -> {
-            for (PokemonEntry entry : pool.pokemon()) entry.check(colour + ".json", true);
-            for (PokemonEntry entry : pool.legendaries()) entry.check(colour + ".json", true);
+            validate(colour, pool.pokemon());
+            validate(colour, pool.legendaries());
         });
-        for (int i = 1; i <= 3; i++) {
-            String tag = "wormhole_lv" + i;
-            for (PokemonEntry entry : PokemonTags.get(Wormholes.id(tag))) entry.check(tag + ".json", true);
-        }
+        for (int i = 1; i <= 3; i++) validate("wormhole_lv" + i, PokemonTags.get(Wormholes.id("wormhole_lv" + i)));
+    }
+
+    private static void validate(String file, List<PokemonEntry> entries) {
+        for (PokemonEntry entry : entries) entry.validate(file + ".json", true);
     }
 }

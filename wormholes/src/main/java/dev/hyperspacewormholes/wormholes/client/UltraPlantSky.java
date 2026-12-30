@@ -1,66 +1,29 @@
 package dev.hyperspacewormholes.wormholes.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.GameRenderer;
+import java.util.Arrays;
+import net.minecraft.client.*;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
+import static dev.hyperspacewormholes.wormholes.client.render.Draw.toRgb;
 
-/** The Ultra Plant's stormy sky. */
 public final class UltraPlantSky {
-    private static final float RADIUS = 100, FLASH_MIX = 0.35f;
-    private static final int SEGMENTS = 32;
     private static final float[] ELEVATIONS = {-90, 0, 10, 35, 90};
-    private static final float[][] COLOURS = {null, null, rgb(0x22486B), rgb(0x173253), rgb(0x0E223E)};
-    private static final float[] FLASH = rgb(0x7090B8);
+    private static final float[] FLASH_COLOUR = toRgb(0x7090B8);
+    private static final float[][] COLOURS = {toRgb(0x22486B), toRgb(0x173253), toRgb(0x0E223E)};
+    private static final float[][] FLASH_COLOURS = Arrays.stream(COLOURS).map(UltraPlantSky::mixFlash).toArray(float[][]::new);
 
-    private UltraPlantSky() {}
-
-    public static void render(ClientLevel level, Matrix4f pose) {
-        float[] fog = RenderSystem.getShaderFogColor();
-        float flash = level.getSkyFlashTime() > 0 ? FLASH_MIX : 0;
-        ShaderPacks.skyDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.disableCull();
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        BufferBuilder builder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        for (int ring = 0; ring < ELEVATIONS.length - 1; ring++) {
-            float[] low = colour(ring, fog, flash), high = colour(ring + 1, fog, flash);
-            float a0 = ELEVATIONS[ring] * Mth.DEG_TO_RAD, a1 = ELEVATIONS[ring + 1] * Mth.DEG_TO_RAD;
-            for (int s = 0; s < SEGMENTS; s++) {
-                float b0 = s * Mth.TWO_PI / SEGMENTS, b1 = (s + 1) * Mth.TWO_PI / SEGMENTS;
-                vertex(builder, pose, a0, b0, low);
-                vertex(builder, pose, a0, b1, low);
-                vertex(builder, pose, a1, b1, high);
-                vertex(builder, pose, a1, b0, high);
-            }
+    private static float[] mixFlash(float[] colour) {
+        float[] lit = new float[3];
+        for (int i = 0; i < 3; i++) {
+            lit[i] = Mth.lerp(0.35f, colour[i], FLASH_COLOUR[i]);
         }
-        MeshData mesh = builder.build();
-        if (mesh != null) BufferUploader.drawWithShader(mesh);
-        RenderSystem.enableCull();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
+        return lit;
     }
 
-    private static float[] colour(int ring, float[] fog, float flash) {
-        float[] c = COLOURS[ring];
-        if (c == null) return fog;
-        return new float[]{Mth.lerp(flash, c[0], FLASH[0]), Mth.lerp(flash, c[1], FLASH[1]), Mth.lerp(flash, c[2], FLASH[2])};
-    }
-
-    private static void vertex(BufferBuilder builder, Matrix4f pose, float elevation, float bearing, float[] c) {
-        float flat = Mth.cos(elevation) * RADIUS;
-        builder.addVertex(pose, flat * Mth.cos(bearing), Mth.sin(elevation) * RADIUS, flat * Mth.sin(bearing))
-                .setColor(c[0], c[1], c[2], 1f);
-    }
-
-    private static float[] rgb(int hex) {
-        return new float[]{(hex >> 16 & 255) / 255f, (hex >> 8 & 255) / 255f, (hex & 255) / 255f};
+    public static void render(Matrix4f pose, Camera camera, float partialTick) {
+        boolean flashing = Minecraft.getInstance().level.getSkyFlashTime() > 0;
+        SkyDome.begin();
+        SkyDome.draw(pose, 32, ELEVATIONS, flashing ? FLASH_COLOURS : COLOURS);
+        SkyDome.end();
     }
 }

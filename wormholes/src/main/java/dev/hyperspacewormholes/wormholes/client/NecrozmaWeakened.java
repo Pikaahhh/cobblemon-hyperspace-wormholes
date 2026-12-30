@@ -2,137 +2,148 @@ package dev.hyperspacewormholes.wormholes.client;
 
 import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
 import com.cobblemon.mod.common.client.render.models.blockbench.animation.PrimaryAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockActiveAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockAnimationRepository;
+import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.*;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
+import java.util.*;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.core.*;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.WeakHashMap;
-
-/** Keeps a beaten Necrozma lying in its weakened pose until it's caught. */
+// A defeated Ultra Necrozma stays where it fell until the server changes its form. After that it's a weakened Necrozma,
+// which keeps facing the same way and lies on the floor
 public final class NecrozmaWeakened {
-    private static final double RANGE = 96;
-    private static final String MOTIONS = "necrozma_ultraburst", WEAKENED = "weakened", DOWN_POSE = "defeat_down";
-    private static final String ULTRA = "ultra-fusion", DIM_ASPECT = "ultra-dim-3";
-    private static final Set<String> FUSED = Set.of("dusk-fusion", "dawn-fusion", ULTRA);
+    private static final String MOTIONS = "necrozma_ultraburst";
+    private static final String WEAKENED_POSE = "weakened";
+    private static final String DEFEATED_POSE = "defeat_down";
+    private static final String ULTRA = "ultra-fusion";
+    private static final String DIM_ASPECT = "ultra-dim-3";
+    private static final Set<String> FUSED_ASPECTS = Set.of("dusk-fusion", "dawn-fusion", ULTRA);
     private static final Map<PosableState, PrimaryAnimation> PLAYING = new WeakHashMap<>();
-    private static final Map<Integer, Down> DOWN = new HashMap<>();
-    private static final Map<Integer, Float> FACING = new HashMap<>();
-    private static final Map<Integer, Double> LYING = new HashMap<>();
-    private static final int FLOOR_SEARCH = 6;
+    private static final Map<Integer, Defeated> DEFEATED = new HashMap<>();
+    private static final Map<Integer, Double> WEAKENED_FLOORS = new HashMap<>();
+    private static final Map<Integer, Float> WEAKENED_YAWS = new HashMap<>();
 
-    private record Down(Vec3 at, float yaw, double floor) {}
-
-    private NecrozmaWeakened() {}
+    private record Defeated(Vec3 pos, float yaw, double floor) {}
 
     public static void register() {
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> tick(Minecraft.getInstance()));
+        WormholesClient.onTick(NecrozmaWeakened::tick);
     }
 
-    public static void keepDown(PokemonEntity necrozma, Vec3 at, float yaw, double floor) {
-        DOWN.put(necrozma.getId(), new Down(at, yaw, floor));
+    public static void keepDefeated(PokemonEntity necrozma, Vec3 pos, float yaw, double floor) {
+        DEFEATED.put(necrozma.getId(), new Defeated(pos, yaw, floor));
     }
 
-    public static boolean anyDown() {
-        return !DOWN.isEmpty() || !LYING.isEmpty();
+    public static boolean isAnyDefeated() {
+        return !DEFEATED.isEmpty();
     }
 
-    public static @Nullable Double downFloor(int entityId) {
-        Down down = DOWN.get(entityId);
-        return down == null ? null : down.floor;
+    public static boolean isAnyOnFloor() {
+        return isAnyDefeated() || !WEAKENED_FLOORS.isEmpty();
     }
 
-    public static @Nullable Double weakFloor(int entityId) {
-        return LYING.get(entityId);
+    public static @Nullable Double getDefeatedFloor(int entityId) {
+        Defeated defeated = DEFEATED.get(entityId);
+        if (defeated == null) return null;
+        return defeated.floor;
     }
 
-    public static boolean holdsDown() {
-        return !DOWN.isEmpty();
+    public static @Nullable Double getWeakenedFloor(int entityId) {
+        return WEAKENED_FLOORS.get(entityId);
     }
 
     public static void release(int entityId) {
-        DOWN.remove(entityId);
-        LYING.remove(entityId);
+        DEFEATED.remove(entityId);
+        WEAKENED_FLOORS.remove(entityId);
     }
 
-    public static void start(PokemonEntity necrozma, float yaw, double floor) {
-        LYING.put(necrozma.getId(), floor);
-        FACING.put(necrozma.getId(), yaw);
+    public static void startWeakened(PokemonEntity necrozma, float yaw, double floor) {
+        WEAKENED_FLOORS.put(necrozma.getId(), floor);
+        WEAKENED_YAWS.put(necrozma.getId(), yaw);
         face(necrozma, yaw);
-        if (necrozma.getDelegate() instanceof PosableState state) play(state, WEAKENED, false);
+        if (necrozma.getDelegate() instanceof PosableState state) playAnimation(state, WEAKENED_POSE, false);
     }
 
     private static void tick(Minecraft mc) {
-        if (mc.level == null || mc.player == null) {
-            DOWN.clear();
-            FACING.clear();
-            LYING.clear();
+        if (mc.player == null) {
+            DEFEATED.clear();
+            WEAKENED_YAWS.clear();
+            WEAKENED_FLOORS.clear();
             return;
         }
-        FACING.keySet().removeIf(id -> !(mc.level.getEntity(id) instanceof PokemonEntity p) || p.isRemoved() || p.getOwner() != null);
-        LYING.keySet().removeIf(id -> !(mc.level.getEntity(id) instanceof PokemonEntity p) || p.isRemoved() || p.getOwner() != null
-                || fused(p));
-        DOWN.entrySet().removeIf(entry -> {
-            if (mc.level.getEntity(entry.getKey()) instanceof PokemonEntity p && !p.isRemoved()
-                    && p.getEntityData().get(PokemonEntity.getASPECTS()).contains(ULTRA)) return false;
-            LYING.put(entry.getKey(), entry.getValue().floor);
-            return true;
+        WEAKENED_YAWS.keySet().removeIf(id -> getWild(mc.level, id) == null);
+        WEAKENED_FLOORS.keySet().removeIf(id -> {
+            PokemonEntity necrozma = getWild(mc.level, id);
+            return necrozma == null || isFused(necrozma);
         });
-        for (Map.Entry<Integer, Down> entry : DOWN.entrySet()) {
-            PokemonEntity pokemon = (PokemonEntity) mc.level.getEntity(entry.getKey());
-            if (Cinematics.isBoss(pokemon) || !(pokemon.getDelegate() instanceof PosableState state)) continue;
-            hold(pokemon, entry.getValue());
-            play(state, DOWN_POSE, true);
-        }
-        if (mc.level.dimension() != Wormholes.ULTRA_MEGALOPOLIS) {
-            LYING.clear();
-            return;
-        }
-        for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(RANGE))) {
-            if (!(entity instanceof PokemonEntity pokemon) || pokemon.getOwner() != null) continue;
-            if (!pokemon.getPokemon().getSpecies().getName().equalsIgnoreCase("necrozma") || fused(pokemon)) continue;
+        holdDefeated(mc.level);
+        if (mc.level.dimension() == Wormholes.ULTRA_MEGALOPOLIS) holdWeakened(mc);
+        else WEAKENED_FLOORS.clear();
+    }
+
+    private static void holdDefeated(Level level) {
+        DEFEATED.entrySet().removeIf(entry -> {
+            PokemonEntity necrozma = getUltra(level, entry.getKey());
+            if (necrozma == null) {
+                WEAKENED_FLOORS.put(entry.getKey(), entry.getValue().floor);
+                return true;
+            }
+            if (!Cinematics.isBoss(necrozma) && necrozma.getDelegate() instanceof PosableState state) {
+                holdInPlace(necrozma, entry.getValue());
+                playAnimation(state, DEFEATED_POSE, true);
+            }
+            return false;
+        });
+    }
+
+    private static void holdWeakened(Minecraft mc) {
+        List<PokemonEntity> weakened = mc.level.getEntitiesOfClass(PokemonEntity.class,
+                mc.player.getBoundingBox().inflate(96),
+                pokemon -> pokemon.getOwner() == null && !isFused(pokemon)
+                        && pokemon.getPokemon().getSpecies().getName().equalsIgnoreCase("necrozma"));
+        for (PokemonEntity pokemon : weakened) {
             if (!(pokemon.getDelegate() instanceof PosableState state)) continue;
-            LYING.computeIfAbsent(pokemon.getId(), id -> floorUnder(mc, pokemon));
-            float yaw = FACING.computeIfAbsent(pokemon.getId(), id -> {
-                Wormholes.LOGGER.debug("[necrozma] weakened facing for {}: yRot {} body {} head {}", id, pokemon.getYRot(),
-                        pokemon.yBodyRot, pokemon.getYHeadRot());
-                return pokemon.getYRot();
-            });
+            WEAKENED_FLOORS.computeIfAbsent(pokemon.getId(), id -> findFloor(pokemon.level(), pokemon.position()));
+            float yaw = WEAKENED_YAWS.computeIfAbsent(pokemon.getId(), id -> pokemon.getYRot());
             if (!Cinematics.isBoss(pokemon)) face(pokemon, yaw);
-            play(state, WEAKENED, true);
+            playAnimation(state, WEAKENED_POSE, true);
         }
     }
 
-    private static boolean fused(PokemonEntity pokemon) {
-        return pokemon.getEntityData().get(PokemonEntity.getASPECTS()).stream().anyMatch(FUSED::contains);
+    private static @Nullable PokemonEntity getUltra(Level level, int id) {
+        if (!(level.getEntity(id) instanceof PokemonEntity pokemon)) return null;
+        if (pokemon.isRemoved() || !getAspects(pokemon).contains(ULTRA)) return null;
+        return pokemon;
     }
 
-    private static double floorUnder(Minecraft mc, PokemonEntity pokemon) {
-        BlockPos.MutableBlockPos block = new BlockPos.MutableBlockPos();
-        double y = pokemon.getY();
-        for (int dy = 0; dy <= FLOOR_SEARCH; dy++) {
-            block.set(Mth.floor(pokemon.getX()), Mth.floor(y + 0.5) - dy, Mth.floor(pokemon.getZ()));
-            var shape = mc.level.getBlockState(block).getCollisionShape(mc.level, block);
+    private static @Nullable PokemonEntity getWild(Level level, int id) {
+        if (!(level.getEntity(id) instanceof PokemonEntity pokemon)) return null;
+        if (pokemon.isRemoved() || pokemon.getOwner() != null) return null;
+        return pokemon;
+    }
+
+    private static Set<String> getAspects(PokemonEntity pokemon) {
+        return pokemon.getEntityData().get(PokemonEntity.getASPECTS());
+    }
+
+    static boolean isFused(PokemonEntity pokemon) {
+        return !Collections.disjoint(getAspects(pokemon), FUSED_ASPECTS);
+    }
+
+    public static double findFloor(Level level, Vec3 pos) {
+        for (int dy = 0; dy <= 6; dy++) {
+            BlockPos floorPos = BlockPos.containing(pos.x, pos.y + 0.5, pos.z).below(dy);
+            VoxelShape shape = level.getBlockState(floorPos).getCollisionShape(level, floorPos);
             if (shape.isEmpty()) continue;
-            double top = block.getY() + shape.max(Direction.Axis.Y);
-            return top <= y + 0.5 ? top : y;
+            double top = floorPos.getY() + shape.max(Direction.Axis.Y);
+            if (top <= pos.y + 0.5) return top;
+            return pos.y;
         }
-        return y;
+        return pos.y;
     }
 
     private static void face(PokemonEntity pokemon, float yaw) {
@@ -143,40 +154,41 @@ public final class NecrozmaWeakened {
 
     private static void turn(PokemonEntity pokemon, float yaw) {
         pokemon.yBodyRotO = yaw;
-        pokemon.setYBodyRot(yaw);
         pokemon.yHeadRotO = yaw;
-        pokemon.setYHeadRot(yaw);
         pokemon.yRotO = yaw;
+        pokemon.setYBodyRot(yaw);
+        pokemon.setYHeadRot(yaw);
         pokemon.setYRot(yaw);
     }
 
-    private static void hold(PokemonEntity pokemon, Down down) {
-        pokemon.setPos(down.at);
-        pokemon.xo = down.at.x;
-        pokemon.yo = down.at.y;
-        pokemon.zo = down.at.z;
+    private static void holdInPlace(PokemonEntity pokemon, Defeated defeated) {
+        pokemon.setPos(defeated.pos);
+        pokemon.xo = defeated.pos.x;
+        pokemon.yo = defeated.pos.y;
+        pokemon.zo = defeated.pos.z;
         pokemon.setDeltaMovement(Vec3.ZERO);
-        turn(pokemon, down.yaw);
-        Set<String> aspects = pokemon.getEntityData().get(PokemonEntity.getASPECTS());
-        if (!aspects.contains(DIM_ASPECT)) {
-            Set<String> next = new HashSet<>();
-            for (String aspect : aspects) {
-                if (!aspect.startsWith("ultra-dim-")) next.add(aspect);
-            }
-            next.add(DIM_ASPECT);
-            pokemon.getEntityData().set(PokemonEntity.getASPECTS(), next);
-        }
+        turn(pokemon, defeated.yaw);
+        if (getAspects(pokemon).contains(DIM_ASPECT)) return;
+        Set<String> aspects = new HashSet<>(getAspects(pokemon));
+        aspects.removeIf(aspect -> aspect.startsWith("ultra-dim-"));
+        aspects.add(DIM_ASPECT);
+        pokemon.getEntityData().set(PokemonEntity.getASPECTS(), aspects);
     }
 
-    private static void play(PosableState state, String name, boolean blend) {
+    private static void playAnimation(PosableState state, String name, boolean blend) {
         PrimaryAnimation playing = PLAYING.get(state);
-        if (playing != null && state.getPrimaryAnimation() == playing && playing.getAnimation() instanceof BedrockActiveAnimation active
-                && active.getAnimation().getName().endsWith("." + name)) return;
-        BedrockAnimation animation = BedrockAnimationRepository.INSTANCE
-                .getAnimationOrNull(MOTIONS, "animation." + MOTIONS + "." + name);
+        if (playing != null && state.getPrimaryAnimation() == playing && isNamed(playing, name)) return;
+        BedrockAnimation animation =
+                BedrockAnimationRepository.INSTANCE.getAnimationOrNull(MOTIONS, "animation." + MOTIONS + "." + name);
         if (animation == null) return;
-        PrimaryAnimation primary = new PrimaryAnimation(new BedrockActiveAnimation(animation), t -> 1f, Set.of(), blend && playing == null);
+        boolean blendIn = blend && playing == null;
+        PrimaryAnimation primary = new PrimaryAnimation(new BedrockActiveAnimation(animation), t -> 1f, Set.of(), blendIn);
         state.addPrimaryAnimation(primary);
         PLAYING.put(state, primary);
+    }
+
+    private static boolean isNamed(PrimaryAnimation animation, String name) {
+        return animation.getAnimation() instanceof BedrockActiveAnimation active
+                && active.getAnimation().getName().endsWith("." + name);
     }
 }

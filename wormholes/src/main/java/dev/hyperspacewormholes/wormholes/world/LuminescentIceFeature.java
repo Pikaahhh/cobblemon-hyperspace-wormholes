@@ -1,129 +1,88 @@
 package dev.hyperspacewormholes.wormholes.world;
 
 import dev.hyperspacewormholes.wormholes.LuminescentIce;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import java.util.*;
+import java.util.stream.Stream;
+import net.minecraft.core.*;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.feature.*;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-/** Grows lumps of Luminescent Ice in caves under tundra. */
-public class LuminescentIceFeature extends CellFeature {
-    private static final int CYCLES = 100;
-    private static final float BUD_CHANCE = 0.1f;
+public class LuminescentIceFeature extends Feature<NoneFeatureConfiguration> {
+    private static final int GROWTH_CYCLES = 100;
     private static final int MAX_CONNECTED = 16;
     private static final int REACH = 8;
-    private static final Direction[] DIRECTIONS = Direction.values();
+    private static final int BUD_STAGES = 4;
+    private static final float BUD_CHANCE = 0.1f;
 
-    private enum Growth { DECORATION, FULL, STUNTED }
-
-    private static final class Bud {
-        final Direction facing;
-        final Growth growth;
-        int stage;
-
-        Bud(Direction facing, Growth growth) {
-            this.facing = facing;
-            this.growth = growth;
-        }
+    public LuminescentIceFeature() {
+        super(NoneFeatureConfiguration.CODEC);
     }
 
     @Override
-    public boolean place(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin) {
+    public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> context) {
+        WorldGenLevel level = context.level();
+        BlockPos origin = context.origin();
+        RandomSource random = context.random();
         if (!level.getBlockState(origin).is(BlockTags.DEEPSLATE_ORE_REPLACEABLES)) return false;
-        List<BlockPos> open = new ArrayList<>();
-        for (Direction d : DIRECTIONS) {
-            BlockPos pos = origin.relative(d);
-            if (isAir(level, pos)) open.add(pos);
-        }
+        List<BlockPos> open = Stream.of(Direction.values()).map(origin::relative).filter(pos -> isAir(level, pos)).toList();
         if (open.isEmpty()) return false;
 
-        Set<BlockPos> ice = new LinkedHashSet<>();
-        ice.add(open.get(random.nextInt(open.size())));
-        Map<BlockPos, Bud> buds = new HashMap<>();
-        for (int cycle = 0; cycle < CYCLES; cycle++) {
-            for (BlockPos pos : connectedIce(origin, ice)) {
-                if (!pos.equals(origin)) growBuds(level, origin, pos, ice, buds, random);
-                ageBuds(origin, pos, ice, buds);
-            }
-        }
-
-        BlockState state = LuminescentIce.BLOCK.get().defaultBlockState();
-        for (BlockPos pos : ice) level.setBlock(pos, state, Block.UPDATE_CLIENTS);
-        return true;
-    }
-
-    private static List<BlockPos> connectedIce(BlockPos origin, Set<BlockPos> ice) {
-        List<BlockPos> out = new ArrayList<>();
-        Set<BlockPos> seen = new HashSet<>();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        out.add(origin);
-        seen.add(origin);
-        queue.add(origin);
-        while (!queue.isEmpty()) {
-            BlockPos at = queue.poll();
-            for (Direction d : DIRECTIONS) {
-                BlockPos next = at.relative(d);
-                if (ice.contains(next) && seen.add(next)) {
-                    out.add(next);
-                    queue.add(next);
+        Set<BlockPos> ice = new LinkedHashSet<>(Set.of(open.get(random.nextInt(open.size()))));
+        Map<BlockPos, Integer> buds = new HashMap<>();
+        BoundingBox bounds = new BoundingBox(origin).inflatedBy(REACH);
+        for (int cycle = 0; cycle < GROWTH_CYCLES; cycle++) {
+            for (BlockPos pos : findConnectedIce(origin, ice)) {
+                if (!pos.equals(origin)) growBuds(level, bounds, pos, ice, buds, random);
+                for (Direction direction : Direction.values()) {
+                    BlockPos bud = pos.relative(direction);
+                    int stagesLeft = buds.getOrDefault(bud, 0);
+                    if (stagesLeft > 0) buds.put(bud, stagesLeft - 1);
+                    if (stagesLeft == 1) ice.add(bud);
                 }
             }
         }
-        return out;
+        for (BlockPos pos : ice) level.setBlock(pos, LuminescentIce.BLOCK.get().defaultBlockState(), Block.UPDATE_CLIENTS);
+        return true;
     }
 
-    private static void growBuds(WorldGenLevel level, BlockPos origin, BlockPos pos, Set<BlockPos> ice,
-                               Map<BlockPos, Bud> buds, RandomSource random) {
-        for (Direction d : DIRECTIONS) {
-            if (random.nextFloat() >= BUD_CHANCE) continue;
-            Growth growth = growth(ice.size(), random);
-            BlockPos next = pos.relative(d);
-            if (ice.contains(next) || buds.containsKey(next) || !inReach(origin, next) || !isAir(level, next)) continue;
-            buds.put(next, new Bud(d, growth));
-        }
-    }
-
-    private static Growth growth(int connected, RandomSource random) {
-        if (connected > MAX_CONNECTED) return random.nextBoolean() ? Growth.DECORATION : Growth.STUNTED;
-        float roll = random.nextFloat();
-        if (roll < 0.25f) return Growth.DECORATION;
-        return roll < 0.75f ? Growth.FULL : Growth.STUNTED;
-    }
-
-    private static void ageBuds(BlockPos origin, BlockPos pos, Set<BlockPos> ice, Map<BlockPos, Bud> buds) {
-        for (Direction d : DIRECTIONS) {
-            BlockPos at = pos.relative(d);
-            Bud bud = buds.get(at);
-            if (bud == null || bud.growth == Growth.DECORATION) continue;
-            if (bud.growth == Growth.STUNTED && bud.stage == 3) continue;
-            BlockPos support = at.relative(bud.facing.getOpposite());
-            if (!ice.contains(support) && !support.equals(origin)) continue;
-            if (bud.stage < 3) {
-                bud.stage++;
-            } else {
-                buds.remove(at);
-                ice.add(at);
+    private static List<BlockPos> findConnectedIce(BlockPos origin, Set<BlockPos> ice) {
+        List<BlockPos> found = new ArrayList<>(List.of(origin));
+        Set<BlockPos> remaining = new HashSet<>(ice);
+        for (int i = 0; i < found.size(); i++) {
+            for (Direction direction : Direction.values()) {
+                BlockPos next = found.get(i).relative(direction);
+                if (remaining.remove(next)) found.add(next);
             }
         }
+        return found;
     }
 
-    private static boolean inReach(BlockPos origin, BlockPos pos) {
-        return Math.abs(pos.getX() - origin.getX()) <= REACH && Math.abs(pos.getY() - origin.getY()) <= REACH
-                && Math.abs(pos.getZ() - origin.getZ()) <= REACH;
+    private static void growBuds(WorldGenLevel level, BoundingBox bounds, BlockPos pos, Set<BlockPos> ice,
+                                 Map<BlockPos, Integer> buds, RandomSource random) {
+        for (Direction direction : Direction.values()) {
+            if (random.nextFloat() >= BUD_CHANCE) continue;
+            boolean canGrow = canGrowFully(ice.size(), random); // Has to roll before the checks or the ice grows differently
+            BlockPos next = pos.relative(direction);
+            if (ice.contains(next) || !bounds.isInside(next) || !isAir(level, next)) continue;
+            buds.putIfAbsent(next, canGrow ? BUD_STAGES : 0);
+        }
+    }
+
+    private static boolean canGrowFully(int connected, RandomSource random) {
+        if (connected <= MAX_CONNECTED) {
+            // Half of them, but < 0.5 would change the ice in every seed
+            float roll = random.nextFloat();
+            return roll >= 0.25f && roll < 0.75f;
+        }
+        // Nothing needs this roll but the rest of the ice grows differently without it
+        random.nextBoolean();
+        return false;
     }
 
     private static boolean isAir(WorldGenLevel level, BlockPos pos) {

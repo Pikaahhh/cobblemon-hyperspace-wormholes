@@ -1,110 +1,75 @@
 package dev.hyperspacewormholes.wormholes.world;
 
+import dev.hyperspacewormholes.wormholes.world.CellFeature.Ground;
+import java.util.*;
+import java.util.stream.IntStream;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.util.random.SimpleWeightedRandomList;
+import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Rotation;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-
-/** A layer of large pieces with at most one in each cell. */
 final class PieceLayer {
-    record Kind(Zone shape, int weight) {}
+    private record Piece(Zone shape, int x, int y, int z, Rotation rotation) {}
 
-    record Piece(Kind kind, int x, int y, int z, Rotation rotation) {
-        Zone shape() {
-            return kind.shape();
-        }
-
-        boolean covers(int wx, int wz, int pad) {
-            return shape().distanceTo(x, z, rotation, wx, wz, pad) <= pad;
-        }
-
-        boolean touches(ChunkPos chunk) {
-            int reach = shape().reach() + 1;
-            return x + reach >= chunk.getMinBlockX() && x - reach <= chunk.getMaxBlockX()
-                    && z + reach >= chunk.getMinBlockZ() && z - reach <= chunk.getMaxBlockZ();
-        }
+    interface PlacementCheck {
+        boolean test(Ground ground, int x, int z, int reach);
     }
 
-    interface Fits {
-        boolean test(CellFeature.Ground ground, int x, int z, int reach);
-    }
-
-    final int cell;
-    private final List<Kind> kinds;
-    private final int chance, reach;
+    private final SimpleWeightedRandomList<Zone> shapes;
+    private final int cellSize;
+    private final int percentChance;
+    private final int reach;
     private final long salt;
-    private final Fits fits;
-    private final Map<Long, Optional<Piece>> pieces = CellFeature.cache(64);
+    private final PlacementCheck placementCheck;
+    private final Map<Long, Piece> pieces = CellFeature.createCache(64);
 
-    PieceLayer(List<Kind> kinds, int chance, int minCell, long salt, Fits fits) {
-        this.kinds = kinds;
-        this.chance = chance;
+    // Picks from the zones name + first to name + last. Bigger ones get picked less, a weight of 1 makes them all the same
+    PieceLayer(String name, int first, int last, int weight, int percentChance, int minCell, long salt, PlacementCheck placementCheck) {
+        List<Zone> zones = IntStream.rangeClosed(first, last).mapToObj(i -> Zone.get(name + i)).toList();
+        SimpleWeightedRandomList.Builder<Zone> weighted = SimpleWeightedRandomList.builder();
+        for (Zone zone : zones) weighted.add(zone, Math.max(1, weight / zone.getReach()));
+        this.shapes = weighted.build();
+        this.percentChance = percentChance;
         this.salt = salt;
-        this.fits = fits;
-        this.reach = kinds.stream().mapToInt(kind -> kind.shape().reach()).max().orElse(32) + 2;
-        this.cell = Math.max(minCell, 2 * reach + 8);
+        this.placementCheck = placementCheck;
+        this.reach = zones.stream().mapToInt(Zone::getReach).max().getAsInt() + 2;
+        this.cellSize = Math.max(minCell, 2 * reach + 8);
     }
 
-    void place(WorldGenLevel level, ChunkPos chunk, CellFeature.Ground ground) {
-        int x0 = chunk.getMinBlockX(), z0 = chunk.getMinBlockZ();
-        for (int cx = Math.floorDiv(x0 - reach, cell); cx <= Math.floorDiv(x0 + 15 + reach, cell); cx++) {
-            for (int cz = Math.floorDiv(z0 - reach, cell); cz <= Math.floorDiv(z0 + 15 + reach, cell); cz++) {
-                Piece piece = piece(ground, cx, cz);
-                if (piece != null && piece.touches(chunk)) {
-                    piece.shape().placeTurned(level, chunk, piece.x(), piece.y(), piece.z(), piece.rotation());
-                }
-            }
+    void place(WorldGenLevel level, ChunkPos chunk, Ground ground) {
+        for (Piece piece : CellFeature.findNearby(chunk, reach, cellSize, (cx, cz) -> getPiece(ground, cx, cz))) {
+            piece.shape.placeRotated(level, chunk, piece.x, piece.y, piece.z, piece.rotation, false);
         }
     }
 
-    boolean covered(CellFeature.Ground ground, int x, int z, int pad) {
-        for (int cx = Math.floorDiv(x, cell) - 1; cx <= Math.floorDiv(x, cell) + 1; cx++) {
-            for (int cz = Math.floorDiv(z, cell) - 1; cz <= Math.floorDiv(z, cell) + 1; cz++) {
-                Piece piece = piece(ground, cx, cz);
-                if (piece != null && piece.covers(x, z, pad)) return true;
-            }
-        }
-        return false;
+    boolean covers(Ground ground, int x, int z, int pad) {
+        return CellFeature.findNearby(x, z, 1, cellSize, (cx, cz) -> getPiece(ground, cx, cz)).stream()
+                .anyMatch(piece -> piece.shape.getDistance(piece.x, piece.z, piece.rotation, x, z, pad) <= pad);
     }
 
-    @Nullable Piece piece(CellFeature.Ground ground, int cx, int cz) {
-        long key = ground.seed() ^ ChunkPos.asLong(cx, cz);
-        synchronized (pieces) {
-            Optional<Piece> known = pieces.get(key);
-            if (known != null) return known.orElse(null);
-        }
-        RandomSource random = CellFeature.random(ground.seed(), cx, cz, salt);
-        Piece piece = null;
-        if (random.nextInt(100) < chance) {
-            Kind kind = pick(random);
-            int reach = kind.shape().reach();
-            int margin = reach + 2, room = cell - 2 * margin;
-            int x = cell * cx + (room > 0 ? margin + random.nextInt(room) : cell / 2);
-            int z = cell * cz + (room > 0 ? margin + random.nextInt(room) : cell / 2);
-            Rotation rotation = Rotation.values()[random.nextInt(4)];
-            if (fits.test(ground, x, z, reach)) piece = new Piece(kind, x, ground.lowest(x, z, reach) - 1, z, rotation);
-        }
-        synchronized (pieces) {
-            pieces.put(key, Optional.ofNullable(piece));
-        }
-        return piece;
+    boolean coversAny(Ground ground, int x, int z, int reach, int pad) {
+        return Arrays.stream(getCheckOffsets(reach)).anyMatch(offset -> covers(ground, x + offset[0], z + offset[1], pad));
     }
 
-    private Kind pick(RandomSource random) {
-        int roll = random.nextInt(kinds.stream().mapToInt(Kind::weight).sum());
-        for (Kind kind : kinds) {
-            roll -= kind.weight();
-            if (roll < 0) return kind;
-        }
-        return kinds.get(0);
+    private @Nullable Piece getPiece(Ground ground, int cx, int cz) {
+        return CellFeature.getCached(pieces, ground.seed() ^ ChunkPos.asLong(cx, cz), () -> findPiece(ground, cx, cz));
     }
 
-    static int[][] spread(int r) {
+    private @Nullable Piece findPiece(Ground ground, int cx, int cz) {
+        RandomSource random = CellFeature.createRandom(ground.seed(), cx, cz, salt);
+        if (random.nextInt(100) >= percentChance) return null;
+        Zone shape = shapes.getRandomValue(random).orElseThrow();
+        int reach = shape.getReach();
+        int margin = reach + 2;
+        int x = cellSize * cx + margin + random.nextInt(cellSize - 2 * margin);
+        int z = cellSize * cz + margin + random.nextInt(cellSize - 2 * margin);
+        Rotation rotation = Rotation.getRandom(random);
+        if (!placementCheck.test(ground, x, z, reach)) return null;
+        return new Piece(shape, x, ground.getLowestHeight(x, z, reach) - 1, z, rotation);
+    }
+
+    static int[][] getCheckOffsets(int r) {
         int diagonal = r * 7 / 10;
         return new int[][]{{0, 0}, {-r, 0}, {r, 0}, {0, -r}, {0, r},
                 {-diagonal, -diagonal}, {diagonal, -diagonal}, {-diagonal, diagonal}, {diagonal, diagonal}};

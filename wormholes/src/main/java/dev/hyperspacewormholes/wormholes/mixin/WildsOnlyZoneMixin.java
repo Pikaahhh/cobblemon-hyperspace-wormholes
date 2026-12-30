@@ -1,26 +1,22 @@
 package dev.hyperspacewormholes.wormholes.mixin;
 
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.hyperspacewormholes.wormholes.ride.UltraZones;
 import dev.hyperspacewormholes.wormholes.world.ZoneRocksFeature;
-import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import net.minecraft.world.level.WorldGenLevel;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.Mixin;
 
-/** Stops other features from generating in worlds that only have a zone. */
 @Mixin(PlacedFeature.class)
 public class WildsOnlyZoneMixin {
     @Inject(method = "placeWithBiomeCheck", at = @At("HEAD"), cancellable = true)
-    private void hyperspace_wormholes$onlyZone(WorldGenLevel level, ChunkGenerator generator, RandomSource random,
-                                               BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
-        if (UltraZones.ZONE_ONLY.contains(level.getLevel().dimension())
-                && !(((PlacedFeature) (Object) this).feature().value().feature() instanceof ZoneRocksFeature)) {
-            cir.setReturnValue(false);
-        }
+    private void hyperspace_wormholes$onlyZone(CallbackInfoReturnable<Boolean> cir,
+                                               @Local(argsOnly = true) WorldGenLevel level) {
+        if (!UltraZones.ZONE_ONLY.contains(level.getLevel().dimension())) return;
+        Feature<?> feature = ((PlacedFeature) (Object) this).feature().value().feature();
+        if (!(feature instanceof ZoneRocksFeature)) cir.setReturnValue(false);
     }
 }

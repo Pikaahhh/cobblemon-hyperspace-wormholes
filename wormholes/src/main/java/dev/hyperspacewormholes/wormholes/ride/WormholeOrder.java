@@ -3,198 +3,188 @@ package dev.hyperspacewormholes.wormholes.ride;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
-import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
-import com.mojang.brigadier.suggestion.Suggestions;
-import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import com.mojang.brigadier.exceptions.*;
+import com.mojang.brigadier.suggestion.*;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-
-/** Where a wormhole made with /wormhole create leads, and the options it was given. */
 public record WormholeOrder(String destination, @Nullable ResourceKey<Level> world, int rings, @Nullable String category,
                             @Nullable String pokemon, boolean ride) {
     public static final WormholeOrder WAYSTONES = new WormholeOrder("waystones", null, 0, null, null, true);
+    public static final Codec<WormholeOrder> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            Codec.STRING.fieldOf("destination").forGetter(WormholeOrder::destination),
+            Level.RESOURCE_KEY_CODEC.fieldOf("world").forGetter(WormholeOrder::world),
+            Codec.INT.fieldOf("rings").forGetter(WormholeOrder::rings),
+            Codec.STRING.optionalFieldOf("category").forGetter(order -> Optional.ofNullable(order.category)),
+            Codec.STRING.optionalFieldOf("pokemon").forGetter(order -> Optional.ofNullable(order.pokemon)),
+            Codec.BOOL.fieldOf("ride").forGetter(WormholeOrder::ride)
+    ).apply(instance, (destination, world, rings, category, pokemon, ride) ->
+            new WormholeOrder(destination, world, rings, category.orElse(null), pokemon.orElse(null), ride)));
+    private static final List<String> OPTIONS = List.of("rings", "category", "pokemon", "ride");
 
-    private static final List<String> KEYS = List.of("rings", "category", "pokemon", "ride");
-    private static final DynamicCommandExceptionType BAD_RIDE = new DynamicCommandExceptionType(
-            value -> Component.translatable("hyperspace_wormholes.msg.bad_ride", value));
-    private static final DynamicCommandExceptionType UNKNOWN_DESTINATION = new DynamicCommandExceptionType(
-            name -> Component.translatable("hyperspace_wormholes.msg.unknown_destination", name));
-    private static final DynamicCommandExceptionType UNKNOWN_KEY = new DynamicCommandExceptionType(
-            key -> Component.translatable("hyperspace_wormholes.msg.unknown_option", key));
-    private static final DynamicCommandExceptionType REPEATED_KEY = new DynamicCommandExceptionType(
-            key -> Component.translatable("hyperspace_wormholes.msg.repeated_option", key));
-    private static final DynamicCommandExceptionType BAD_CATEGORY = new DynamicCommandExceptionType(
-            value -> Component.translatable("hyperspace_wormholes.msg.unknown_category", value,
-                    String.join(", ", WormholePokemon.categories())));
-    private static final DynamicCommandExceptionType CATEGORY_ONLY_WILDS = new DynamicCommandExceptionType(
-            destination -> Component.translatable("hyperspace_wormholes.msg.category_only_wilds", destination));
-    private static final DynamicCommandExceptionType BAD_RINGS = new DynamicCommandExceptionType(
-            value -> Component.translatable("hyperspace_wormholes.msg.bad_rings", value, WarpTunnel.GAME_TOP_RINGS));
-    private static final SimpleCommandExceptionType POKEMON_AND_CATEGORY = new SimpleCommandExceptionType(
-            Component.translatable("hyperspace_wormholes.msg.pokemon_and_category"));
-    private static final SimpleCommandExceptionType EXPECTED_VALUE = new SimpleCommandExceptionType(
-            Component.translatable("hyperspace_wormholes.msg.expected_value"));
-    private static final SimpleCommandExceptionType UNCLOSED = new SimpleCommandExceptionType(
-            Component.translatable("hyperspace_wormholes.msg.unclosed_options"));
-
-    public @Nullable String chosenPokemon(MinecraftServer server, RandomSource random, @Nullable ServerPlayer player) {
+    public @Nullable String choosePokemon(MinecraftServer server, RandomSource random, @Nullable ServerPlayer player) {
         if (pokemon != null || category != null) {
-            return WormholePokemon.chosen(server, world, category, pokemon, rings, random, player);
+            return WormholePokemon.pickForOrder(server, world, category, pokemon, rings, random, player);
         }
-        List<String> beasts = world == null ? List.of() : UltraBeastWorlds.beastsOf(world);
-        if (beasts.isEmpty()) return null;
-        String beast = beasts.size() == 1 ? beasts.getFirst() : beasts.get(random.nextInt(beasts.size()));
-        return WormholePokemon.ultraBeastNamed(beast, random);
+        return UltraBeastWorlds.pickBeast(world, random);
     }
 
     public static WormholeOrder parse(StringReader reader) throws CommandSyntaxException {
         int start = reader.getCursor();
         String destination = reader.readUnquotedString().toLowerCase(Locale.ROOT);
-        ResourceKey<Level> world = WormholeDestinations.named(destination);
-        if (world == null) throw failAt(reader, start, UNKNOWN_DESTINATION, destination);
+        ResourceKey<Level> world = WormholeDestinations.findWorld(destination);
+        if (world == null) throw fail(reader, start, "unknown_destination", destination);
+        if (!reader.canRead() || reader.peek() != '[') return new WormholeOrder(destination, world, 0, null, null, false);
+
         int rings = 0;
         boolean ride = false;
-        String category = null, pokemon = null;
-        if (reader.canRead() && reader.peek() == '[') {
-            reader.skip();
-            Set<String> seen = new HashSet<>();
-            reader.skipWhitespace();
-            while (reader.canRead() && reader.peek() != ']') {
-                int at = reader.getCursor();
-                String key = reader.readUnquotedString().toLowerCase(Locale.ROOT);
-                if (!KEYS.contains(key)) throw failAt(reader, at, UNKNOWN_KEY, key);
-                if (!seen.add(key)) throw failAt(reader, at, REPEATED_KEY, key);
-                if (key.equals("category") && !WormholeDestinations.isWilds(world)) {
-                    throw failAt(reader, at, CATEGORY_ONLY_WILDS, destination);
-                }
-                reader.skipWhitespace();
-                reader.expect('=');
-                reader.skipWhitespace();
-                int valueAt = reader.getCursor();
-                String value = readValue(reader).toLowerCase(Locale.ROOT);
-                switch (key) {
-                    case "rings" -> {
-                        try {
-                            rings = Integer.parseInt(value);
-                        } catch (NumberFormatException e) {
-                            rings = -1;
-                        }
-                        if (rings < 0 || rings > WarpTunnel.GAME_TOP_RINGS) throw failAt(reader, valueAt, BAD_RINGS, value);
-                    }
-                    case "category" -> {
-                        if (!WormholePokemon.categories().contains(value)) throw failAt(reader, valueAt, BAD_CATEGORY, value);
-                        category = value;
-                    }
-                    case "ride" -> {
-                        if (!value.equals("true") && !value.equals("false")) throw failAt(reader, valueAt, BAD_RIDE, value);
-                        ride = value.equals("true");
-                    }
-                    default -> pokemon = value;
-                }
-                if (category != null && pokemon != null) {
-                    reader.setCursor(at);
-                    throw POKEMON_AND_CATEGORY.createWithContext(reader);
-                }
-                reader.skipWhitespace();
-                if (reader.canRead() && reader.peek() == ',') {
-                    reader.skip();
-                    reader.skipWhitespace();
-                } else if (!reader.canRead() || reader.peek() != ']') {
-                    throw UNCLOSED.createWithContext(reader);
-                }
+        String category = null;
+        String pokemon = null;
+        reader.skip();
+        reader.skipWhitespace();
+        Set<String> seen = new HashSet<>();
+        while (reader.canRead() && reader.peek() != ']') {
+            int keyAt = reader.getCursor();
+            String key = reader.readUnquotedString().toLowerCase(Locale.ROOT);
+            if (!OPTIONS.contains(key)) throw fail(reader, keyAt, "unknown_option", key);
+            if (!seen.add(key)) throw fail(reader, keyAt, "repeated_option", key);
+            if (key.equals("category") && !WormholeDestinations.isWilds(world)) {
+                throw fail(reader, keyAt, "category_only_wilds", destination);
             }
-            if (!reader.canRead()) throw UNCLOSED.createWithContext(reader);
-            reader.skip();
+            reader.skipWhitespace();
+            reader.expect('=');
+            reader.skipWhitespace();
+            switch (key) {
+                case "rings" -> rings = readRings(reader);
+                case "category" -> category = readCategory(reader);
+                case "ride" -> ride = readRide(reader);
+                default -> pokemon = readValue(reader);
+            }
+            if (category != null && pokemon != null) throw fail(reader, keyAt, "pokemon_and_category");
+            skipComma(reader);
         }
+        if (!reader.canRead()) throw fail(reader, reader.getCursor(), "unclosed_options");
+        reader.skip();
         return new WormholeOrder(destination, world, rings, category, pokemon, ride);
     }
 
-    private static CommandSyntaxException failAt(StringReader reader, int cursor, DynamicCommandExceptionType type,
-                                                 Object value) {
+    private static int readRings(StringReader reader) throws CommandSyntaxException {
+        int start = reader.getCursor();
+        String value = readValue(reader);
+        int rings = NumberUtils.toInt(value, -1);
+        if (rings < 0 || rings > WarpTunnel.GAME_TOP_RINGS) {
+            throw fail(reader, start, "bad_rings", value, WarpTunnel.GAME_TOP_RINGS);
+        }
+        return rings;
+    }
+
+    private static String readCategory(StringReader reader) throws CommandSyntaxException {
+        int start = reader.getCursor();
+        String category = readValue(reader);
+        List<String> known = WormholePokemon.getCategories();
+        if (!known.contains(category)) throw fail(reader, start, "unknown_category", category, String.join(", ", known));
+        return category;
+    }
+
+    private static boolean readRide(StringReader reader) throws CommandSyntaxException {
+        int start = reader.getCursor();
+        String value = readValue(reader);
+        if (!value.equals("true") && !value.equals("false")) throw fail(reader, start, "bad_ride", value);
+        return value.equals("true");
+    }
+
+    private static void skipComma(StringReader reader) throws CommandSyntaxException {
+        reader.skipWhitespace();
+        if (reader.canRead() && reader.peek() == ',') {
+            reader.skip();
+            reader.skipWhitespace();
+        } else if (!reader.canRead() || reader.peek() != ']') {
+            throw fail(reader, reader.getCursor(), "unclosed_options");
+        }
+    }
+
+    private static CommandSyntaxException fail(StringReader reader, int cursor, String message, Object... details) {
         reader.setCursor(cursor);
-        return type.createWithContext(reader, value);
+        return new SimpleCommandExceptionType(Component.translatable("hyperspace_wormholes.msg." + message, details))
+                .createWithContext(reader);
     }
 
     private static String readValue(StringReader reader) throws CommandSyntaxException {
-        if (reader.canRead() && StringReader.isQuotedStringStart(reader.peek())) return reader.readQuotedString();
+        if (reader.canRead() && StringReader.isQuotedStringStart(reader.peek())) {
+            return reader.readQuotedString().toLowerCase(Locale.ROOT);
+        }
         int start = reader.getCursor();
-        while (reader.canRead() && reader.peek() != ',' && reader.peek() != ']' && reader.peek() != ' ') reader.skip();
-        if (reader.getCursor() == start) throw EXPECTED_VALUE.createWithContext(reader);
-        return reader.getString().substring(start, reader.getCursor());
+        while (reader.canRead() && ",] ".indexOf(reader.peek()) < 0) reader.skip();
+        if (reader.getCursor() == start) throw fail(reader, start, "expected_value");
+        return reader.getString().substring(start, reader.getCursor()).toLowerCase(Locale.ROOT);
     }
 
     private static CompletableFuture<Suggestions> suggest(SuggestionsBuilder builder) {
         String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
-        int open = typed.indexOf('[');
-        if (open < 0) {
-            for (String name : WormholeDestinations.names()) {
-                if (name.startsWith(typed)) {
-                    builder.suggest(name);
-                    if (name.equals(typed)) builder.suggest(name + "[");
-                }
-            }
+        int bracket = typed.indexOf('[');
+        if (bracket < 0) {
+            suggest(builder, WormholeDestinations.getWorldNames(), typed, "[");
             return builder.buildFuture();
         }
-        String inside = typed.substring(open + 1);
+
+        String inside = typed.substring(bracket + 1);
         if (inside.contains("]")) return builder.buildFuture();
-        int split = inside.lastIndexOf(',') + 1;
-        String entry = inside.substring(split).stripLeading();
-        int entryAt = open + 1 + inside.length() - entry.length();
-        ResourceKey<Level> world = WormholeDestinations.named(typed.substring(0, open));
+        int entryStart = inside.lastIndexOf(',') + 1;
+        String entry = inside.substring(entryStart).stripLeading();
+        int entryCursor = builder.getStart() + typed.length() - entry.length();
+        ResourceKey<Level> world = WormholeDestinations.findWorld(typed.substring(0, bracket));
         boolean wilds = world != null && WormholeDestinations.isWilds(world);
-        Set<String> used = new HashSet<>();
-        for (String done : inside.substring(0, split).split(",")) {
-            int eq = done.indexOf('=');
-            if (eq > 0) used.add(done.substring(0, eq).trim());
-        }
-        int eq = entry.indexOf('=');
-        if (eq < 0) {
-            SuggestionsBuilder keys = builder.createOffset(builder.getStart() + entryAt);
-            for (String key : KEYS) {
-                boolean clash = key.equals("pokemon") && used.contains("category")
-                        || key.equals("category") && (used.contains("pokemon") || !wilds);
-                if (!used.contains(key) && !clash && key.startsWith(entry)) keys.suggest(key + "=");
-            }
-            if (entry.isEmpty()) keys.suggest("]");
+        int equals = entry.indexOf('=');
+        if (equals < 0) {
+            SuggestionsBuilder keys = builder.createOffset(entryCursor);
+            suggestKeys(keys, entry, inside.substring(0, entryStart), wilds);
             return keys.buildFuture();
         }
-        String key = entry.substring(0, eq).trim(), value = entry.substring(eq + 1).stripLeading();
-        SuggestionsBuilder values = builder.createOffset(builder.getStart() + entryAt + entry.length() - value.length());
-        List<String> options = new ArrayList<>();
-        switch (key) {
-            case "rings" -> {
-                for (int i = 0; i <= WarpTunnel.GAME_TOP_RINGS; i++) options.add(Integer.toString(i));
-            }
-            case "category" -> {
-                if (wilds) options.addAll(WormholePokemon.categories());
-            }
-            case "pokemon" -> options.addAll(WormholePokemon.speciesNames());
-            case "ride" -> options.addAll(List.of("true", "false"));
-            default -> {}
-        }
-        for (String option : options) {
-            if (!option.startsWith(value)) continue;
-            values.suggest(option);
-            if (option.equals(value)) {
-                values.suggest(option + ",");
-                values.suggest(option + "]");
-            }
-        }
+
+        String value = entry.substring(equals + 1).stripLeading();
+        SuggestionsBuilder values = builder.createOffset(entryCursor + entry.length() - value.length());
+        List<String> options = switch (entry.substring(0, equals).trim()) {
+            case "rings" -> List.of("0", "1", "2", "3");
+            case "category" -> wilds ? WormholePokemon.getCategories() : List.of();
+            case "pokemon" -> WormholePokemon.getSpeciesNames();
+            case "ride" -> List.of("true", "false");
+            default -> List.of();
+        };
+        suggest(values, options, value, ",", "]");
         return values.buildFuture();
+    }
+
+    private static void suggestKeys(SuggestionsBuilder builder, String typed, String before, boolean wilds) {
+        Set<String> used = new HashSet<>();
+        for (String option : before.split(",")) {
+            if (option.indexOf('=') > 0) used.add(option.split("=")[0].trim());
+        }
+        for (String key : OPTIONS) {
+            if (used.contains(key) || !key.startsWith(typed)) continue;
+            if (key.equals("pokemon") && used.contains("category")) continue;
+            if (key.equals("category") && (used.contains("pokemon") || !wilds)) continue;
+            builder.suggest(key + "=");
+        }
+        if (typed.isEmpty()) builder.suggest("]");
+    }
+
+    private static void suggest(SuggestionsBuilder builder, List<String> options, String typed, String... endings) {
+        for (String option : options) {
+            if (!option.startsWith(typed)) continue;
+            builder.suggest(option);
+            if (!option.equals(typed)) continue;
+            for (String ending : endings) builder.suggest(option + ending);
+        }
     }
 
     public static final class Argument implements ArgumentType<WormholeOrder> {

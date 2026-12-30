@@ -1,55 +1,32 @@
 package dev.hyperspacewormholes.usum.mixin;
 
 import com.cobblemon.mod.common.client.render.MatrixWrapper;
-import com.cobblemon.mod.common.client.render.models.blockbench.LocatorAccess;
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableModel;
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
+import com.cobblemon.mod.common.client.render.models.blockbench.*;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import dev.hyperspacewormholes.usum.client.BodyLocators;
-import dev.hyperspacewormholes.usum.client.ModelMotion;
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.hyperspacewormholes.usum.client.*;
+import java.util.Map;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.Map;
-
-/** Adds our body locators after Cobblemon updates its own. */
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class BodyLocatorMixin {
     @Inject(method = "updateLocators", at = @At("RETURN"), require = 0)
     private void horizons_movefx$bodyLocators(Entity entity, PosableState state, CallbackInfo ci) {
-        if (!(entity instanceof PokemonEntity pokemon) || !pokemon.isBattling()) return;
-        Map<String, MatrixWrapper> states = state.getLocatorStates();
-        MatrixWrapper root = states.get("root");
-        if (root == null) return;
-        Object joint;
-        try {
-            LocatorAccess access = ((PosableModel) (Object) this).getLocatorAccess();
-            joint = access == null ? null : access.getJoint();
-        } catch (RuntimeException notReady) {
-            return;
-        }
-        if (!(joint instanceof ModelPart part)) return;
-        Matrix4f motion = new Matrix4f();
-        boolean moved = ModelMotion.matrix(pokemon, state.getPartialTicks(), motion);
-        Map<String, Matrix4f> made = BodyLocators.compute(part, root.getMatrix(), moved ? motion : null,
-                entity.getBbHeight());
-        for (Map.Entry<String, Matrix4f> e : made.entrySet()) {
-            MatrixWrapper wrapper = states.get(e.getKey());
-            if (wrapper == null) {
-                wrapper = new MatrixWrapper();
-                try {
-                    states.put(e.getKey(), wrapper);
-                } catch (UnsupportedOperationException fixed) {
-                    return;
-                }
-            }
-            wrapper.updateMatrix(e.getValue());
-            wrapper.updatePosition(root.getPosition());
+        MatrixWrapper root = state.getLocatorStates().get("root");
+        if (root == null || !(entity instanceof PokemonEntity pokemon) || !pokemon.isBattling()) return;
+        if (!((Object) ((PosableModel) (Object) this).getLocatorAccess().getJoint() instanceof ModelPart joint)) return;
+        PoseStack motion = new PoseStack();
+        ModelMotion.apply(pokemon, state.getPartialTicks(), motion);
+        Map<String, Matrix4f> matrices = BodyLocators.compute(joint, root.getMatrix(), motion.last().pose(), entity.getBbHeight());
+        for (Map.Entry<String, Matrix4f> entry : matrices.entrySet()) {
+            MatrixWrapper locator = state.getLocatorStates().computeIfAbsent(entry.getKey(), name -> new MatrixWrapper());
+            locator.updateMatrix(entry.getValue());
+            locator.updatePosition(root.getPosition());
         }
     }
 }

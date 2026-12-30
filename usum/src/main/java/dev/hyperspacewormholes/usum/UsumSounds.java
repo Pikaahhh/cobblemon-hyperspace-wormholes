@@ -1,45 +1,30 @@
 package dev.hyperspacewormholes.usum;
 
 import com.google.gson.JsonParser;
-import net.neoforged.fml.ModList;
-import org.slf4j.LoggerFactory;
-
 import java.io.Reader;
-import java.nio.file.Files;
-import java.util.HashSet;
-import java.util.Optional;
-import java.util.Set;
+import java.nio.file.*;
+import java.util.*;
+import net.neoforged.fml.ModList;
+import org.slf4j.*;
 
-/** Finds which extra move sounds this jar has, if any. */
-public final class UsumSounds {
-    public static final String NAMESPACE = "horizons_movefx_usum";
+final class UsumSounds {
+    static final String NAMESPACE = "horizons_movefx_usum";
+    static final Set<String> EVENTS = findEvents();
 
-    private static Set<String> events;
-
-    private UsumSounds() {
-    }
-
-    public static synchronized Set<String> events() {
-        if (events == null) {
-            Set<String> found = new HashSet<>();
-            Optional.ofNullable(ModList.get().getModFileById(MoveFx.MOD_ID))
-                    .map(mod -> mod.getFile().findResource("assets", NAMESPACE, "sounds.json"))
-                    .filter(Files::exists)
-                    .ifPresent(file -> {
-                        try (Reader reader = Files.newBufferedReader(file)) {
-                            found.addAll(JsonParser.parseReader(reader).getAsJsonObject().keySet());
-                        } catch (Exception e) {
-                            LoggerFactory.getLogger(MoveFx.NAMESPACE).warn("[movefx] unreadable {} sounds.json", NAMESPACE, e);
-                        }
-                    });
-            LoggerFactory.getLogger(MoveFx.NAMESPACE).info("[movefx] Ultra Sun move sounds: {} events{}", found.size(),
-                    found.isEmpty() ? " (plain build, stand-in sounds)" : "");
-            events = found;
+    private static Set<String> findEvents() {
+        Logger log = LoggerFactory.getLogger(MoveFx.NAMESPACE);
+        Set<String> found = new HashSet<>();
+        Path file = ModList.get().getModFileById("hyperspace_wormholes").getFile()
+                .findResource("assets", NAMESPACE, "sounds.json");
+        if (Files.exists(file)) {
+            try (Reader reader = Files.newBufferedReader(file)) {
+                found.addAll(JsonParser.parseReader(reader).getAsJsonObject().keySet());
+            } catch (Exception e) {
+                log.warn("[movefx] unreadable {} sounds.json", NAMESPACE, e);
+            }
         }
-        return events;
-    }
-
-    public static boolean available() {
-        return !events().isEmpty();
+        log.info("[movefx] Ultra Sun move sounds: {} events{}", found.size(),
+                found.isEmpty() ? " (plain build, stand-in sounds)" : "");
+        return found;
     }
 }

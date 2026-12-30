@@ -13,11 +13,6 @@
                     "id": "minecraft:main:depth"
                 }
             ]
-        },
-        {
-            "name": "blit",
-            "intarget": "swap",
-            "outtarget": "minecraft:main"
         }
     ]
 }

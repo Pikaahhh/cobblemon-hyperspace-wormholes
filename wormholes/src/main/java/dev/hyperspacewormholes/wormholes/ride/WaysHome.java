@@ -1,147 +1,140 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
+import java.util.*;
+import java.util.stream.Collectors;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.level.TicketType;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.level.*;
+import net.minecraft.sounds.*;
 import net.minecraft.world.level.ChunkPos;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-
-/** The wormholes home, which stay open until everyone who came through has left. */
 public final class WaysHome {
     private static final int FLASH_TICKS = 15;
-    private static final int CHECK_INTERVAL = 20;
+    private static final TicketType<ChunkPos> TICKET = TicketType.create("hyperspace_wormholes_way_home",
+            Comparator.comparingLong(ChunkPos::toLong));
+    private static final Map<UUID, Pending> PENDING = new HashMap<>();
+    private static final List<WayHome> OPEN = new ArrayList<>();
 
     private record Pending(HomePoint home, int ticksLeft) {}
 
-    private record Open(ServerLevel level, WormholeEntity entity, ChunkPos chunk, UUID owner, Set<UUID> riders, boolean untilEmpty) {
-        boolean needed() {
-            return untilEmpty ? !level.players().isEmpty() : !riders.isEmpty();
+    // More than one group can share the same Wormhole. With untilEmpty it stays for anyone in the world, not only its riders
+    private record WayHome(ServerLevel level, WormholeEntity entity, ChunkPos chunk, UUID owner, Set<UUID> riders,
+                           boolean untilEmpty) {
+        boolean isNeeded() {
+            if (untilEmpty) return !level.players().isEmpty();
+            return !riders.isEmpty();
         }
     }
 
-    private static final TicketType<ChunkPos> KEEP_OPEN = TicketType.create("hyperspace_wormholes_way_home",
-            Comparator.comparingLong(ChunkPos::toLong));
+    static void track(WormholeEntity wormhole, HomePoint home, ServerPlayer owner, List<ServerPlayer> passengers,
+                      boolean untilEmpty) {
+        Set<UUID> riders = new HashSet<>(Set.of(owner.getUUID()));
+        for (ServerPlayer passenger : passengers) riders.add(passenger.getUUID());
+        for (UUID rider : riders) wormhole.addReturnPoint(rider, home);
 
-    private static final Map<UUID, Pending> PENDING = new HashMap<>();
-    private static final List<Open> OPEN = new ArrayList<>();
-
-    private WaysHome() {}
-
-    public static void track(WormholeEntity wormhole, ServerPlayer owner, List<ServerPlayer> passengers, boolean untilEmpty) {
         ServerLevel level = (ServerLevel) wormhole.level();
         ChunkPos chunk = wormhole.chunkPosition();
-        Set<UUID> riders = new HashSet<>();
-        riders.add(owner.getUUID());
-        for (ServerPlayer p : passengers) riders.add(p.getUUID());
-        level.getChunkSource().addRegionTicket(KEEP_OPEN, chunk, 2, chunk);
-        OPEN.add(new Open(level, wormhole, chunk, owner.getUUID(), riders, untilEmpty));
+        level.getChunkSource().addRegionTicket(TICKET, chunk, 2, chunk);
+        OPEN.add(new WayHome(level, wormhole, chunk, owner.getUUID(), riders, untilEmpty));
     }
 
     public static boolean hasOpenUntilEmpty(ServerLevel level) {
-        return OPEN.stream().anyMatch(open -> open.untilEmpty() && open.level() == level);
+        return OPEN.stream().anyMatch(way -> way.untilEmpty() && way.level() == level);
+    }
+
+    static boolean hasOpen(ServerPlayer player) {
+        return OPEN.stream().anyMatch(way -> way.level() == player.level() && way.riders().contains(player.getUUID()));
     }
 
     static void closeAll(ServerLevel level) {
-        for (Open open : List.copyOf(OPEN)) {
-            if (open.level() != level) continue;
-            open.entity().discard();
-            OPEN.remove(open);
-            releaseChunk(open);
+        List<WayHome> here = OPEN.stream().filter(way -> way.level() == level).toList();
+        here.forEach(way -> way.entity().discard());
+        stopTracking(here);
+    }
+
+    private static void stopTracking(List<WayHome> done) {
+        OPEN.removeAll(done);
+        for (WayHome way : done) {
+            boolean chunkInUse = OPEN.stream().anyMatch(other -> other.level() == way.level() && other.chunk().equals(way.chunk()));
+            if (!chunkInUse) way.level().getChunkSource().removeRegionTicket(TICKET, way.chunk(), 2, way.chunk());
         }
     }
 
-    private static void releaseChunk(Open open) {
-        boolean held = OPEN.stream().anyMatch(other -> other.level() == open.level() && other.chunk().equals(open.chunk()));
-        if (!held) open.level().getChunkSource().removeRegionTicket(KEEP_OPEN, open.chunk(), 2, open.chunk());
-    }
-
-    public static boolean othersStay(WormholeEntity wormhole, ServerPlayer leaving) {
-        for (Open open : OPEN) {
-            if (open.entity() != wormhole) continue;
-            for (ServerPlayer p : open.level().players()) {
-                if (p != leaving && open.riders().contains(p.getUUID()) && !PENDING.containsKey(p.getUUID())
-                        && p.getRootVehicle() != leaving.getRootVehicle()) return true;
+    public static boolean isUsedByOthers(WormholeEntity wormhole, ServerPlayer leaving) {
+        for (WayHome way : OPEN) {
+            if (way.entity() != wormhole) continue;
+            for (ServerPlayer player : way.level().players()) {
+                if (player == leaving || !way.riders().contains(player.getUUID())) continue;
+                if (PENDING.containsKey(player.getUUID())) continue;
+                if (player.getRootVehicle() != leaving.getRootVehicle()) return true;
             }
         }
         return false;
     }
 
-    public static boolean leftBehind(WormholeEntity wormhole, ServerPlayer player) {
-        return OPEN.stream().anyMatch(open -> open.entity() == wormhole && open.riders().contains(player.getUUID())
-                && !open.riders().contains(open.owner()));
+    public static boolean wasLeftBehind(WormholeEntity wormhole, ServerPlayer player) {
+        for (WayHome way : OPEN) {
+            boolean driverLeft = !way.riders().contains(way.owner());
+            if (way.entity() == wormhole && driverLeft && way.riders().contains(player.getUUID())) return true;
+        }
+        return false;
     }
 
-    public static void left(ServerPlayer player) {
-        for (Open open : OPEN) open.riders().remove(player.getUUID());
+    public static void onPlayerLeft(ServerPlayer player) {
+        for (WayHome way : OPEN) way.riders().remove(player.getUUID());
         closeUnneeded();
     }
 
     private static void closeUnneeded() {
-        List<Open> unneeded = OPEN.stream().filter(open -> !open.needed()).toList();
-        List<Open> done = new ArrayList<>();
-        for (Open open : unneeded) {
-            if (OPEN.stream().anyMatch(other -> other.entity() == open.entity() && other.needed())) done.add(open);
-            else open.entity().close();
+        Set<WormholeEntity> needed = OPEN.stream().filter(WayHome::isNeeded).map(WayHome::entity).collect(Collectors.toSet());
+        List<WayHome> done = new ArrayList<>();
+        for (WayHome way : OPEN) {
+            boolean stillUsed = needed.contains(way.entity());
+            if (!stillUsed) way.entity().close();
+            boolean groupLeft = stillUsed && !way.isNeeded();
+            if (way.entity().isRemoved() || groupLeft) done.add(way);
         }
-        for (Open open : OPEN) {
-            if (open.entity().isRemoved()) done.add(open);
-        }
-        OPEN.removeAll(done);
-        done.forEach(WaysHome::releaseChunk);
+        stopTracking(done);
     }
 
-    private static void checkOpen(MinecraftServer server) {
-        if (OPEN.isEmpty() || server.getTickCount() % CHECK_INTERVAL != 0) return;
-        for (Open open : OPEN) open.riders().removeIf(id -> open.level().getPlayerByUUID(id) == null);
-        closeUnneeded();
-    }
-
-    public static void send(ServerPlayer player, HomePoint home) {
+    public static void startGoingHome(ServerPlayer player, HomePoint home) {
         if (PENDING.containsKey(player.getUUID()) || UltraWarpRide.isRiding(player)) return;
         PENDING.put(player.getUUID(), new Pending(home, FLASH_TICKS));
-        UltraWarpRide.flash(player, FLASH_TICKS);
+        UltraWarpRide.flashScreen(player, FLASH_TICKS);
         player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.BEACON_ACTIVATE, SoundSource.NEUTRAL, 2f, 1.6f);
     }
 
     public static void tick(MinecraftServer server) {
-        checkOpen(server);
-        if (PENDING.isEmpty()) return;
-        Map<ServerPlayer, HomePoint> due = new LinkedHashMap<>();
-        for (Iterator<Map.Entry<UUID, Pending>> it = PENDING.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<UUID, Pending> entry = it.next();
+        if (!OPEN.isEmpty() && server.getTickCount() % 20 == 0) {
+            for (WayHome way : OPEN) way.riders().removeIf(id -> way.level().getPlayerByUUID(id) == null);
+            closeUnneeded();
+        }
+
+        Map<ServerPlayer, HomePoint> leaving = new LinkedHashMap<>();
+        PENDING.entrySet().removeIf(entry -> {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             Pending pending = entry.getValue();
-            boolean gone = player == null || !player.isAlive();
-            if (!gone && pending.ticksLeft() > 1) {
-                entry.setValue(new Pending(pending.home(), pending.ticksLeft() - 1));
-                continue;
-            }
-            it.remove();
-            if (!gone) due.put(player, pending.home());
-        }
-        due.forEach((player, home) -> {
-            UltraWarpRide.passengersOf(player).forEach(WaysHome::left);
-            left(player);
+            if (player == null || !player.isAlive()) return true;
+            entry.setValue(new Pending(pending.home(), pending.ticksLeft() - 1));
+            if (pending.ticksLeft() <= 1) leaving.put(player, pending.home());
+            return pending.ticksLeft() <= 1;
+        });
+        leaving.forEach((player, home) -> {
+            for (ServerPlayer passenger : UltraWarpRide.getPassengers(player)) onPlayerLeft(passenger);
+            onPlayerLeft(player);
             UltraWarpRide.sendHome(player, home);
         });
     }
 
     public static void onDisconnect(ServerPlayer player) {
         PENDING.remove(player.getUUID());
+    }
+
+    public static void onStopped() {
+        OPEN.clear();
+        PENDING.clear();
+        WormholeExits.onStopped();
+        StructureWormholes.onStopped();
     }
 }

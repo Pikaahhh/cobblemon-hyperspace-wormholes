@@ -1,45 +1,38 @@
 package dev.hyperspacewormholes.wormholes.network;
 
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
+import java.util.List;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-import java.util.List;
-
-/** Starts a ride with what the client needs to build the same tunnel. */
+// mount is a RideLegend and the types are WormholeKind ids. onlyType is empty for all of them, onlyRings is just for one
 public record RideStartPayload(long seed, int mount, List<WaystoneHole> waystones, boolean passenger,
-                               boolean gameColours, boolean legendaries, int only, int onlyRings) implements CustomPacketPayload {
+                               boolean gameColours, boolean legendaries, String onlyType, int onlyRings) implements CustomPacketPayload {
     public static final Type<RideStartPayload> TYPE = new Type<>(Wormholes.id("ride_start"));
+    public static final StreamCodec<FriendlyByteBuf, RideStartPayload> CODEC =
+            CustomPacketPayload.codec(RideStartPayload::write, RideStartPayload::new);
 
-    public record WaystoneHole(double distance, float x, float y, int type, String name) {
-        public static final StreamCodec<ByteBuf, WaystoneHole> CODEC = StreamCodec.composite(
-                ByteBufCodecs.DOUBLE, WaystoneHole::distance,
-                ByteBufCodecs.FLOAT, WaystoneHole::x,
-                ByteBufCodecs.FLOAT, WaystoneHole::y,
-                ByteBufCodecs.VAR_INT, WaystoneHole::type,
-                ByteBufCodecs.STRING_UTF8, WaystoneHole::name,
-                WaystoneHole::new);
+    public record WaystoneHole(double distance, float x, float y, String type, String name) {
+        private WaystoneHole(FriendlyByteBuf buf) {
+            this(buf.readDouble(), buf.readFloat(), buf.readFloat(), buf.readUtf(), buf.readUtf());
+        }
+
+        private void write(FriendlyByteBuf buf) {
+            buf.writeDouble(distance).writeFloat(x).writeFloat(y).writeUtf(type).writeUtf(name);
+        }
     }
 
-    private static final StreamCodec<ByteBuf, List<WaystoneHole>> HOLES = WaystoneHole.CODEC.apply(ByteBufCodecs.list());
+    private RideStartPayload(FriendlyByteBuf buf) {
+        this(buf.readVarLong(), buf.readVarInt(), buf.readList(WaystoneHole::new), buf.readBoolean(), buf.readBoolean(),
+                buf.readBoolean(), buf.readUtf(), buf.readVarInt());
+    }
 
-    public static final StreamCodec<ByteBuf, RideStartPayload> CODEC = StreamCodec.of((buf, p) -> {
-        ByteBufCodecs.VAR_LONG.encode(buf, p.seed());
-        ByteBufCodecs.VAR_INT.encode(buf, p.mount());
-        HOLES.encode(buf, p.waystones());
-        ByteBufCodecs.BOOL.encode(buf, p.passenger());
-        ByteBufCodecs.BOOL.encode(buf, p.gameColours());
-        ByteBufCodecs.BOOL.encode(buf, p.legendaries());
-        ByteBufCodecs.VAR_INT.encode(buf, p.only());
-        ByteBufCodecs.VAR_INT.encode(buf, p.onlyRings());
-    }, buf -> new RideStartPayload(ByteBufCodecs.VAR_LONG.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), HOLES.decode(buf),
-            ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.BOOL.decode(buf), ByteBufCodecs.BOOL.decode(buf),
-            ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf)));
+    private void write(FriendlyByteBuf buf) {
+        buf.writeVarLong(seed).writeVarInt(mount).writeCollection(waystones, (to, hole) -> hole.write(to));
+        buf.writeBoolean(passenger).writeBoolean(gameColours).writeBoolean(legendaries).writeUtf(onlyType).writeVarInt(onlyRings);
+    }
 
     @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
-    }
+    public Type<RideStartPayload> type() { return TYPE; }
 }

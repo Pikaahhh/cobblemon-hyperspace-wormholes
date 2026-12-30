@@ -3,30 +3,20 @@ package dev.hyperspacewormholes.wormholes.mixin;
 import com.cobblemon.mod.common.api.snowstorm.BedrockParticleOptions;
 import com.cobblemon.mod.common.client.particle.BedrockParticleOptionsRepository;
 import com.cobblemon.mod.common.particle.SnowstormParticleReader;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
+import com.google.gson.*;
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import java.io.*;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.util.Map;
-
-/** Adds a version of Cobblemon's stat boost particle without its sound, for the Ultra Warp Ride. */
 @Mixin(value = BedrockParticleOptionsRepository.class, remap = false)
 public class QuietStatBoostMixin {
-    @Unique
-    private static final ResourceLocation STAT_BOOST = ResourceLocation.fromNamespaceAndPath("cobblemon",
-            "bedrock/particles/generic/statup_actor.particle.json");
+    @Unique private static final ResourceLocation STAT_BOOST =
+            ResourceLocation.parse("cobblemon:bedrock/particles/generic/statup_actor.particle.json");
 
     @Shadow @Final private static Map<ResourceLocation, BedrockParticleOptions> effects;
 

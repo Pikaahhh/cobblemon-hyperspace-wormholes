@@ -4,205 +4,178 @@ import com.cobblemon.mod.common.client.CobblemonClient;
 import com.cobblemon.mod.common.client.gui.battle.BattleGUI;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import dev.hyperspacewormholes.Packets;
+import dev.hyperspacewormholes.wormholes.client.WormholesClient;
+import java.util.*;
+import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.minecraft.client.*;
+import net.minecraft.client.gui.*;
+import net.minecraft.network.chat.*;
+import net.neoforged.neoforge.client.event.*;
 import net.neoforged.neoforge.common.NeoForge;
 
-import java.util.List;
-import java.util.Objects;
-
-/** Draws the trip's task list on the HUD. */
 public class TasksHud {
-    private static final int BOX = 7;
-    private static final int INDENT = BOX + 4;
-    private static final int LINE = 11;
-    private static final int GAP = 4;
-    private static final int ENTRY = 20;
-    private static final float SCALE = 0.9f, SMALLEST_SCALE = 0.5f;
-    private static final int LEFT = 4, TOP = 4, CLEAR = 4;
-    private static final int PARTY_SLOT = 30, PARTY_RIGHT = 68;
-    private static final int BOTTOM_KEEP = 48;
-    private static final int LINGER = 20;
+    private static final int BOX_SIZE = 7;
+    private static final int TEXT_X = BOX_SIZE + 4;
+    private static final int LINE_HEIGHT = 11;
+    private static final int TASK_HEIGHT = 20;
+    private static final int SECTION_GAP = 4;
+    private static final int LEFT = 4;
+    private static final int TOP = 4;
+    private static final int MARGIN = 4;
+    private static final int HOTBAR_HEIGHT = 48;
+    private static final int PARTY_SLOT_HEIGHT = 30;
+    private static final int PARTY_RIGHT = 68;
     private static final int WHITE = 0xFFFFFFFF;
     private static final int GREY = 0xFFAAAAAA;
     private static final int DARK = 0xFF555555;
     private static final int GREEN = 0xFF55FF55;
-    private static final int GLITCH_STEP = 3;
+    private static final float SCALE = 0.9f;
+    private static final float MIN_SCALE = 0.5f;
     private static final String TITLE = "Current Hyperspace Tasks:";
-    private static final String ALL_DONE = "All Tasks Complete! A Golden Pokeball can now be found.";
     private static final String MISSION_TITLE = "Hyperspace Task:";
+    private static final String ALL_DONE = "All Tasks Complete! A Golden Pokeball can now be found.";
 
     private static List<Tasks.Line> tasks = List.of();
     private static List<Tasks.Line> missions = List.of();
-    private static int eaten, drawnChars, lastDrawnChars, widest, tall;
-    private static float shown = SCALE;
-    private static int atX, atY;
-    private static long ticks, lastHidden = -1000;
+
+    private static int charsToHide;
+    private static int drawnChars;
+    private static int lastDrawnChars;
+
+    private static int contentWidth;
+    private static int contentHeight;
+    private static int left;
+    private static float scale = SCALE;
+    private static long ticks;
+    private static long lastHidden = -1000;
 
     public static void register() {
-        Packets.onClient(Tasks.Sync.TYPE, payload -> {
-            tasks = payload.tasks();
-            missions = payload.missions();
+        Packets.onClient(Tasks.TasksPacket.TYPE, packet -> {
+            tasks = packet.tasks();
+            missions = packet.missions();
         });
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
+        WormholesClient.onDisconnect(() -> {
             tasks = List.of();
             missions = List.of();
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
             Minecraft mc = Minecraft.getInstance();
             ticks++;
-            if (mc.player != null && hiddenNow(mc)) lastHidden = ticks;
+            if (mc.player != null && isHidden(mc)) lastHidden = ticks;
         });
-        NeoForge.EVENT_BUS.addListener((RenderGuiEvent.Post event) -> render(event.getGuiGraphics(), event.getPartialTick()));
+        NeoForge.EVENT_BUS.addListener((RenderGuiEvent.Post event) -> render(event.getGuiGraphics()));
     }
 
-    private static boolean hiddenNow(Minecraft mc) {
+    private static boolean isHidden(Minecraft mc) {
         return mc.options.hideGui || mc.getDebugOverlay().showDebugScreen() || CobblemonClient.INSTANCE.getBattle() != null
                 || mc.screen instanceof BattleGUI;
     }
 
-    private static void render(GuiGraphics graphics, DeltaTracker delta) {
+    private static void render(GuiGraphics graphics) {
         Minecraft mc = Minecraft.getInstance();
-        if (HoopaGlitch.hidden()) {
-            glitch(graphics, shown);
+        if (HoopaGlitch.isTaskListHidden()) {
+            drawGlitch(graphics);
             return;
         }
-        if (tasks.isEmpty() && missions.isEmpty() || hiddenNow(mc) || ticks - lastHidden <= LINGER) return;
-        Font font = mc.font;
-        boolean all = !tasks.isEmpty() && tasks.stream().allMatch(Tasks.Line::done);
-        measure(font, all);
-        place(graphics.guiWidth(), graphics.guiHeight());
-        eaten = HoopaGlitch.eaten(lastDrawnChars, GLITCH_STEP);
+        if (tasks.isEmpty() && missions.isEmpty() || !HyperspaceMusic.isInside() || isHidden(mc) || ticks - lastHidden <= 20) return;
+
+        boolean allDone = !tasks.isEmpty() && tasks.stream().allMatch(Tasks.Line::isDone);
+        measureContent(mc.font, allDone);
+        updateLayout(graphics.guiWidth(), graphics.guiHeight());
+        charsToHide = HoopaGlitch.getGlitchedChars(lastDrawnChars, 3);
         drawnChars = 0;
+
         graphics.pose().pushPose();
-        graphics.pose().translate(atX, atY, 0);
-        graphics.pose().scale(shown, shown, 1f);
+        graphics.pose().translate(left, TOP, 0);
+        graphics.pose().scale(scale, scale, 1f);
         int y = 0;
-        if (!tasks.isEmpty()) {
-            title(graphics, font, chars(TITLE).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), y);
-            y += LINE;
-            for (Tasks.Line line : tasks) {
-                line(graphics, font, line, y, all || line.done());
-                y += ENTRY;
-            }
-            if (all) {
-                title(graphics, font, chars(ALL_DONE).withStyle(ChatFormatting.YELLOW), y);
-                y += LINE;
-            }
+        if (!tasks.isEmpty()) y = drawSection(graphics, mc.font, TITLE, tasks, allDone, y);
+        if (allDone) {
+            graphics.drawString(mc.font, createText(ALL_DONE).withStyle(ChatFormatting.YELLOW), 0, y, WHITE, true);
+            y += LINE_HEIGHT;
         }
-        if (!missions.isEmpty()) {
-            if (!tasks.isEmpty()) y += GAP;
-            title(graphics, font, chars(MISSION_TITLE).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), y);
-            y += LINE;
-            for (Tasks.Line line : missions) {
-                line(graphics, font, line, y, line.done());
-                y += ENTRY;
-            }
-        }
+        if (!missions.isEmpty()) drawSection(graphics, mc.font, MISSION_TITLE, missions, false, tasks.isEmpty() ? y : y + SECTION_GAP);
         graphics.pose().popPose();
-        glitch(graphics, shown);
+        drawGlitch(graphics);
         lastDrawnChars = drawnChars;
     }
 
-    private static void measure(Font font, boolean all) {
-        widest = 0;
-        tall = 0;
-        if (!tasks.isEmpty()) {
-            widest = Math.max(widest, font.width(Component.literal(TITLE).withStyle(ChatFormatting.BOLD)));
-            tall += LINE;
-            for (Tasks.Line line : tasks) {
-                widest = Math.max(widest, entryWidth(font, line));
-                tall += ENTRY;
-            }
-            if (all) {
-                widest = Math.max(widest, font.width(ALL_DONE));
-                tall += LINE;
-            }
+    private static int drawSection(GuiGraphics graphics, Font font, String title, List<Tasks.Line> lines, boolean allDone, int y) {
+        graphics.drawString(font, createText(title).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), 0, y, WHITE, true);
+        y += LINE_HEIGHT;
+        for (Tasks.Line line : lines) {
+            boolean faded = allDone || line.isDone();
+            int textColour = faded ? DARK : WHITE;
+            int rewardColour = faded ? DARK : GREY;
+            graphics.renderOutline(0, y, BOX_SIZE, BOX_SIZE, textColour);
+            if (line.isDone()) graphics.drawString(font, "✔", 0, y - 1, GREEN, true);
+            MutableComponent text = createText(getText(line)).withStyle(style -> style.withStrikethrough(line.isDone()));
+            graphics.drawString(font, text, TEXT_X, y, textColour, !faded);
+            MutableComponent reward = createText(getRewardText(line)).withStyle(style -> style.withStrikethrough(line.isDone()));
+            graphics.drawString(font, reward, TEXT_X, y + LINE_HEIGHT - 1, rewardColour, !faded);
+            y += TASK_HEIGHT;
         }
-        if (!missions.isEmpty()) {
-            if (!tasks.isEmpty()) tall += GAP;
-            widest = Math.max(widest, font.width(Component.literal(MISSION_TITLE).withStyle(ChatFormatting.BOLD)));
-            tall += LINE;
-            for (Tasks.Line line : missions) {
-                widest = Math.max(widest, entryWidth(font, line));
-                tall += ENTRY;
-            }
-        }
+        return y;
     }
 
-    private static void place(int width, int height) {
-        if (widest <= 0 || tall <= 0) return;
-        int right = width / 2 - CLEAR;
+    private static void measureContent(Font font, boolean allDone) {
+        contentHeight = TASK_HEIGHT * (tasks.size() + missions.size()) + (allDone ? LINE_HEIGHT : 0);
+        contentWidth = allDone ? font.width(ALL_DONE) : 0;
+        if (!tasks.isEmpty()) measureTitle(font, TITLE);
+        if (!missions.isEmpty()) measureTitle(font, MISSION_TITLE);
+        if (!tasks.isEmpty() && !missions.isEmpty()) contentHeight += SECTION_GAP;
+        Stream.concat(tasks.stream(), missions.stream()).flatMap(line -> Stream.of(getText(line), getRewardText(line)))
+                .forEach(text -> contentWidth = Math.max(contentWidth, TEXT_X + font.width(text)));
+    }
+
+    private static void measureTitle(Font font, String title) {
+        contentHeight += LINE_HEIGHT;
+        contentWidth = Math.max(contentWidth, font.width(Component.literal(title).withStyle(ChatFormatting.BOLD)));
+    }
+
+    private static void updateLayout(int width, int height) {
+        int right = width / 2 - MARGIN;
+        int besideX = PARTY_RIGHT + MARGIN;
         List<Pokemon> party = CobblemonClient.INSTANCE.getStorage().getParty().getSlots();
-        boolean drawn = party.stream().anyMatch(Objects::nonNull);
-        int partyTop = drawn ? height / 2 - party.size() * PARTY_SLOT / 2 - 10 - CLEAR : height - BOTTOM_KEEP;
-        float corner = fit(partyTop - TOP, right - LEFT);
-        int besideX = PARTY_RIGHT + CLEAR;
-        float beside = fit(height - BOTTOM_KEEP - TOP, right - besideX);
-        if (!drawn || corner >= SMALLEST_SCALE && (corner >= SCALE || corner >= beside)) {
-            set(LEFT, TOP, Math.max(corner, SMALLEST_SCALE));
-        } else {
-            set(besideX, TOP, Math.max(beside, SMALLEST_SCALE));
-        }
+        boolean hasParty = party.stream().anyMatch(Objects::nonNull);
+        int bottom = height - HOTBAR_HEIGHT;
+        if (hasParty) bottom = height / 2 - party.size() * PARTY_SLOT_HEIGHT / 2 - 10 - MARGIN;
+
+        float corner = getScale(bottom - TOP, right - LEFT);
+        float beside = getScale(height - HOTBAR_HEIGHT - TOP, right - besideX);
+        boolean inCorner = !hasParty || corner >= MIN_SCALE && (corner >= SCALE || corner >= beside);
+        left = inCorner ? LEFT : besideX;
+        scale = Math.max(inCorner ? corner : beside, MIN_SCALE);
     }
 
-    private static float fit(int room, int width) {
-        return Math.min(SCALE, Math.min(Math.max(0, room) / (float) tall, Math.max(0, width) / (float) widest));
+    private static float getScale(int maxHeight, int maxWidth) {
+        float heightScale = Math.max(0, maxHeight) / (float) contentHeight;
+        float widthScale = Math.max(0, maxWidth) / (float) contentWidth;
+        return Math.min(SCALE, Math.min(heightScale, widthScale));
     }
 
-    private static void set(int x, int y, float scale) {
-        atX = x;
-        atY = y;
-        shown = scale;
-    }
-
-    private static void glitch(GuiGraphics graphics, float scale) {
+    private static void drawGlitch(GuiGraphics graphics) {
         graphics.pose().pushPose();
-        graphics.pose().translate(atX, atY, 0);
+        graphics.pose().translate(left, TOP, 0);
         graphics.pose().scale(scale, scale, 1f);
-        HoopaGlitch.draw(graphics, 0, 0, widest, tall);
+        HoopaGlitch.draw(graphics, contentWidth, contentHeight);
         graphics.pose().popPose();
     }
 
-    private static MutableComponent chars(String text) {
-        int gone = Math.min(eaten, text.length());
-        eaten -= gone;
+    private static MutableComponent createText(String text) {
+        int hidden = Math.min(charsToHide, text.length());
+        charsToHide -= hidden;
         drawnChars += text.length();
-        return HoopaEvent.scrambled(text, gone);
+        return HoopaEvent.scrambleText(text, hidden);
     }
 
-    private static String text(Tasks.Line line) {
-        return line.text() + (line.goal() > 1 ? " " + line.progress() + "/" + line.goal() : "");
+    private static String getText(Tasks.Line line) {
+        if (line.goal() <= 1) return line.text();
+        return line.text() + " " + line.progress() + "/" + line.goal();
     }
 
-    private static String reward(Tasks.Line line) {
+    private static String getRewardText(Tasks.Line line) {
         return "Reward: " + line.reward();
-    }
-
-    private static int entryWidth(Font font, Tasks.Line line) {
-        return INDENT + Math.max(font.width(text(line)), font.width(reward(line)));
-    }
-
-    private static void title(GuiGraphics graphics, Font font, MutableComponent text, int y) {
-        graphics.drawString(font, text, 0, y, WHITE, true);
-    }
-
-    private static void line(GuiGraphics graphics, Font font, Tasks.Line line, int y, boolean faded) {
-        graphics.renderOutline(0, y, BOX, BOX, faded ? DARK : WHITE);
-        if (line.done()) graphics.drawString(font, "✔", 0, y - 1, GREEN, true);
-        MutableComponent text = chars(text(line));
-        text.withStyle(style -> style.withStrikethrough(line.done()));
-        graphics.drawString(font, text, INDENT, y, faded ? DARK : WHITE, !faded);
-        MutableComponent reward = chars(reward(line));
-        reward.withStyle(style -> style.withStrikethrough(line.done()));
-        graphics.drawString(font, reward, INDENT, y + LINE - 1, faded ? DARK : GREY, !faded);
     }
 }

@@ -1,19 +1,15 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.resources.*;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.IEventBus;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.slf4j.*;
 
-/** Starts up the Hyperspace half of the mod. */
 public class Hyperspace {
     public static final String MOD_ID = "hyperspace_wormholes";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-
     public static final ResourceKey<Level> HYPERSPACE = ResourceKey.create(Registries.DIMENSION, id("hyperspace"));
 
     public static void init(IEventBus modBus) {
@@ -21,7 +17,6 @@ public class Hyperspace {
         Zones.register();
         ModItems.register(modBus);
         HoopaStars.register(modBus);
-        HoopaStarsCount.register(modBus);
         ModSounds.register(modBus);
         LevelScaling.register();
         Trips.register();
@@ -32,11 +27,9 @@ public class Hyperspace {
         Feeding.register();
         Distortions.register(modBus);
         MapDistortions.register();
-        NoBlockBreaking.register();
         Spawns.register();
         HyperspaceCommand.register();
-        StuckCommand.register();
-        HyperspaceLegendaries.register();
+        HyperspaceBosses.register();
         FloatingBalls.register(modBus);
         QuickBattles.register();
         Tasks.register();
@@ -48,7 +41,7 @@ public class Hyperspace {
         return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
     }
 
-    public static boolean inHyperspace(ServerPlayer player) {
-        return player.level().dimension().equals(HYPERSPACE);
+    public static boolean inHyperspace(Entity entity) {
+        return entity.level().dimension().equals(HYPERSPACE);
     }
 }

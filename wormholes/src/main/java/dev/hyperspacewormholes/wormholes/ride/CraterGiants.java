@@ -4,280 +4,219 @@ import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.battles.model.actor.BattleActor;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
-import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
-import com.cobblemon.mod.common.pokemon.Species;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.world.CraterLayout;
-import dev.hyperspacewormholes.wormholes.world.Zone;
-import kotlin.Unit;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import dev.hyperspacewormholes.wormholes.world.*;
+import java.util.*;
+import java.util.function.ToDoubleFunction;
+import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.server.level.*;
 import net.minecraft.world.entity.EntityDimensions;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.function.Consumer;
-
-/** The giant Celesteela in the Ultra Crater, both the scenery and the one that can be caught. */
+// There are two sorts of giant Celesteela in the Ultra Crater. Most stand in the big craters as scenery and can't be caught.
+// The other one is the Pokemon waiting for you. It's only giant until it's caught
 public final class CraterGiants {
-    private static final String TAG = "hyperspace_wormholes.crater_giant";
-    private static final int CHECK_INTERVAL_TICKS = 40;
-    private static final float SMALLEST = 5f, LARGEST = 7f;
-    private static final float CRATER_SCALE = 4f;
-    private static final float BODY_WIDTH = 2.5f, BODY_HEIGHT = 6.5f;
-    private static final String KEPT_SCALE = "hyperspace_wormholes:crater_scale";
-    public static final String FILLS = "hyperspace_wormholes.crater_celesteela";
+    public static final String CATCHABLE_TAG = "hyperspace_wormholes.crater_celesteela";
+    private static final String SCENERY_TAG = "hyperspace_wormholes.crater_giant";
+    private static final String ORIGINAL_SCALE = "hyperspace_wormholes:crater_scale";
     private static final String CRATER_ASPECT = "hyperspace_crater_giant";
-    private static final Set<Integer> BIG_PIECES = Set.of(1, 2, 3, 4, 11);
-    private static final int WALK_SEARCH = 48;
+    private static final Set<String> STILL = Set.of(PlantXurkitrees.STATUE);
+    private static final Set<String> GIANT = Set.of(CRATER_ASPECT, PlantXurkitrees.STATUE);
+    private static final float MIN_SCALE = 5f;
+    private static final float MAX_SCALE = 7f;
+    private static final float CATCHABLE_SCALE = 4f;
+    // The hitbox it gets here instead of its own, in blocks at a scale of 1
+    private static final float BODY_WIDTH = 2.5f;
+    private static final float BODY_HEIGHT = 6.5f;
+    private static final int CHECK_INTERVAL_TICKS = 40;
+    private static final int FLOOR_SEARCH_DEPTH = 48;
     private static final double REACH = 40;
-    private static final int FLOOR_SEARCH = 48;
-    private static final List<PokemonEntity> TO_SETTLE = new ArrayList<>(), TO_DISCARD = new ArrayList<>();
-
-    private CraterGiants() {}
+    // piece_1 to piece_4 and piece_11, counting from 0 like Spot.kind
+    private static final Set<Integer> BIG_CRATER_KINDS = Set.of(0, 1, 2, 3, 10);
+    private static final int SAME_SPOT_RANGE = 4;
+    private static final Queue<PokemonEntity> TO_SETTLE = new ArrayDeque<>();
+    private static final Queue<PokemonEntity> TO_DISCARD = new ArrayDeque<>();
 
     public static void register() {
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+            TO_SETTLE.clear();
+            TO_DISCARD.clear();
+        });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> tick(event.getServer()));
-        Wormholes.onEntityLoad(CraterGiants::onLoad);
+        Wormholes.onEntityLoad((entity, level) -> {
+            if (entity instanceof PokemonEntity pokemon) onLoad(pokemon, level);
+        });
         CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.HIGHEST, event -> {
             restoreScale(event.getPokemon());
-            return Unit.INSTANCE;
         });
         CobblemonEvents.BATTLE_STARTED_POST.subscribe(Priority.NORMAL, event -> {
             for (BattleActor actor : event.getBattle().getActors()) {
                 for (BattlePokemon pokemon : actor.getPokemonList()) {
                     PokemonEntity entity = pokemon.getEntity();
-                    if (entity != null && entity.getTags().contains(FILLS)) setStill(entity, false);
+                    if (entity != null && entity.getTags().contains(CATCHABLE_TAG)) StaticPokemon.swapAspects(entity, STILL, Set.of());
                 }
             }
-            return Unit.INSTANCE;
         });
     }
 
-    public static @Nullable EntityDimensions body(PokemonEntity entity) {
+    public static @Nullable EntityDimensions getBodySize(PokemonEntity entity) {
         if (!isCraterGiant(entity)) return null;
         float scale = entity.getPokemon().getForm().getBaseScale() * entity.getPokemon().getScaleModifier();
         return EntityDimensions.scalable(BODY_WIDTH * scale, BODY_HEIGHT * scale);
     }
 
-    static boolean fillsCrater(ServerLevel level, PokemonEntity entity) {
-        return level.dimension() == Wormholes.ULTRA_CRATER
-                && entity.getPokemon().getSpecies().getResourceIdentifier().getPath().equals("celesteela");
+    static boolean shouldBeGiant(PokemonEntity entity) {
+        return entity.level().dimension() == Wormholes.ULTRA_CRATER && StaticPokemon.isSpecies(entity, "celesteela");
     }
 
-    static void fitCrater(PokemonEntity entity) {
+    static void makeCatchableGiant(PokemonEntity entity) {
         Pokemon pokemon = entity.getPokemon();
-        pokemon.getPersistentData().putFloat(KEPT_SCALE, pokemon.getScaleModifier());
-        pokemon.setScaleModifier(CRATER_SCALE);
-        entity.addTag(FILLS);
-        Set<String> forced = new HashSet<>(pokemon.getForcedAspects());
-        forced.add(CRATER_ASPECT);
-        pokemon.setForcedAspects(forced);
-        setStill(entity, true);
+        pokemon.getPersistentData().putFloat(ORIGINAL_SCALE, pokemon.getScaleModifier());
+        pokemon.setScaleModifier(CATCHABLE_SCALE);
+        entity.addTag(CATCHABLE_TAG);
+        StaticPokemon.swapAspects(entity, Set.of(), GIANT);
         entity.refreshDimensions();
-    }
-
-    public static boolean isCraterGiant(PokemonEntity entity) {
-        return showsFilling(entity) || entity.getPokemon().getAspects().contains(CRATER_ASPECT);
-    }
-
-    public static boolean showsFilling(PokemonEntity entity) {
-        return entity.getEntityData().get(PokemonEntity.getASPECTS()).contains(CRATER_ASPECT);
-    }
-
-    public static boolean inReach(Player player, PokemonEntity giant) {
-        if (!isCraterGiant(giant) || giant.getOwner() != null || player.level() != giant.level()
-                || OwnEncounters.hiddenFrom(giant, player)) return false;
-        EntityDimensions body = body(giant);
-        if (body == null) return false;
-        Vec3 eye = player.getEyePosition();
-        return body.makeBoundingBox(giant.position()).clip(eye, eye.add(player.getLookAngle().scale(REACH))).isPresent();
-    }
-
-    public static @Nullable PokemonEntity lookedAt(Player player) {
-        AABB around = player.getBoundingBox().inflate(REACH);
-        for (PokemonEntity giant : player.level().getEntitiesOfClass(PokemonEntity.class, around, CraterGiants::isCraterGiant)) {
-            if (inReach(player, giant)) return giant;
-        }
-        return null;
-    }
-
-    private static void face(PokemonEntity entity, float yaw) {
-        entity.setYRot(yaw);
-        entity.setYHeadRot(yaw);
-        entity.setYBodyRot(yaw);
-        entity.getEntityData().set(PokemonEntity.getSPAWN_DIRECTION(), Mth.wrapDegrees(yaw));
-    }
-
-    static @Nullable Vec3 walkEnd(Zone zone, Vec3 spot) {
-        Vec3 best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (int dx = -WALK_SEARCH; dx <= WALK_SEARCH; dx++) {
-            for (int dz = -WALK_SEARCH; dz <= WALK_SEARCH; dz++) {
-                double distance = dx * dx + dz * dz;
-                if (distance >= bestDistance) continue;
-                Vec3 at = new Vec3(Math.floor(spot.x) + dx + 0.5, spot.y, Math.floor(spot.z) + dz + 0.5);
-                if (!zone.allows(at.x, Math.min(spot.y, zone.ceiling()), at.z)) continue;
-                best = at;
-                bestDistance = distance;
-            }
-        }
-        return best;
     }
 
     private static void restoreScale(Pokemon pokemon) {
         CompoundTag data = pokemon.getPersistentData();
-        if (!data.contains(KEPT_SCALE)) return;
-        pokemon.setScaleModifier(data.getFloat(KEPT_SCALE));
-        data.remove(KEPT_SCALE);
-        Set<String> forced = new HashSet<>(pokemon.getForcedAspects());
-        forced.remove(PlantXurkitrees.STATUE);
-        forced.remove(CRATER_ASPECT);
-        pokemon.setForcedAspects(forced);
-        pokemon.updateAspects();
+        if (!data.contains(ORIGINAL_SCALE)) return;
+        pokemon.setScaleModifier(data.getFloat(ORIGINAL_SCALE));
+        data.remove(ORIGINAL_SCALE);
+        StaticPokemon.swapAspects(pokemon, GIANT, Set.of());
     }
 
-    private static void setStill(PokemonEntity entity, boolean still) {
-        Pokemon pokemon = entity.getPokemon();
-        Set<String> forced = new HashSet<>(pokemon.getForcedAspects());
-        boolean changed = still ? forced.add(PlantXurkitrees.STATUE) : forced.remove(PlantXurkitrees.STATUE);
-        if (!changed) return;
-        pokemon.setForcedAspects(forced);
-        pokemon.updateAspects();
-        entity.getEntityData().set(PokemonEntity.getASPECTS(), pokemon.getAspects());
+    public static boolean isCraterGiant(PokemonEntity entity) {
+        return hasGiantAspect(entity) || entity.getPokemon().getAspects().contains(CRATER_ASPECT);
     }
 
-    private static void onLoad(Entity entity, ServerLevel level) {
-        if (!(entity instanceof PokemonEntity pokemon)) return;
-        if (pokemon.getTags().contains(FILLS) && pokemon.getPokemon().getPersistentData().contains(KEPT_SCALE)) {
-            face(pokemon, pokemon.getYRot());
-            pokemon.getEntityData().set(PokemonEntity.getASPECTS(), pokemon.getPokemon().getAspects());
-            if (!pokemon.isBattling()) setStill(pokemon, true);
+    public static boolean hasGiantAspect(PokemonEntity entity) {
+        return entity.getEntityData().get(PokemonEntity.getASPECTS()).contains(CRATER_ASPECT);
+    }
+
+    public static boolean isInReach(Player player, PokemonEntity giant) {
+        if (!isCraterGiant(giant) || giant.getOwner() != null || player.level() != giant.level()) return false;
+        if (OwnEncounters.isHiddenFrom(giant, player)) return false;
+        return findLookedAtPos(player, giant).isPresent();
+    }
+
+    private static Optional<Vec3> findLookedAtPos(Player player, PokemonEntity giant) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 end = eye.add(player.getLookAngle().scale(REACH));
+        return getBodySize(giant).makeBoundingBox(giant.position()).clip(eye, end);
+    }
+
+    public static @Nullable PokemonEntity findLookedAt(Player player) {
+        AABB around = player.getBoundingBox().inflate(REACH);
+        ToDoubleFunction<PokemonEntity> distance =
+                giant -> findLookedAtPos(player, giant).orElseThrow().distanceToSqr(player.getEyePosition());
+        return player.level().getEntitiesOfClass(PokemonEntity.class, around, giant -> isInReach(player, giant)).stream()
+                .min(Comparator.comparingDouble(distance)).orElse(null);
+    }
+
+    private static void onLoad(PokemonEntity pokemon, ServerLevel level) {
+        if (pokemon.getTags().contains(CATCHABLE_TAG) && pokemon.getPokemon().getPersistentData().contains(ORIGINAL_SCALE)) {
+            StaticPokemon.swapAspects(pokemon, Set.of(), pokemon.isBattling() ? Set.of() : STILL);
             pokemon.refreshDimensions();
-            TO_SETTLE.add(pokemon);
+        } else if (pokemon.getTags().contains(SCENERY_TAG)) {
+            if (!isInGiantCrater(pokemon, level)) {
+                TO_DISCARD.add(pokemon);
+                return;
+            }
+            StaticPokemon.swapAspects(pokemon, Set.of(), STILL);
+        } else {
             return;
         }
-        if (!pokemon.getTags().contains(TAG)) return;
-        CraterLayout.Spot zone = CraterLayout.zone(pokemon.getBlockX(), pokemon.getBlockZ());
-        boolean kept = giants(level, zone).stream()
-                .anyMatch(c -> Math.abs(c.x() - pokemon.getBlockX()) <= 4 && Math.abs(c.z() - pokemon.getBlockZ()) <= 4);
-        if (!kept) {
-            TO_DISCARD.add(pokemon);
-            return;
-        }
-        face(pokemon, pokemon.getYRot());
-        setStill(pokemon, true);
+        StaticPokemon.setSpawnYaw(pokemon, pokemon.getYRot());
         TO_SETTLE.add(pokemon);
     }
 
-    static Vec3 onFloor(ServerLevel level, Vec3 at) {
-        int x = Mth.floor(at.x), z = Mth.floor(at.z), top = Mth.floor(at.y);
+    private static boolean isInGiantCrater(PokemonEntity pokemon, ServerLevel level) {
+        CraterLayout.Spot zone = CraterLayout.getNearestZone(pokemon.getBlockX(), pokemon.getBlockZ());
+        for (CraterLayout.Spot crater : getGiantCraters(level, zone)) {
+            int dx = Math.abs(crater.x() - pokemon.getBlockX());
+            int dz = Math.abs(crater.z() - pokemon.getBlockZ());
+            if (dx <= SAME_SPOT_RANGE && dz <= SAME_SPOT_RANGE) return true;
+        }
+        return false;
+    }
+
+    static Vec3 findFloor(ServerLevel level, Vec3 pos) {
+        BlockPos top = BlockPos.containing(pos);
+        int bottom = Math.max(level.getMinBuildHeight(), top.getY() - FLOOR_SEARCH_DEPTH);
         double floor = Double.NEGATIVE_INFINITY;
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                for (int y = top; y >= Math.max(level.getMinBuildHeight(), top - FLOOR_SEARCH); y--) {
-                    pos.set(x + dx, y, z + dz);
-                    VoxelShape shape = level.getBlockState(pos).getCollisionShape(level, pos);
-                    if (shape.isEmpty()) continue;
-                    floor = Math.max(floor, y + shape.max(Direction.Axis.Y));
-                    break;
-                }
+        for (BlockPos column : BlockPos.betweenClosed(top.offset(-1, 0, -1), top.offset(1, 0, 1))) {
+            BlockPos.MutableBlockPos cursor = column.mutable();
+            for (; cursor.getY() >= bottom; cursor.move(Direction.DOWN)) {
+                VoxelShape shape = level.getBlockState(cursor).getCollisionShape(level, cursor);
+                if (shape.isEmpty()) continue;
+                floor = Math.max(floor, cursor.getY() + shape.max(Direction.Axis.Y));
+                break;
             }
         }
-        return floor == Double.NEGATIVE_INFINITY ? at : new Vec3(at.x, floor, at.z);
+        if (floor == Double.NEGATIVE_INFINITY) return pos;
+        return new Vec3(pos.x, floor, pos.z);
     }
 
-    private static void settle(PokemonEntity pokemon) {
-        if (pokemon.isRemoved() || !(pokemon.level() instanceof ServerLevel level)) return;
-        Vec3 floor = onFloor(level, pokemon.position());
-        if (Math.abs(floor.y - pokemon.getY()) > 0.05) {
-            pokemon.moveTo(floor.x, floor.y, floor.z, pokemon.getYRot(), pokemon.getXRot());
-        }
+    private static void dropToFloor(PokemonEntity pokemon) {
+        if (pokemon.isRemoved()) return;
+        Vec3 floor = findFloor((ServerLevel) pokemon.level(), pokemon.position());
+        if (Math.abs(floor.y - pokemon.getY()) <= 0.05) return;
+        pokemon.moveTo(floor.x, floor.y, floor.z, pokemon.getYRot(), pokemon.getXRot());
     }
 
-    private static List<CraterLayout.Spot> giants(ServerLevel level, CraterLayout.Spot zone) {
-        return CraterLayout.giants(level.getSeed(), zone).stream().filter(c -> BIG_PIECES.contains(c.kind() + 1)).toList();
+    private static List<CraterLayout.Spot> getGiantCraters(ServerLevel level, CraterLayout.Spot zone) {
+        return CraterLayout.findGiants(level.getSeed(), zone).stream()
+                .filter(crater -> BIG_CRATER_KINDS.contains(crater.kind())).toList();
     }
 
     private static void tick(MinecraftServer server) {
-        drain(TO_DISCARD, Entity::discard);
-        drain(TO_SETTLE, CraterGiants::settle);
-        if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0 || !hasCelesteela()) return;
+        while (!TO_DISCARD.isEmpty()) TO_DISCARD.poll().discard();
+        while (!TO_SETTLE.isEmpty()) dropToFloor(TO_SETTLE.poll());
+        if (server.getTickCount() % CHECK_INTERVAL_TICKS != 0 || !WormholePokemon.isImplemented("celesteela")) return;
         ServerLevel level = server.getLevel(Wormholes.ULTRA_CRATER);
-        if (level == null || level.players().isEmpty()) return;
+        if (level == null) return;
+
         Set<Long> seen = new HashSet<>();
         for (ServerPlayer player : level.players()) {
-            CraterLayout.Spot zone = CraterLayout.zone(player.getBlockX(), player.getBlockZ());
+            CraterLayout.Spot zone = CraterLayout.getNearestZone(player.getBlockX(), player.getBlockZ());
             if (!seen.add(ChunkPos.asLong(zone.x(), zone.z()))) continue;
-            for (CraterLayout.Spot crater : giants(level, zone)) spawnGiant(level, crater);
+            for (CraterLayout.Spot crater : getGiantCraters(level, zone)) spawnGiant(level, crater.x(), crater.z());
         }
     }
 
-    private static boolean hasCelesteela() {
-        Species species = PokemonSpecies.getByName("celesteela");
-        return species != null && species.getImplemented();
-    }
-
-    private static void drain(List<PokemonEntity> queue, Consumer<PokemonEntity> action) {
-        if (queue.isEmpty()) return;
-        List<PokemonEntity> now = new ArrayList<>(queue);
-        queue.clear();
-        now.forEach(action);
-    }
-
-    private static void spawnGiant(ServerLevel level, CraterLayout.Spot crater) {
-        int x = crater.x(), z = crater.z();
-        ChunkPos chunk = new ChunkPos(x >> 4, z >> 4);
-        if (!level.hasChunk(chunk.x, chunk.z) || !level.areEntitiesLoaded(chunk.toLong())) return;
-        AABB around = new AABB(x - 4, level.getMinBuildHeight(), z - 4, x + 5, level.getMaxBuildHeight(), z + 5);
-        if (!level.getEntitiesOfClass(PokemonEntity.class, around, e -> e.getTags().contains(TAG)).isEmpty()) return;
+    private static void spawnGiant(ServerLevel level, int x, int z) {
+        if (!StaticPokemon.needsScenery(level, x, z, SAME_SPOT_RANGE, SCENERY_TAG)) return;
         long hash = (long) x * 0x9E3779B97F4A7C15L ^ (long) z * 0xC2B2AE3D27D4EB4FL;
         hash ^= hash >>> 31;
-        float scale = SMALLEST + (LARGEST - SMALLEST) * ((hash >>> 40) & 0xFF) / 255f;
+        float scale = MIN_SCALE + (MAX_SCALE - MIN_SCALE) * ((hash >>> 40) & 0xFF) / 255f;
         float yaw = ((hash >>> 16) & 0x3FF) * 360f / 1024f;
         try {
             PokemonEntity entity = PokemonProperties.Companion.parse("celesteela").createEntity(level);
             entity.getPokemon().setScaleModifier(scale);
             entity.refreshDimensions();
             int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-            Vec3 floor = onFloor(level, new Vec3(x + 0.5, y, z + 0.5));
-            entity.moveTo(floor.x, floor.y, floor.z, yaw, 0f);
-            face(entity, yaw);
-            for (AttributeInstance speed : new AttributeInstance[]{entity.getAttribute(Attributes.MOVEMENT_SPEED),
-                    entity.getAttribute(Attributes.FLYING_SPEED)}) {
-                if (speed != null) speed.setBaseValue(0);
+            StaticPokemon.standAt(entity, findFloor(level, new Vec3(x + 0.5, y, z + 0.5)), yaw);
+            for (Holder<Attribute> speed : List.of(Attributes.MOVEMENT_SPEED, Attributes.FLYING_SPEED)) {
+                if (entity.getAttributes().hasAttribute(speed)) entity.getAttribute(speed).setBaseValue(0);
             }
             entity.setNoGravity(true);
-            entity.setInvulnerable(true);
-            entity.setPersistenceRequired();
-            entity.getEntityData().set(PokemonEntity.getUNBATTLEABLE(), true);
-            entity.getEntityData().set(PokemonEntity.getHIDE_LABEL(), true);
-            entity.addTag(TAG);
-            setStill(entity, true);
-            level.addFreshEntity(entity);
+            StaticPokemon.swapAspects(entity, Set.of(), STILL);
+            StaticPokemon.spawnScenery(entity, SCENERY_TAG, yaw);
         } catch (RuntimeException e) {
             Wormholes.LOGGER.error("Couldn't stand a giant Celesteela in the Ultra Crater", e);
         }

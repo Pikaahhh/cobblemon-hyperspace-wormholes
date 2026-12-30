@@ -9,19 +9,19 @@
     "BossBallMixin",
     "BossFaintSkipMixin",
     "BossSendOutMixin",
-    "BossLogMixin",
-    "BossHealthTimingMixin",
+    "BossBattleMixin",
     "BossPrizeTrackingMixin",
     "BossPrizeHitMixin",
+    "WaveReachMixin",
     "WaveSlotsMixin"
   ],
   "client": [
     "BossWaitHintMixin",
     "BossMusicKeepMixin",
     "BossMusicLoopMixin",
+    "NewTurnMenuMixin",
     "WaveTargetsMixin",
-    "WaveTileNameMixin",
-    "OneTargetMixin"
+    "WaveTileNameMixin"
   ],
   "injectors": {
     "defaultRequire": 1

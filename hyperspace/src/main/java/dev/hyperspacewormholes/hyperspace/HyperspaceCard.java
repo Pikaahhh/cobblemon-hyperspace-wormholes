@@ -1,70 +1,72 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import com.cobblemon.mod.common.api.pokedex.PokedexEntryProgress;
-import com.cobblemon.mod.common.api.types.ElementalType;
-import com.cobblemon.mod.common.api.types.ElementalTypes;
+import com.cobblemon.mod.common.api.types.*;
 import com.cobblemon.mod.common.client.CobblemonClient;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.util.*;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-/** The card shown when you hover a spatial distortion on a map. */
 final class HyperspaceCard {
-    private static final int WIDTH = 244, HEIGHT = 74, RADIUS = 6;
-    private static final int SLASH_TOP = 130;
-    private static final int TEXT_X = 7, TITLE_Y = 6, TYPES_Y = 19, STARS_Y = HEIGHT - 13;
-    private static final int CELLS_RIGHT = WIDTH - 3, CELL = 27, TOP = 4, BOTTOM = 5, POKEMON_W = 25, POKEMON_H = 29;
-    private static final int TOP_FEET = 35, BOTTOM_FEET = HEIGHT - 5, ONE_ROW_FEET = 52;
-    private static final int MOUSE_DX = 12, MOUSE_DY = -12, EDGE = 4;
-    private static final int TOOLTIP_Z = 400;
-    private static final int ORB = 36, ORB_GAP = 2, BIG_ORBS = 4, ORBS_PER_ROW = 8;
-    private static final int QUESTION_SCALE = 3;
+    private static final int WIDTH = 244, HEIGHT = 74;
+    private static final int CORNER = 6;
+    private static final int TEXT_X = 7;
+    private static final int TYPES_Y = 19;
+    private static final int CELLS_RIGHT = WIDTH - 3;
+    private static final int CELL_WIDTH = 27;
+    private static final int TOP_ROW_SIZE = 4;
+    private static final int MAX_SHOWN = 9;
+    private static final int MOUSE_GAP = 12;
+    private static final int SCREEN_GAP = 4;
+    private static final int SLASH_X = 130;
+    private static final int MODEL_WIDTH = 25, MODEL_HEIGHT = 29;
+    private static final int ONLY_ROW_FEET = 52, TOP_ROW_FEET = 35, BOTTOM_ROW_FEET = HEIGHT - 5;
+    private static final int MAX_LOADED = 48;
+    private static final int ORB = 36, ORBS_IN_TEXTURE = 18;
 
-    private static final int CREAM = 0xFFF6E7C5, RIM = 0xFFB4A487, SILHOUETTE = 0xFF263448, STARS = 0xFFFFC83C;
+    private static final int CREAM = 0xFFF6E7C5;
+    private static final int RIM = 0xFFB4A487;
+    private static final int SILHOUETTE = 0xFF263448;
+    private static final int STARS = 0xFFFFC83C;
     private static final ResourceLocation BACKGROUND = Hyperspace.id("textures/map/card.png");
     private static final ResourceLocation ORBS = ResourceLocation.fromNamespaceAndPath("cobblemon", "textures/gui/types.png");
-    private static final int ORBS_W = ORB * 18;
-    private static final int[] INSETS = insets();
-
-    private static final int MAX_MODELS = 48;
-    private static final Map<String, CardModel> MODELS = new HashMap<>();
-
-    private HyperspaceCard() {}
+    private static final Map<String, CardModel> models = new HashMap<>();
 
     static void show(GuiGraphics graphics, MapDistortions.Mark mark, int mouseX, int mouseY) {
-        Minecraft mc = Minecraft.getInstance();
-        Font font = mc.font;
-        Window window = mc.getWindow();
+        Font font = Minecraft.getInstance().font;
+        Window window = Minecraft.getInstance().getWindow();
         int guiScale = Math.max(1, (int) window.getGuiScale());
-        int windowWidth = window.getWidth(), windowHeight = window.getHeight(), edge = EDGE * guiScale;
-        int scale = scale(guiScale, windowWidth - 2 * edge);
+        int edge = SCREEN_GAP * guiScale;
+        int windowWidth = window.getWidth(), windowHeight = window.getHeight();
+        int scale = 4 * Math.max(1, Math.round(guiScale / 4f));
+        while (scale > 2 && WIDTH * scale > windowWidth - 2 * edge) scale -= 2;
         int w = WIDTH * scale, h = HEIGHT * scale;
-        int x = (mouseX + MOUSE_DX) * guiScale, y = (mouseY + MOUSE_DY) * guiScale;
-        if (x + w > windowWidth - edge) x = (mouseX - MOUSE_DX) * guiScale - w;
+
+        int x = (mouseX + MOUSE_GAP) * guiScale, y = (mouseY - MOUSE_GAP) * guiScale;
+        if (x + w > windowWidth - edge) x = (mouseX - MOUSE_GAP) * guiScale - w;
         x = Math.max(0, Math.min(Math.max(edge, x), windowWidth - w));
         y = Math.max(0, Math.min(Math.max(edge, y), windowHeight - h - edge));
+
         graphics.pose().pushPose();
-        graphics.pose().translate(0, 0, TOOLTIP_Z);
+        // Tooltips from the map mods reach 800
+        graphics.pose().translate(0, 0, 900);
         graphics.pose().scale(1f / guiScale, 1f / guiScale, 1f);
         graphics.pose().translate(x, y, 0);
         graphics.pose().scale(scale, scale, 1f);
         try {
             drawBackground(graphics);
             Component title = Component.translatable("distortion.hyperspace_wormholes.card").withStyle(ChatFormatting.BOLD);
-            graphics.drawString(font, title, TEXT_X, TITLE_Y, CREAM, true);
+            graphics.drawString(font, title, TEXT_X, 6, CREAM, true);
             drawTypes(graphics, mark.types(), scale);
-            graphics.drawString(font, DonutBoosts.starText(mark.stars()), TEXT_X, STARS_Y, STARS, true);
+            graphics.drawString(font, DonutBoosts.getStarText(mark.stars()), TEXT_X, HEIGHT - 13, STARS, true);
+
+            // scissors count up from the bottom of the window
             graphics.flush();
             RenderSystem.enableScissor(x, windowHeight - y - h, w, h);
             drawPokemon(graphics, font, mark.pokemon());
@@ -75,97 +77,72 @@ final class HyperspaceCard {
         }
     }
 
-    private static int scale(int guiScale, int room) {
-        int scale = 4 * Math.max(1, Math.round(guiScale / 4f));
-        while (scale > 2 && WIDTH * scale > room) scale -= 2;
-        return scale;
-    }
-
     private static void drawBackground(GuiGraphics graphics) {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         for (int y = 0; y < HEIGHT; y++) {
-            int left = INSETS[y], right = WIDTH - left, slash = SLASH_TOP - y;
+            double middle = y + 0.5;
+            double dy = middle - Mth.clamp(middle, CORNER, HEIGHT - CORNER);
+            int left = 0;
+            while (left < CORNER && Mth.square(CORNER - left - 0.5) + dy * dy > CORNER * CORNER + 0.25) left++;
+            int right = WIDTH - left;
+            int slash = SLASH_X - y;
             graphics.blit(BACKGROUND, left, y, right - left, 1, left, y, right - left, 1, WIDTH, HEIGHT);
             graphics.fill(slash, y, right, y + 1, CREAM);
             graphics.fill(slash, y, slash + 1, y + 1, RIM);
         }
     }
 
-    private static void drawTypes(GuiGraphics graphics, List<String> types, int scale) {
-        boolean small = types.size() > BIG_ORBS;
-        int texel = Math.max(1, small ? scale / 4 : scale / 2);
-        int step = ORB * texel + (small ? 0 : ORB_GAP * scale);
-        graphics.pose().pushPose();
-        graphics.pose().scale(1f / scale, 1f / scale, 1f);
-        int i = 0;
-        for (String name : types) {
-            ElementalType type = ElementalTypes.get(name);
-            if (type == null) continue;
-            int column = i % ORBS_PER_ROW, row = i / ORBS_PER_ROW;
+    private static void drawTypes(GuiGraphics graphics, List<String> names, int scale) {
+        List<ElementalType> types = names.stream().map(ElementalTypes::get).filter(Objects::nonNull).toList();
+        boolean small = names.size() > 4;
+        int orbScale = Math.max(1, small ? scale / 4 : scale / 2);
+        int spacing = ORB * orbScale + (small ? 0 : 2 * scale);
+        for (int i = 0; i < types.size(); i++) {
             graphics.pose().pushPose();
-            graphics.pose().translate(TEXT_X * scale + column * step, TYPES_Y * scale + row * step, 0);
-            graphics.pose().scale(texel, texel, 1f);
-            graphics.blit(ORBS, 0, 0, ORB * type.getTextureXMultiplier(), 0f, ORB, ORB, ORBS_W, ORB);
+            graphics.pose().scale(1f / scale, 1f / scale, 1f);
+            graphics.pose().translate(TEXT_X * scale + i % 8 * spacing, TYPES_Y * scale + i / 8 * spacing, 0);
+            graphics.pose().scale(orbScale, orbScale, 1f);
+            int u = ORB * types.get(i).getTextureXMultiplier();
+            graphics.blit(ORBS, 0, 0, u, 0f, ORB, ORB, ORB * ORBS_IN_TEXTURE, ORB);
             graphics.pose().popPose();
-            i++;
         }
-        graphics.pose().popPose();
     }
 
     private static void drawPokemon(GuiGraphics graphics, Font font, List<String> pokemon) {
-        List<String> shown = pokemon.isEmpty() ? List.of("") : pokemon.subList(0, Math.min(pokemon.size(), TOP + BOTTOM));
-        int top = Math.min(shown.size(), TOP), bottom = shown.size() - top;
-        if (bottom == 0) {
-            drawRow(graphics, font, shown, CELLS_RIGHT - (TOP - top) * CELL / 2f, ONE_ROW_FEET);
+        List<String> shown = pokemon.subList(0, Math.min(pokemon.size(), MAX_SHOWN));
+        if (shown.isEmpty()) shown = List.of("");
+        if (shown.size() <= TOP_ROW_SIZE) {
+            drawRow(graphics, font, shown, CELLS_RIGHT - (TOP_ROW_SIZE - shown.size()) * CELL_WIDTH / 2f, ONLY_ROW_FEET);
         } else {
-            drawRow(graphics, font, shown.subList(0, top), CELLS_RIGHT, TOP_FEET);
-            drawRow(graphics, font, shown.subList(top, shown.size()), CELLS_RIGHT, BOTTOM_FEET);
+            drawRow(graphics, font, shown.subList(0, TOP_ROW_SIZE), CELLS_RIGHT, TOP_ROW_FEET);
+            drawRow(graphics, font, shown.subList(TOP_ROW_SIZE, shown.size()), CELLS_RIGHT, BOTTOM_ROW_FEET);
         }
     }
 
     private static void drawRow(GuiGraphics graphics, Font font, List<String> row, float right, int feet) {
         for (int i = 0; i < row.size(); i++) {
-            drawOne(graphics, font, row.get(i), right - (row.size() - i - 0.5f) * CELL, feet);
+            float middle = right - (row.size() - i - 0.5f) * CELL_WIDTH;
+            drawModel(graphics, font, row.get(i), middle, feet);
         }
     }
 
-    private static void drawOne(GuiGraphics graphics, Font font, String pokemon, float middle, int feet) {
-        CardModel model = pokemon.isEmpty() ? null : model(pokemon);
+    private static void drawModel(GuiGraphics graphics, Font font, String pokemon, float middle, int feet) {
+        if (models.size() > MAX_LOADED && !models.containsKey(pokemon)) models.clear();
+        List<String> words = List.of(pokemon.split(" "));
+        CardModel model = models.computeIfAbsent(pokemon, key -> CardModel.of(words.getFirst(), words.subList(1, words.size())));
         if (model != null) {
-            model.draw(graphics, middle, feet, POKEMON_W, POKEMON_H, seen(pokemon) ? 0 : SILHOUETTE);
+            ResourceLocation id = ResourceLocation.parse(words.getFirst());
+            PokedexEntryProgress knowledge = CobblemonClient.INSTANCE.getClientPokedexData().getHighestKnowledgeForSpecies(id);
+            model.draw(graphics, middle, feet, MODEL_WIDTH, MODEL_HEIGHT, knowledge == PokedexEntryProgress.UNREGISTERED ? SILHOUETTE : 0);
             return;
         }
+
         Component question = Component.literal("?").withStyle(ChatFormatting.BOLD);
         graphics.pose().pushPose();
         graphics.pose().translate(middle, feet, 0);
-        graphics.pose().scale(QUESTION_SCALE, QUESTION_SCALE, 1f);
+        graphics.pose().scale(3, 3, 1f);
         graphics.drawString(font, question, -(font.width(question) - 1) / 2, -7, SILHOUETTE, false);
         graphics.pose().popPose();
-    }
-
-    private static CardModel model(String pokemon) {
-        if (MODELS.size() > MAX_MODELS && !MODELS.containsKey(pokemon)) MODELS.clear();
-        return MODELS.computeIfAbsent(pokemon, key -> {
-            String[] parts = key.split(" ");
-            return CardModel.of(parts[0], Arrays.asList(parts).subList(1, parts.length));
-        });
-    }
-
-    private static boolean seen(String pokemon) {
-        ResourceLocation id = ResourceLocation.tryParse(pokemon.split(" ")[0]);
-        if (id == null) return false;
-        return CobblemonClient.INSTANCE.getClientPokedexData().getHighestKnowledgeForSpecies(id) != PokedexEntryProgress.UNREGISTERED;
-    }
-
-    private static int[] insets() {
-        int[] insets = new int[HEIGHT];
-        for (int y = 0; y < HEIGHT; y++) {
-            double middle = y + 0.5, dy = middle - Mth.clamp(middle, RADIUS, HEIGHT - RADIUS);
-            int x = 0;
-            while (x < RADIUS && Mth.square(RADIUS - x - 0.5) + dy * dy > RADIUS * RADIUS + 0.25) x++;
-            insets[y] = x;
-        }
-        return insets;
     }
 }

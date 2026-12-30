@@ -2,65 +2,42 @@ package dev.hyperspacewormholes.wormholes;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.advancements.AdvancementNode;
-import net.minecraft.advancements.CriterionTrigger;
-import net.minecraft.advancements.DisplayInfo;
-import net.minecraft.advancements.critereon.ContextAwarePredicate;
-import net.minecraft.advancements.critereon.EntityPredicate;
-import net.minecraft.advancements.critereon.SimpleCriterionTrigger;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import dev.hyperspacewormholes.hyperspace.HyperspaceAdvancements;
+import java.util.*;
+import java.util.function.*;
+import net.minecraft.advancements.*;
+import net.minecraft.advancements.critereon.*;
+import net.minecraft.resources.*;
 import net.minecraft.server.advancements.AdvancementVisibilityEvaluator;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.registries.DeferredRegister;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
-
-/** The trigger for the Wormholes advancements. */
 public class WormholesAdvancements extends SimpleCriterionTrigger<WormholesAdvancements.Event> {
     public static final ResourceLocation ROOT = Wormholes.id("wormholes/root");
-    private static final Set<ResourceLocation> FROM_START = Set.of(ROOT, Wormholes.id("wormholes/magical_summoner"),
-            Wormholes.id("wormholes/cosmic_filling"), Wormholes.id("wormholes/sun_and_moon"),
-            Wormholes.id("wormholes/ride_of_your_life"));
+    public static final Set<ResourceLocation> TABS = Set.of(ROOT, HyperspaceAdvancements.ROOT);
+    private static final Set<ResourceLocation> VISIBLE_FROM_START = Set.of(ROOT, Wormholes.id("wormholes/magical_summoner"),
+            Wormholes.id("wormholes/cosmic_filling"), Wormholes.id("wormholes/sun_and_moon"), Wormholes.id("wormholes/ride_of_your_life"));
     public static final List<ResourceKey<Level>> ULTRA_WORLDS = List.of(Wormholes.ULTRA_WARP, Wormholes.ULTRA_DEEP_SEA,
             Wormholes.ULTRA_JUNGLE, Wormholes.ULTRA_PLANT, Wormholes.ULTRA_DESERT, Wormholes.ULTRA_CRATER,
             Wormholes.ULTRA_MEGALOPOLIS, Wormholes.ULTRA_RUIN, Wormholes.ULTRA_FOREST, Wormholes.WILDS_CLIFF,
             Wormholes.WILDS_CRAG, Wormholes.WILDS_CAVE, Wormholes.WILDS_WATER);
-    public static final int MAXIMUM_RINGS = 3;
-
-    private static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
-            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Wormholes.MOD_ID);
-    private static final DeferredRegister<CriterionTrigger<?>> TRIGGER_TYPES = DeferredRegister.create(Registries.TRIGGER_TYPE, Wormholes.MOD_ID);
-
-    public static final Supplier<AttachmentType<List<ResourceLocation>>> VISITED = ATTACHMENT_TYPES.register("ultra_worlds_visited",
-            () -> AttachmentType.<List<ResourceLocation>>builder(() -> null).serialize(ResourceLocation.CODEC.listOf()).copyOnDeath().build());
-
+    public static final Supplier<AttachmentType<List<ResourceLocation>>> VISITED =
+            Wormholes.registerAttachment("ultra_worlds_visited", ResourceLocation.CODEC.listOf());
     private static final WormholesAdvancements TRIGGER = new WormholesAdvancements();
 
     public record Event(Optional<ContextAwarePredicate> player, String event) implements SimpleCriterionTrigger.SimpleInstance {
         public static final Codec<Event> CODEC = RecordCodecBuilder.create(i -> i.group(
                 EntityPredicate.ADVANCEMENT_CODEC.optionalFieldOf("player").forGetter(Event::player),
-                Codec.STRING.fieldOf("event").forGetter(Event::event)
-        ).apply(i, Event::new));
+                Codec.STRING.fieldOf("event").forGetter(Event::event)).apply(i, Event::new));
     }
 
-    public static void register(IEventBus modBus) {
-        TRIGGER_TYPES.register("wormholes", () -> TRIGGER);
-        ATTACHMENT_TYPES.register(modBus);
-        TRIGGER_TYPES.register(modBus);
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> entered((ServerPlayer) event.getEntity(), event.getTo()));
+    static void register() {
+        Wormholes.TRIGGERS.register("wormholes", () -> TRIGGER);
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) ->
+                onWorldEntered((ServerPlayer) event.getEntity(), event.getTo()));
     }
 
     @Override
@@ -68,66 +45,59 @@ public class WormholesAdvancements extends SimpleCriterionTrigger<WormholesAdvan
         return Event.CODEC;
     }
 
-    public static void machine(ServerPlayer player) {
+    public static void onMachineUsed(ServerPlayer player) {
         fire(player, "machine");
     }
 
-    public static void summoned(ServerPlayer player) {
+    public static void onPokemonSummoned(ServerPlayer player) {
         fire(player, "summoned");
     }
 
-    public static void jarCharged(ServerPlayer player) {
+    public static void onJarCharged(ServerPlayer player) {
         fire(player, "jar");
     }
 
-    public static void cosmog(ServerPlayer player) {
+    public static void onCosmogSummoned(ServerPlayer player) {
         fire(player, "cosmog");
     }
 
-    public static void ride(ServerPlayer player) {
+    public static void onRideStarted(ServerPlayer player) {
         fire(player, "ride");
     }
 
-    public static void wormholeEntered(ServerPlayer player, int rings) {
-        if (rings >= MAXIMUM_RINGS) fire(player, "rings");
+    public static void onWormholeEntered(ServerPlayer player, int rings) {
+        if (rings >= 3) fire(player, "rings");
     }
 
-    public static void ultraNecrozma(ServerPlayer player) {
+    public static void onUltraNecrozmaBeaten(ServerPlayer player) {
         fire(player, "ultra_necrozma");
     }
 
-    private static void entered(ServerPlayer player, ResourceKey<Level> dimension) {
+    private static void onWorldEntered(ServerPlayer player, ResourceKey<Level> dimension) {
         if (!ULTRA_WORLDS.contains(dimension)) return;
-        List<ResourceLocation> visited = player.getExistingData(VISITED).orElse(List.of());
-        ResourceLocation id = dimension.location();
-        if (!visited.contains(id)) {
-            List<ResourceLocation> more = new ArrayList<>(visited);
-            more.add(id);
-            visited = List.copyOf(more);
-            player.setData(VISITED, visited);
+        List<ResourceLocation> visited = new ArrayList<>(player.getExistingData(VISITED).orElse(List.of()));
+        if (!visited.contains(dimension.location())) {
+            visited.add(dimension.location());
+            player.setData(VISITED, List.copyOf(visited));
         }
-        for (ResourceKey<Level> world : ULTRA_WORLDS) {
-            if (!visited.contains(world.location())) return;
-        }
-        fire(player, "ultra_worlds");
+        if (ULTRA_WORLDS.stream().allMatch(world -> visited.contains(world.location()))) fire(player, "ultra_worlds");
     }
 
     private static void fire(ServerPlayer player, String event) {
-        TRIGGER.trigger(player, conditions -> conditions.event().equals(event));
+        TRIGGER.trigger(player, instance -> instance.event.equals(event));
     }
 
-    public static boolean isOurTab(AdvancementNode root) {
-        return root.holder().id().equals(ROOT);
-    }
-
-    public static boolean visibility(AdvancementNode node, Predicate<AdvancementNode> isDone,
+    public static boolean updateVisibility(AdvancementNode node, Predicate<AdvancementNode> isDone,
                                      AdvancementVisibilityEvaluator.Output output) {
-        boolean done = isDone.test(node);
-        for (AdvancementNode child : node.children()) done |= visibility(child, isDone, output);
+        boolean anyDone = isDone.test(node);
+        for (AdvancementNode child : node.children()) {
+            anyDone |= updateVisibility(child, isDone, output);
+        }
+
         AdvancementNode parent = node.parent();
         boolean hidden = node.advancement().display().map(DisplayInfo::isHidden).orElse(true);
-        boolean shown = done || !hidden && (parent == null || FROM_START.contains(node.holder().id()) || isDone.test(parent));
-        output.accept(node, shown);
-        return done;
+        boolean isNext = parent == null || VISIBLE_FROM_START.contains(node.holder().id()) || isDone.test(parent);
+        output.accept(node, anyDone || !hidden && isNext);
+        return anyDone;
     }
 }

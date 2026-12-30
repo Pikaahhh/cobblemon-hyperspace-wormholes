@@ -1,87 +1,74 @@
 package dev.hyperspacewormholes.wormholes.client.cinematic;
 
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableModel;
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
-import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.cobblemon.mod.common.client.render.models.blockbench.*;
+import dev.hyperspacewormholes.wormholes.client.*;
+import dev.hyperspacewormholes.wormholes.client.render.RenderStages;
 import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
-import net.minecraft.commands.Commands;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.entity.Entity;
-import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
-import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.client.event.*;
 import org.jetbrains.annotations.Nullable;
 
-/** Passes calls on to whichever of Necrozma's cutscenes is playing. */
 public final class Cinematics {
-    private Cinematics() {}
+    private static final UltraBurstCinematic BURST = UltraBurstCinematic.SCENE;
+    private static final NecrozmaSceneCinematic FIGHT = NecrozmaSceneCinematic.SCENE;
 
     public static void register() {
-        UltraBurstCinematic.register();
-        NecrozmaSceneCinematic.register();
-        UltraAura.register();
-        if (Boolean.getBoolean("horizons.autotest")) {
-            NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(
-                    Commands.literal("necrozmascene")
-                            .then(Commands.literal("seek")
-                                    .then(Commands.argument("frame", DoubleArgumentType.doubleArg(0))
-                                            .executes(c -> NecrozmaSceneCinematic.seek(DoubleArgumentType.getDouble(c, "frame")) ? 1 : 0)))
-                            .then(Commands.argument("kind", StringArgumentType.word())
-                                    .executes(c -> testScene(StringArgumentType.getString(c, "kind"))))));
-        }
+        WormholesClient.onTick(client -> {
+            BURST.tick();
+            FIGHT.tick();
+            UltraAura.tick();
+        });
+        RenderStages.last(event -> {
+            if (!ShaderPacks.isInUse()) draw(event);
+        });
+        AfterShaders.register(Cinematics::draw);
+        WormholesClient.onDisconnect(() -> {
+            BURST.stop();
+            FIGHT.stop();
+        });
     }
 
-    private static int testScene(String kind) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) return 0;
-        PokemonEntity nearest = null;
-        for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof PokemonEntity p && p.getPokemon().getSpecies().getName().equalsIgnoreCase("necrozma")
-                    && (nearest == null || p.distanceToSqr(mc.player) < nearest.distanceToSqr(mc.player))) nearest = p;
-        }
-        if (nearest == null) return 0;
-        boolean defeat = kind.equals("defeat");
-        int scene = defeat ? NecrozmaScenePayload.DEFEAT : NecrozmaScenePayload.POWER_UP;
-        int ticks = defeat ? NecrozmaSceneCinematic.DEFEAT_TICKS : NecrozmaSceneCinematic.POWER_UP_TICKS;
-        return NecrozmaSceneCinematic.play(new NecrozmaScenePayload(scene, nearest.getId(), ticks)) ? 1 : 0;
+    private static void draw(RenderLevelStageEvent event) {
+        float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        if (BURST.playing) UltraBurstEffects.draw(event, BURST, BURST.frame(partialTick));
+        if (FIGHT.playing) FIGHT.draw(event, partialTick);
+        UltraAura.draw(event, partialTick);
     }
 
     public static void receive(NecrozmaScenePayload payload) {
-        NecrozmaSceneCinematic.play(payload);
+        FIGHT.play(payload);
     }
 
     public static boolean isPlaying() {
-        return UltraBurstCinematic.isPlaying() || NecrozmaSceneCinematic.isPlaying();
+        return BURST.playing || FIGHT.playing;
     }
 
     public static boolean isShowing() {
-        return UltraBurstCinematic.isShowing() || NecrozmaSceneCinematic.isShowing();
+        return BURST.isOnScreen() || FIGHT.isOnScreen();
     }
 
     public static boolean isBoss(Entity entity) {
-        return UltraBurstCinematic.isBoss(entity) || NecrozmaSceneCinematic.isBoss(entity);
-    }
-
-    public static @Nullable double[] camera(float partialTick) {
-        double[] view = UltraBurstCinematic.camera(partialTick);
-        return view != null ? view : NecrozmaSceneCinematic.camera(partialTick);
+        return BURST.isFor(entity) || FIGHT.isFor(entity);
     }
 
     public static boolean hides(Entity entity) {
-        return UltraBurstCinematic.hides(entity) || NecrozmaSceneCinematic.hides(entity);
+        return BURST.hides(entity) || FIGHT.hides(entity);
     }
 
-    public static boolean hud(GuiGraphics graphics, DeltaTracker delta) {
-        boolean burst = UltraBurstCinematic.hud(graphics, delta);
-        boolean scene = NecrozmaSceneCinematic.hud(graphics, delta);
-        return burst || scene;
+    public static @Nullable double[] camera(float partialTick) {
+        if (BURST.playing) return BURST.camera(partialTick);
+        return FIGHT.camera(partialTick);
+    }
+
+    public static boolean renderHud(GuiGraphics g, DeltaTracker delta) {
+        // One | on purpose, both of them have to draw
+        return BURST.renderHud(g, delta) | FIGHT.renderHud(g, delta);
     }
 
     public static void trackModel(Entity entity, PosableModel model, PosableState state) {
-        if (UltraBurstCinematic.isPlaying()) UltraBurstCinematic.trackDome(entity, model, state);
-        UltraAura.track(entity, model, state);
+        BURST.trackDome(entity, model, state);
+        UltraAura.trackBody(entity, model, state);
     }
 }

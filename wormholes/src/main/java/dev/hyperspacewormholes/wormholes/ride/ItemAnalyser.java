@@ -1,654 +1,344 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-import com.cobblemon.mod.common.CobblemonSounds;
+import com.cobblemon.mod.common.*;
 import com.cobblemon.mod.common.api.fossil.Fossils;
 import com.cobblemon.mod.common.api.multiblock.MultiblockEntity;
-import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
+import com.cobblemon.mod.common.block.MonitorBlock.MonitorScreen;
 import com.cobblemon.mod.common.block.MonitorBlock;
 import com.cobblemon.mod.common.block.multiblock.FossilMultiblockStructure;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import dev.hyperspacewormholes.wormholes.CosmicJar;
-import dev.hyperspacewormholes.wormholes.GameplayConfig;
-import dev.hyperspacewormholes.wormholes.PokemonEntry;
-import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.WormholesAdvancements;
-import dev.hyperspacewormholes.wormholes.mixin.TextDisplayAccessor;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import dev.hyperspacewormholes.wormholes.*;
+import dev.hyperspacewormholes.wormholes.ride.AnalyserData.MachineContents;
+import dev.hyperspacewormholes.wormholes.ride.AnalyserData.MonitorPower;
+import java.util.*;
+import net.minecraft.core.*;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.DoubleTag;
-import net.minecraft.nbt.FloatTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.Display;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.server.level.*;
+import net.minecraft.sounds.*;
+import net.minecraft.world.*;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.LevelEvent;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.saveddata.SavedData;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.world.phys.*;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.registries.DeferredItem;
-import net.neoforged.neoforge.registries.DeferredRegister;
-import org.jetbrains.annotations.Nullable;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.registries.*;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.List;
-import java.util.ListIterator;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-
-/** The Item Analyser, a Fossil Analyzer and Data Monitor that summon Pokemon through a wormhole. */
+// Turns Cobblemon's fossil analyser and monitor into a machine that summons Pokemon. Put a type gem and blaze
+// powder in, or a full Cosmic Jar and a golden apple, charge the monitor with an Electric move and click on it
 public final class ItemAnalyser {
-    private static final ResourceLocation ANALYZER = ResourceLocation.fromNamespaceAndPath("cobblemon", "fossil_analyzer");
-    private static final ResourceLocation MONITOR = ResourceLocation.fromNamespaceAndPath("cobblemon", "monitor");
-    private static final ResourceLocation DAMAGED_MONITOR = ResourceLocation.fromNamespaceAndPath("cobblemon", "damaged_monitor");
-    private static final ResourceLocation PC_ON = ResourceLocation.fromNamespaceAndPath("cobblemon", "pc.on");
-    private static final ResourceLocation CHARGED_SOUND = ResourceLocation.fromNamespaceAndPath("cobblemon", "move.thunderwave.actor");
-    private static final ResourceLocation PC_OFF = ResourceLocation.fromNamespaceAndPath("cobblemon", "pc.off");
-    private static final TagKey<Item> TYPE_GEMS = TagKey.create(Registries.ITEM,
-            ResourceLocation.fromNamespaceAndPath("cobblemon", "type_gems"));
-    private static final MonitorBlock.MonitorScreen READY_SCREEN = MonitorBlock.MonitorScreen.BLUE_PROGRESS_9;
-    private static final MonitorBlock.MonitorScreen CHARGED_SCREEN = MonitorBlock.MonitorScreen.TM_ELECTRIC;
+    private static final SoundEvent CHARGED_SOUND = SoundEvent.createVariableRangeEvent(
+            ResourceLocation.fromNamespaceAndPath("cobblemon", "move.thunderwave.actor"));
+    private static final EnumProperty<MonitorScreen> SCREEN = MonitorBlock.Companion.getSCREEN();
+    static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    private static final int DISTANCE = 5;
-    private static final int MAX_RISE = 4;
     private static final double MAX_BREAK_CHANCE = 0.90;
-    private static final double SURE_BREAK_POWER = 150;
-    private static final double VARIABLE_POWER = 60;
-    private static final long OVERHEAT_TICKS = 5 * 60 * 20;
-    private static final long ERROR_TICKS = 5 * 20;
-
-    private static final String DISPLAY_TAG = "hyperspace_wormholes_cloning";
-    private static final float DISPLAY_SCALE = 0.875f;
-    private static final double DISPLAY_STACK = 0.035;
-    private static final String COOLDOWN_TAG = "hyperspace_wormholes_cooldown";
-    private static final float TIMER_SCALE = 0.6f;
-    private static final double TIMER_OUT = 0.5 - 1.6 / 16;
-    private static final double SCREEN_MIDDLE = 10 / 16.0;
-    private static final double TIMER_MIDDLE = 11.5 * 0.025;
-    private static final double SMOKE_SPREAD = 0.15;
-    private static final double SMOKE_RISE = 0.05;
+    private static final double GUARANTEED_BREAK_POWER = 150;
+    private static final double DEFAULT_MOVE_POWER = 60;
+    private static final double BREAK_CHANCE_PER_BATTERY = 0.05;
+    private static final int MAX_BATTERIES = 10;
+    private static final int HISS_DELAY_TICKS = 12;
 
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(Wormholes.MOD_ID);
     public static final DeferredItem<Item> ERROR_SCREEN = ITEMS.registerSimpleItem("error_screen", new Item.Properties());
 
-    private enum Recipe { BLAZE, COSMOG }
+    private record RunningMachine(ServerLevel level, BlockPos monitor, int closesAt) {}
+    private record PendingHiss(ServerLevel level, BlockPos monitor, int playAt) {}
 
-    private record Running(ServerLevel level, BlockPos monitor, int closesIn) {}
-
-    private record Hiss(ServerLevel level, BlockPos monitor, int in) {}
-
-    private static final List<Running> RUNNING = new ArrayList<>();
-    private static final List<Hiss> HISSES = new ArrayList<>();
-
-    private ItemAnalyser() {}
+    private static final List<RunningMachine> RUNNING_MACHINES = new ArrayList<>();
+    private static final List<PendingHiss> PENDING_HISSES = new ArrayList<>();
+    private static int ticks;
 
     public static void register(IEventBus modBus) {
         ITEMS.register(modBus);
-    }
-
-    public static InteractionResult onUse(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
-        BlockPos pos = hit.getBlockPos();
-        ItemStack stack = player.getItemInHand(hand);
-        BlockPos analyser = pos.below();
-        if (is(level.getBlockState(pos), MONITOR) && hand == InteractionHand.MAIN_HAND
-                && !(stack.getItem() instanceof BlockItem) && !player.isSecondaryUseActive()
-                && level instanceof ServerLevel server && is(level.getBlockState(analyser), ANALYZER)) {
-            Store store = Store.of(server);
-            Loaded loaded = store.devices.get(analyser.asLong());
-            if (loaded == null || loaded.recipe() == null) return InteractionResult.PASS;
-            if (isReady(server, analyser, store) && store.charged.contains(pos.asLong())) {
-                activate(server, analyser, loaded, store, player);
-                if (isRunning(server, pos)) {
-                    store.charged.remove(pos.asLong());
-                    store.setDirty();
-                }
-                return InteractionResult.CONSUME;
-            }
-            if (isOverheated(server, analyser, store)) {
-                store.errorUntil.put(analyser.asLong(), now(server) + ERROR_TICKS);
-                server.levelEvent(LevelEvent.LAVA_FIZZ, pos, 0);
-                showCooldown(server, analyser, store);
-            } else {
-                refuse(server, pos);
-            }
-            return InteractionResult.CONSUME;
-        }
-        if (!is(level.getBlockState(pos), ANALYZER)) return InteractionResult.PASS;
-        if (stack.isEmpty() && hand == InteractionHand.MAIN_HAND) return takeBack(player, level, pos);
-        boolean core = isCore(stack);
-        if (!core && !isPartner(stack)) return InteractionResult.PASS;
-        if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
-
-        if (stack.is(CosmicJar.ITEM.get()) && !CosmicJar.isFull(stack)) {
-            refuse(server, pos);
-            return InteractionResult.CONSUME;
-        }
-        Store store = Store.of(server);
-        if (forFossilMachine(server, pos, stack, store.devices.get(pos.asLong()))) return InteractionResult.PASS;
-        Loaded loaded = store.devices.computeIfAbsent(pos.asLong(), p -> new Loaded());
-        ItemStack held = core ? loaded.core : loaded.partner;
-        ItemStack other = core ? loaded.partner : loaded.core;
-        if (!held.isEmpty() || (!other.isEmpty() && recipeFor(core ? stack : other, core ? other : stack) == null)) {
-            refuse(server, pos);
-            return InteractionResult.CONSUME;
-        }
-        if (core) loaded.core = stack.copyWithCount(1);
-        else loaded.partner = stack.copyWithCount(1);
-        loaded.partnerLast = !core;
-        stack.consume(1, player);
-        store.setDirty();
-        server.playSound(null, pos, CobblemonSounds.FOSSIL_MACHINE_INSERT_FOSSIL, SoundSource.BLOCKS, 1f, 1f);
-
-        showContents(server, pos, loaded);
-        refreshScreen(server, pos);
-        return InteractionResult.CONSUME;
-    }
-
-    private static boolean forFossilMachine(ServerLevel level, BlockPos pos, ItemStack stack, @Nullable Loaded loaded) {
-        if (!(level.getBlockEntity(pos) instanceof MultiblockEntity part)
-                || !(part.getMultiblockStructure() instanceof FossilMultiblockStructure machine)
-                || !Fossils.isFossilIngredient(stack)) return false;
-        return !machine.getFossilInventory().isEmpty() || loaded == null || (loaded.core.isEmpty() && loaded.partner.isEmpty());
-    }
-
-    private static long now(ServerLevel level) {
-        return level.getServer().overworld().getGameTime();
-    }
-
-    private static boolean isOverheated(ServerLevel level, BlockPos pos, Store store) {
-        Long cooledAt = store.overheated.get(pos.asLong());
-        return cooledAt != null && now(level) < cooledAt;
-    }
-
-    private static boolean isRunning(Level level, BlockPos monitor) {
-        return RUNNING.stream().anyMatch(r -> r.level() == level && r.monitor().equals(monitor));
-    }
-
-    private static void refuse(ServerLevel level, BlockPos pos) {
-        level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.6f, 1.2f);
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+            RUNNING_MACHINES.clear();
+            PENDING_HISSES.clear();
+        });
     }
 
     public static boolean isMonitor(BlockState state) {
-        return is(state, MONITOR);
+        return state.is(CobblemonBlocks.MONITOR);
     }
 
-    public static void struck(ServerLevel level, BlockPos pos, boolean electric, double power) {
-        BlockState monitor = level.getBlockState(pos);
-        if (!is(monitor, MONITOR) || isRunning(level, pos)) return;
-        boolean breaks = level.getServer().getGameRules().getBoolean(Wormholes.MOVE_BREAKS_MONITOR);
-        if (breaks && (!electric || level.getRandom().nextDouble() < breakChance(power))) {
-            smash(level, pos, monitor);
-            return;
-        }
-        if (!electric) return;
-        Store store = Store.of(level);
-        store.charged.add(pos.asLong());
-        store.setDirty();
-        Vec3 centre = Vec3.atCenterOf(pos);
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, centre.x, centre.y, centre.z, 20, 0.3, 0.3, 0.3, 0.1);
-        level.playSound(null, pos, SoundEvent.createVariableRangeEvent(CHARGED_SOUND), SoundSource.BLOCKS, 1f, 1f);
-        refreshScreen(level, pos.below());
+    static boolean isAnalyser(Level level, BlockPos pos) {
+        return level.getBlockState(pos).is(CobblemonBlocks.FOSSIL_ANALYZER);
     }
 
-    private static double breakChance(double power) {
-        return Math.min(MAX_BREAK_CHANCE, (power > 0 ? power : VARIABLE_POWER) / SURE_BREAK_POWER);
+    public static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
+        BlockPos pos = hit.getBlockPos();
+        ItemStack stack = player.getItemInHand(hand);
+        if (isMonitor(level.getBlockState(pos))) return onUseMonitor(player, level, hand, stack, pos);
+        if (!isAnalyser(level, pos)) return InteractionResult.PASS;
+        if (stack.isEmpty() && hand == InteractionHand.MAIN_HAND) return takeItemBack(player, level, pos);
+        boolean isCore = AnalyserData.isCore(stack);
+        if (!isCore && !stack.is(Items.BLAZE_POWDER) && !stack.is(Items.GOLDEN_APPLE)) return InteractionResult.PASS;
+        if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+        return addItem(player, server, pos, stack, isCore);
     }
 
-    private static boolean isReady(ServerLevel level, BlockPos pos, Store store) {
-        if (isOverheated(level, pos, store)) return false;
-        Loaded loaded = store.devices.get(pos.asLong());
-        return loaded != null && loaded.recipe() != null;
-    }
-
-    private static void refreshScreen(ServerLevel level, BlockPos pos) {
-        BlockPos monitorPos = pos.above();
-        BlockState monitor = level.getBlockState(monitorPos);
-        if (!is(monitor, MONITOR) || !monitor.hasProperty(MonitorBlock.Companion.getSCREEN())) return;
-        if (isRunning(level, monitorPos)) return;
-        MonitorBlock.MonitorScreen current = monitor.getValue(MonitorBlock.Companion.getSCREEN());
-        Store store = Store.of(level);
-        MonitorBlock.MonitorScreen wanted = store.charged.contains(monitorPos.asLong()) ? chargedScreen(store, pos) : null;
-        if (wanted != null) {
-            if (current != wanted) level.setBlockAndUpdate(monitorPos, withScreen(monitor, wanted));
-        } else if (current == READY_SCREEN || current.name().startsWith("TM_")) {
-            level.setBlockAndUpdate(monitorPos, withScreen(monitor, MonitorBlock.MonitorScreen.OFF));
-        }
-    }
-
-    private static MonitorBlock.MonitorScreen chargedScreen(Store store, BlockPos pos) {
-        Loaded loaded = store.devices.get(pos.asLong());
-        if (loaded == null || loaded.core.isEmpty()) return CHARGED_SCREEN;
-        MonitorBlock.MonitorScreen screen = screenFor(loaded.recipe() == Recipe.COSMOG ? "psychic" : typeOf(loaded.core.getItem()));
-        return screen == READY_SCREEN ? CHARGED_SCREEN : screen;
-    }
-
-    private static InteractionResult takeBack(Player player, Level level, BlockPos pos) {
+    private static InteractionResult onUseMonitor(Player player, Level level, InteractionHand hand, ItemStack stack, BlockPos monitor) {
+        boolean isBuilding = stack.getItem() instanceof BlockItem || player.isSecondaryUseActive();
+        if (hand != InteractionHand.MAIN_HAND || isBuilding || !isAnalyser(level, monitor.below())) return InteractionResult.PASS;
         if (!(level instanceof ServerLevel server)) return InteractionResult.PASS;
-        Store store = Store.of(server);
-        Loaded loaded = store.devices.get(pos.asLong());
-        if (loaded == null || (loaded.core.isEmpty() && loaded.partner.isEmpty())) return InteractionResult.PASS;
-        boolean partner = !loaded.partner.isEmpty() && (loaded.partnerLast || loaded.core.isEmpty());
-        player.setItemInHand(InteractionHand.MAIN_HAND, partner ? loaded.partner : loaded.core);
-        if (partner) loaded.partner = ItemStack.EMPTY;
-        else loaded.core = ItemStack.EMPTY;
-        if (loaded.core.isEmpty() && loaded.partner.isEmpty()) store.devices.remove(pos.asLong());
-        store.setDirty();
-        server.playSound(null, pos, CobblemonSounds.FOSSIL_MACHINE_RETRIEVE_FOSSIL, SoundSource.BLOCKS, 1f, 1f);
-        showContents(server, pos, loaded);
-        refreshScreen(server, pos);
+        if (stack.is(CobblemonItems.CELL_BATTERY)) return addBattery(player, server, monitor, stack);
+        return useMachine((ServerPlayer) player, server, monitor);
+    }
+
+    private static InteractionResult addItem(Player player, ServerLevel level, BlockPos analyser, ItemStack stack, boolean isCore) {
+        AnalyserData data = AnalyserData.get(level);
+        MachineContents contents = data.getContents(analyser);
+        boolean emptyJar = stack.is(CosmicJar.ITEM.get()) && !CosmicJar.isFull(stack);
+        if (!emptyJar && shouldUseFossilMachine(level, analyser, stack, contents)) return InteractionResult.PASS;
+        if (emptyJar || !contents.hasRoomFor(stack, isCore)) {
+            playFailSound(level, analyser);
+            return InteractionResult.CONSUME;
+        }
+
+        if (isCore) contents.core = stack.copyWithCount(1);
+        else contents.partner = stack.copyWithCount(1);
+        contents.partnerAddedLast = !isCore;
+        data.contents.put(analyser.asLong(), contents);
+        data.setDirty();
+        stack.consume(1, player);
+        level.playSound(null, analyser, CobblemonSounds.FOSSIL_MACHINE_INSERT_FOSSIL, SoundSource.BLOCKS, 1f, 1f);
+        AnalyserDisplays.showContents(level, analyser, contents);
+        refreshScreen(level, analyser);
+        return InteractionResult.CONSUME;
+    }
+
+    private static InteractionResult takeItemBack(Player player, Level level, BlockPos analyser) {
+        if (!(level instanceof ServerLevel server)) return InteractionResult.PASS;
+        AnalyserData data = AnalyserData.get(server);
+        MachineContents contents = data.getContents(analyser);
+        if (contents.isEmpty()) return InteractionResult.PASS;
+        boolean takePartner = !contents.partner.isEmpty() && (contents.partnerAddedLast || contents.core.isEmpty());
+        player.setItemInHand(InteractionHand.MAIN_HAND, takePartner ? contents.partner : contents.core);
+        if (takePartner) contents.partner = ItemStack.EMPTY;
+        else contents.core = ItemStack.EMPTY;
+        if (contents.isEmpty()) data.contents.remove(analyser.asLong());
+        data.setDirty();
+        server.playSound(null, analyser, CobblemonSounds.FOSSIL_MACHINE_RETRIEVE_FOSSIL, SoundSource.BLOCKS, 1f, 1f);
+        AnalyserDisplays.showContents(server, analyser, contents);
+        refreshScreen(server, analyser);
         return InteractionResult.SUCCESS;
     }
 
-    private static boolean isCore(ItemStack stack) {
-        return stack.is(TYPE_GEMS) || stack.is(CosmicJar.ITEM.get());
+    // Golden apples and the others can be fossil ingredients too
+    private static boolean shouldUseFossilMachine(ServerLevel level, BlockPos analyser, ItemStack stack, MachineContents contents) {
+        if (!(level.getBlockEntity(analyser) instanceof MultiblockEntity blockEntity)) return false;
+        if (!(blockEntity.getMultiblockStructure() instanceof FossilMultiblockStructure machine)) return false;
+        return Fossils.isFossilIngredient(stack) && (!machine.getFossilInventory().isEmpty() || contents.isEmpty());
     }
 
-    private static boolean isPartner(ItemStack stack) {
-        return stack.is(Items.BLAZE_POWDER) || stack.is(Items.GOLDEN_APPLE);
-    }
-
-    private static @Nullable Recipe recipeFor(ItemStack core, ItemStack partner) {
-        if (core.is(TYPE_GEMS) && partner.is(Items.BLAZE_POWDER)) return Recipe.BLAZE;
-        if (core.is(CosmicJar.ITEM.get()) && partner.is(Items.GOLDEN_APPLE) && GameplayConfig.get().cosmogSummon) return Recipe.COSMOG;
-        return null;
-    }
-
-    private static void showContents(ServerLevel level, BlockPos pos, @Nullable Loaded loaded) {
-        level.getEntitiesOfClass(Display.ItemDisplay.class, new AABB(pos),
-                e -> e.getTags().contains(DISPLAY_TAG)).forEach(Entity::discard);
-        if (loaded == null) return;
-        BlockState state = level.getBlockState(pos);
-        if (!state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) return;
-        float yaw = state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite().toYRot();
-        Vec3 at = Vec3.atBottomCenterOf(pos).add(0, 6 / 16.0 + 0.02, 0);
-        for (ItemStack item : List.of(loaded.core, loaded.partner)) {
-            if (item.isEmpty()) continue;
-            CompoundTag tag = displayTag(at, yaw, floats(-0.70710677f, 0, 0, 0.70710677f), DISPLAY_SCALE);
-            tag.put("item", item.save(level.registryAccess()));
-            spawn(level, EntityType.ITEM_DISPLAY, tag, DISPLAY_TAG);
-            at = at.add(0, DISPLAY_STACK, 0);
-        }
-    }
-
-    private static void activate(ServerLevel level, BlockPos pos, Loaded loaded, Store store, @Nullable Player player) {
-        BlockPos monitorPos = pos.above();
-        BlockState monitor = level.getBlockState(monitorPos);
-        if (!is(monitor, MONITOR)) {
-            refuse(level, pos);
-            return;
-        }
-        if (isRunning(level, monitorPos)) return;
-        ServerPlayer summoner = player instanceof ServerPlayer serverPlayer ? serverPlayer : null;
-        if (summoner != null) WormholesAdvancements.machine(summoner);
-        Direction screen = monitor.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite();
-        Recipe recipe = loaded.recipe();
-        String type;
-        String properties;
-        if (recipe == Recipe.COSMOG) {
-            type = "psychic";
-            properties = "cosmog level=5 shiny=" + WormholePokemon.analyserShiny("cosmog", level.getRandom());
+    private static InteractionResult addBattery(Player player, ServerLevel level, BlockPos monitor, ItemStack stack) {
+        AnalyserData data = AnalyserData.get(level);
+        MonitorPower power = data.getPower(monitor);
+        if (power.batteries >= MAX_BATTERIES) {
+            playFailSound(level, monitor);
         } else {
-            type = typeOf(loaded.core.getItem());
-            properties = WormholePokemon.regularOfType(type, level.getRandom(), summoner);
+            power.batteries++;
+            data.monitorPower.put(monitor.asLong(), power);
+            data.setDirty();
+            stack.consume(1, player);
+            level.playSound(null, monitor, CobblemonSounds.FOSSIL_MACHINE_INSERT_FOSSIL, SoundSource.BLOCKS, 1f, 1f);
         }
-        if (properties == null) return;
+        Component message = Component.translatable("hyperspace_wormholes.msg.batteries", power.batteries, MAX_BATTERIES);
+        player.displayClientMessage(message, true);
+        return InteractionResult.CONSUME;
+    }
 
-        PokemonEntity entity;
-        try {
-            entity = PokemonProperties.Companion.parse(properties).createEntity(level);
-        } catch (RuntimeException e) {
-            Wormholes.LOGGER.error("Couldn't make the Item Analyser's Pokémon '{}'", properties, e);
+    private static InteractionResult useMachine(ServerPlayer player, ServerLevel level, BlockPos monitor) {
+        BlockPos analyser = monitor.below();
+        AnalyserData data = AnalyserData.get(level);
+        if (data.getContents(analyser).getRecipe() == AnalyserData.Recipe.NONE) return InteractionResult.PASS;
+        boolean overheated = AnalyserCooldown.isActive(level, analyser, data);
+        if (!overheated && data.getPower(monitor).charges > 0) {
+            summonPokemon(level, analyser, data, player);
+        } else if (overheated) {
+            level.levelEvent(LevelEvent.LAVA_FIZZ, monitor, 0);
+            AnalyserCooldown.showError(level, analyser, data);
+        } else {
+            playFailSound(level, monitor);
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    private static void summonPokemon(ServerLevel level, BlockPos analyser, AnalyserData data, ServerPlayer summoner) {
+        BlockPos monitor = analyser.above();
+        BlockState monitorState = level.getBlockState(monitor);
+        WormholesAdvancements.onMachineUsed(summoner);
+        MachineContents contents = data.getContents(analyser);
+        PokemonEntity entity = AnalyserPokemon.create(level, contents, summoner);
+        if (entity == null) return;
+        Direction behind = monitorState.getValue(FACING);
+        Vec3 landingPos = AnalyserPokemon.findLandingPos(level, monitor, behind, entity);
+        if (landingPos == null) {
+            playFailSound(level, analyser);
             return;
         }
-        if (PokemonEntry.set(properties).getScaleModifier() == null) WormholePokemon.atLeastAverageSize(entity.getPokemon());
-        entity.refreshDimensions();
-        Direction behind = screen.getOpposite();
-        float yaw = screen.toYRot();
-        Vec3 landing = landing(level, monitorPos.relative(behind, DISTANCE), behind, entity, yaw);
-        if (landing == null) {
-            refuse(level, pos);
+
+        data.contents.remove(analyser.asLong());
+        useCharge(level, analyser, data);
+        AnalyserDisplays.removeContents(level, analyser);
+        boolean isCosmog = contents.getRecipe() == AnalyserData.Recipe.COSMOG;
+        if (isCosmog) Block.popResource(level, analyser.above(2), new ItemStack(CosmicJar.ITEM.get()));
+        WormholeType colour = isCosmog ? WormholeType.WHITE : WormholeType.GREEN;
+        PokemonArrivals.start(entity, landingPos, behind.getOpposite().toYRot(), colour, false);
+        CosmicJar.maybeCharge(summoner);
+        if (isCosmog) WormholesAdvancements.onCosmogSummoned(summoner);
+        else WormholesAdvancements.onPokemonSummoned(summoner);
+
+        MonitorScreen screen = getScreenForType(contents.getTypeName(), MonitorScreen.BLUE_PROGRESS_9);
+        level.setBlockAndUpdate(monitor, monitorState.setValue(SCREEN, screen));
+        level.playSound(null, monitor, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.5f, 1.4f);
+        level.playSound(null, monitor, CobblemonSounds.PC_ON, SoundSource.BLOCKS, 1.5f, 0.5f);
+        RUNNING_MACHINES.add(new RunningMachine(level, monitor, ticks + PokemonArrivals.TICKS_UNTIL_CLOSED));
+    }
+
+    private static void useCharge(ServerLevel level, BlockPos analyser, AnalyserData data) {
+        MonitorPower power = data.getPower(analyser.above());
+        boolean usedBattery = power.charges > 0 && power.batteries > 0;
+        power.charges = Math.max(0, power.charges - 1);
+        if (usedBattery) {
+            power.batteries--;
+            power.batteriesUsed++;
+        }
+        AnalyserCooldown.start(level, analyser, data, usedBattery);
+        data.setDirty();
+    }
+
+    public static void onHitByMove(ServerLevel level, BlockPos monitor, boolean isElectric, double movePower) {
+        if (!isMonitor(level.getBlockState(monitor)) || isRunning(level, monitor)) return;
+        AnalyserData data = AnalyserData.get(level);
+        MonitorPower monitorPower = data.getPower(monitor);
+        double power = movePower > 0 ? movePower : DEFAULT_MOVE_POWER;
+        double breakChance = power / GUARANTEED_BREAK_POWER + BREAK_CHANCE_PER_BATTERY * monitorPower.batteriesUsed;
+        if (level.getServer().getGameRules().getBoolean(Wormholes.MOVE_BREAKS_MONITOR)
+                && (!isElectric || level.getRandom().nextDouble() < Math.min(MAX_BREAK_CHANCE, breakChance))) {
+            breakMonitor(level, monitor);
             return;
         }
+        if (!isElectric) return;
 
-        store.devices.remove(pos.asLong());
-        store.overheated.put(pos.asLong(), now(level) + OVERHEAT_TICKS);
-        showContents(level, pos, null);
-        store.setDirty();
-        if (recipe == Recipe.COSMOG) Block.popResource(level, pos.above(2), new ItemStack(CosmicJar.ITEM.get()));
-        PokemonArrivals.start(level, entity, landing, yaw,
-                recipe == Recipe.COSMOG ? WormholeType.WHITE : WormholeType.GREEN, false);
-        if (summoner != null) {
-            CosmicJar.maybeCharge(summoner);
-            if (recipe == Recipe.COSMOG) WormholesAdvancements.cosmog(summoner);
-            else WormholesAdvancements.summoned(summoner);
+        monitorPower.charges = Math.max(1, monitorPower.batteries);
+        data.monitorPower.put(monitor.asLong(), monitorPower);
+        data.setDirty();
+        Vec3 centre = Vec3.atCenterOf(monitor);
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, centre.x, centre.y, centre.z, 20, 0.3, 0.3, 0.3, 0.1);
+        level.playSound(null, monitor, CHARGED_SOUND, SoundSource.BLOCKS, 1f, 1f);
+        refreshScreen(level, monitor.below());
+    }
+
+    private static void breakMonitor(ServerLevel level, BlockPos monitor) {
+        Direction facing = level.getBlockState(monitor).getValue(FACING);
+        level.setBlockAndUpdate(monitor, CobblemonBlocks.DAMAGED_MONITOR.defaultBlockState().trySetValue(FACING, facing));
+        AnalyserData data = AnalyserData.get(level);
+        if (data.monitorPower.remove(monitor.asLong()) != null) data.setDirty();
+        Vec3 centre = Vec3.atCenterOf(monitor);
+        level.sendParticles(ParticleTypes.EXPLOSION, centre.x, centre.y, centre.z, 1, 0, 0, 0, 0);
+        level.sendParticles(ParticleTypes.LARGE_SMOKE, centre.x, centre.y + 0.3, centre.z, 8, 0.25, 0.2, 0.25, 0.02);
+        level.playSound(null, monitor, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.6f, 1.3f);
+        PENDING_HISSES.add(new PendingHiss(level, monitor, ticks + HISS_DELAY_TICKS));
+    }
+
+    // The fossil machine uses the same monitor and its screens aren't ours to change
+    static void refreshScreen(ServerLevel level, BlockPos analyser) {
+        BlockPos monitor = analyser.above();
+        BlockState monitorState = level.getBlockState(monitor);
+        if (!isMonitor(monitorState) || isRunning(level, monitor)) return;
+        AnalyserData data = AnalyserData.get(level);
+        MonitorScreen current = monitorState.getValue(SCREEN);
+        boolean isOurs = current == MonitorScreen.BLUE_PROGRESS_9 || current.name().startsWith("TM_");
+        if (data.getPower(monitor).charges == 0 && !isOurs) return;
+        MonitorScreen wanted = getIdleScreen(data, analyser);
+        if (current != wanted) level.setBlockAndUpdate(monitor, monitorState.setValue(SCREEN, wanted));
+    }
+
+    private static MonitorScreen getIdleScreen(AnalyserData data, BlockPos analyser) {
+        if (data.getPower(analyser.above()).charges == 0) return MonitorScreen.OFF;
+        return getScreenForType(data.getContents(analyser).getTypeName(), MonitorScreen.TM_ELECTRIC);
+    }
+
+    private static MonitorScreen getScreenForType(String type, MonitorScreen fallback) {
+        String name = "TM_" + type.toUpperCase(Locale.ROOT);
+        return Arrays.stream(MonitorScreen.values()).filter(screen -> screen.name().equals(name)).findFirst().orElse(fallback);
+    }
+
+    public static void tick(MinecraftServer server) {
+        ticks++;
+        PENDING_HISSES.removeIf(hiss -> {
+            if (ticks < hiss.playAt()) return false;
+            hiss.level().playSound(null, hiss.monitor(), SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1f, 1f);
+            return true;
+        });
+        long now = server.overworld().getGameTime();
+        for (ServerLevel level : server.getAllLevels()) {
+            if (server.getTickCount() % 20 == 0) {
+                forgetMissingMachines(level);
+                AnalyserCooldown.endFinished(level, now);
+            }
+            if (server.getTickCount() % 3 == 0) AnalyserCooldown.spawnSmoke(level, now);
+            AnalyserCooldown.clearOldErrors(level, now);
         }
-        level.setBlockAndUpdate(monitorPos, withScreen(monitor, screenFor(type)));
-        level.playSound(null, monitorPos, SoundEvents.BEACON_ACTIVATE, SoundSource.BLOCKS, 1.5f, 1.4f);
-        level.playSound(null, monitorPos, SoundEvent.createVariableRangeEvent(PC_ON), SoundSource.BLOCKS, 1.5f, 0.5f);
-        RUNNING.add(new Running(level, monitorPos, PokemonArrivals.TICKS_UNTIL_CLOSED));
+        RUNNING_MACHINES.removeIf(ItemAnalyser::turnOffWhenDone);
+    }
+
+    private static boolean turnOffWhenDone(RunningMachine running) {
+        if (ticks < running.closesAt()) return false;
+        ServerLevel level = running.level();
+        BlockPos monitor = running.monitor();
+        BlockState monitorState = level.getBlockState(monitor);
+        if (!isMonitor(monitorState)) return true;
+        level.setBlockAndUpdate(monitor, monitorState.setValue(SCREEN, getIdleScreen(AnalyserData.get(level), monitor.below())));
+        level.playSound(null, monitor, CobblemonSounds.PC_OFF, SoundSource.BLOCKS, 1.5f, 0.5f);
+        return true;
+    }
+
+    private static void forgetMissingMachines(ServerLevel level) {
+        AnalyserData data = AnalyserData.get(level);
+        boolean removed = data.monitorPower.keySet().removeIf(key -> {
+            BlockPos monitor = BlockPos.of(key);
+            return level.isLoaded(monitor) && !isMonitor(level.getBlockState(monitor));
+        });
+        if (removed) data.setDirty();
+        for (long key : List.copyOf(data.contents.keySet())) {
+            BlockPos analyser = BlockPos.of(key);
+            if (level.isLoaded(analyser) && !isAnalyser(level, analyser)) dropContents(level, analyser, data);
+        }
     }
 
     public static boolean canBreak(Level level, BlockPos pos) {
         return !isRunning(level, pos) && !isRunning(level, pos.above());
     }
 
-    private static void smash(ServerLevel level, BlockPos pos, BlockState monitor) {
-        BlockState broken = BuiltInRegistries.BLOCK.get(DAMAGED_MONITOR).defaultBlockState();
-        if (broken.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
-            broken = broken.setValue(BlockStateProperties.HORIZONTAL_FACING, monitor.getValue(BlockStateProperties.HORIZONTAL_FACING));
-        }
-        level.setBlockAndUpdate(pos, broken);
-        Store store = Store.of(level);
-        if (store.charged.remove(pos.asLong())) store.setDirty();
-        burnOut(level, pos);
-    }
-
-    private static void burnOut(ServerLevel level, BlockPos monitor) {
-        Vec3 centre = Vec3.atCenterOf(monitor);
-        level.sendParticles(ParticleTypes.EXPLOSION, centre.x, centre.y, centre.z, 1, 0, 0, 0, 0);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, centre.x, centre.y + 0.3, centre.z, 8, 0.25, 0.2, 0.25, 0.02);
-        level.playSound(null, monitor, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.6f, 1.3f);
-        HISSES.add(new Hiss(level, monitor, 12));
-    }
-
-    private static void updateCooldowns(MinecraftServer server) {
-        long now = server.overworld().getGameTime();
-        for (ServerLevel level : server.getAllLevels()) {
-            Store store = Store.of(level);
-            for (Iterator<Map.Entry<Long, Long>> it = store.overheated.entrySet().iterator(); it.hasNext(); ) {
-                Map.Entry<Long, Long> hot = it.next();
-                BlockPos pos = BlockPos.of(hot.getKey());
-                if (!level.isLoaded(pos)) continue;
-                if (now >= hot.getValue()) {
-                    it.remove();
-                    store.setDirty();
-                    refreshScreen(level, pos);
-                }
-                showCooldown(level, pos, store);
-            }
-        }
-    }
-
-    private static void clearOldErrors(MinecraftServer server) {
-        long now = server.overworld().getGameTime();
-        for (ServerLevel level : server.getAllLevels()) {
-            Store store = Store.of(level);
-            for (Iterator<Map.Entry<Long, Long>> it = store.errorUntil.entrySet().iterator(); it.hasNext(); ) {
-                Map.Entry<Long, Long> shown = it.next();
-                BlockPos pos = BlockPos.of(shown.getKey());
-                if (now < shown.getValue() || !level.isLoaded(pos)) continue;
-                it.remove();
-                showCooldown(level, pos, store);
-            }
-        }
-    }
-
-    private static void showCooldown(ServerLevel level, BlockPos pos, Store store) {
-        BlockPos monitorPos = pos.above();
-        List<Display> shown = level.getEntitiesOfClass(Display.class, new AABB(monitorPos),
-                e -> e.getTags().contains(COOLDOWN_TAG));
-        long now = now(level);
-        Long cooledAt = store.overheated.get(pos.asLong());
-        long left = cooledAt == null ? 0 : cooledAt - now;
-        BlockState monitor = level.getBlockState(monitorPos);
-        Long until = store.errorUntil.get(pos.asLong());
-        boolean show = left > 0 && until != null && now < until && is(monitor, MONITOR) && is(level.getBlockState(pos), ANALYZER)
-                && monitor.hasProperty(BlockStateProperties.HORIZONTAL_FACING) && !isRunning(level, monitorPos);
-        if (!show) {
-            shown.forEach(Entity::discard);
-            return;
-        }
-        long seconds = (left + 19) / 20;
-        Component text = Component.literal("Error\n" + seconds / 60 + ":" + String.format("%02d", seconds % 60));
-        if (shown.size() == 2 && shown.stream().anyMatch(e -> e instanceof Display.TextDisplay)) {
-            shown.stream().filter(e -> e instanceof Display.TextDisplay)
-                    .forEach(e -> ((TextDisplayAccessor) e).hyperspace_wormholes$setText(text));
-            return;
-        }
-        shown.forEach(Entity::discard);
-        Direction screen = monitor.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite();
-        Vec3 centre = Vec3.atCenterOf(monitorPos);
-        CompoundTag brightness = new CompoundTag();
-        brightness.putInt("sky", 15);
-        brightness.putInt("block", 15);
-
-        CompoundTag red = displayTag(centre, screen.toYRot(), floats(0, 0, 0, 1), 1f);
-        red.put("brightness", brightness);
-        red.put("item", new ItemStack(ERROR_SCREEN.get()).save(level.registryAccess()));
-        spawn(level, EntityType.ITEM_DISPLAY, red, COOLDOWN_TAG);
-
-        Vec3 at = centre.add(Vec3.atLowerCornerOf(screen.getNormal()).scale(TIMER_OUT))
-                .add(0, SCREEN_MIDDLE - 0.5 - TIMER_MIDDLE * TIMER_SCALE, 0);
-        CompoundTag timer = displayTag(at, screen.toYRot(), floats(0, 0, 0, 1), TIMER_SCALE);
-        timer.put("brightness", brightness);
-        timer.putString("text", Component.Serializer.toJson(text, level.registryAccess()));
-        timer.putInt("background", 0);
-        spawn(level, EntityType.TEXT_DISPLAY, timer, COOLDOWN_TAG);
-    }
-
-    private static CompoundTag displayTag(Vec3 at, float yaw, ListTag leftRotation, float scale) {
-        ListTag pos = new ListTag();
-        pos.add(DoubleTag.valueOf(at.x));
-        pos.add(DoubleTag.valueOf(at.y));
-        pos.add(DoubleTag.valueOf(at.z));
-        CompoundTag transformation = new CompoundTag();
-        transformation.put("left_rotation", leftRotation);
-        transformation.put("right_rotation", floats(0, 0, 0, 1));
-        transformation.put("translation", floats(0, 0, 0));
-        transformation.put("scale", floats(scale, scale, scale));
-        CompoundTag tag = new CompoundTag();
-        tag.put("Pos", pos);
-        tag.put("Rotation", floats(yaw, 0));
-        tag.put("transformation", transformation);
-        return tag;
-    }
-
-    private static ListTag floats(float... values) {
-        ListTag list = new ListTag();
-        for (float v : values) list.add(FloatTag.valueOf(v));
-        return list;
-    }
-
-    private static void spawn(ServerLevel level, EntityType<? extends Display> type, CompoundTag tag, String marker) {
-        Display display = type.create(level);
-        CompoundTag full = new CompoundTag();
-        display.saveWithoutId(full);
-        display.load(full.merge(tag));
-        display.addTag(marker);
-        level.addFreshEntity(display);
-    }
-
-    private static void spawnSmoke(MinecraftServer server) {
-        long now = server.overworld().getGameTime();
-        for (ServerLevel level : server.getAllLevels()) {
-            for (Map.Entry<Long, Long> hot : Store.of(level).overheated.entrySet()) {
-                BlockPos monitor = BlockPos.of(hot.getKey()).above();
-                if (now >= hot.getValue() || !level.isLoaded(monitor)) continue;
-                BlockState state = level.getBlockState(monitor);
-                if (!is(state, MONITOR) && !is(state, DAMAGED_MONITOR)) continue;
-                double x = monitor.getX() + 0.5 + (level.getRandom().nextDouble() - 0.5) * SMOKE_SPREAD;
-                double z = monitor.getZ() + 0.5 + (level.getRandom().nextDouble() - 0.5) * SMOKE_SPREAD;
-                level.sendParticles(ParticleTypes.SMOKE, x, monitor.getY() + 1.02, z, 0, 0, 1, 0, SMOKE_RISE);
-            }
-        }
-    }
-
-    public static void tick(MinecraftServer server) {
-        for (ListIterator<Hiss> it = HISSES.listIterator(); it.hasNext(); ) {
-            Hiss hiss = it.next();
-            if (hiss.in() > 1) {
-                it.set(new Hiss(hiss.level(), hiss.monitor(), hiss.in() - 1));
-                continue;
-            }
-            it.remove();
-            hiss.level().playSound(null, hiss.monitor(), SoundEvents.LAVA_EXTINGUISH, SoundSource.BLOCKS, 1f, 1f);
-        }
-        if (server.getTickCount() % 20 == 0) updateCooldowns(server);
-        if (server.getTickCount() % 3 == 0) spawnSmoke(server);
-        clearOldErrors(server);
-        for (ListIterator<Running> it = RUNNING.listIterator(); it.hasNext(); ) {
-            Running running = it.next();
-            if (running.closesIn() > 1) {
-                it.set(new Running(running.level(), running.monitor(), running.closesIn() - 1));
-                continue;
-            }
-            it.remove();
-            ServerLevel level = running.level();
-            BlockState monitor = level.getBlockState(running.monitor());
-            if (!is(monitor, MONITOR)) continue;
-            level.setBlockAndUpdate(running.monitor(), withScreen(monitor, MonitorBlock.MonitorScreen.OFF));
-            level.playSound(null, running.monitor(), SoundEvent.createVariableRangeEvent(PC_OFF), SoundSource.BLOCKS, 1.5f, 0.5f);
-        }
-    }
-
-    private static MonitorBlock.MonitorScreen screenFor(String type) {
-        try {
-            return MonitorBlock.MonitorScreen.valueOf("TM_" + type.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return READY_SCREEN;
-        }
-    }
-
-    private static BlockState withScreen(BlockState monitor, MonitorBlock.MonitorScreen screen) {
-        return monitor.hasProperty(MonitorBlock.Companion.getSCREEN())
-                ? monitor.setValue(MonitorBlock.Companion.getSCREEN(), screen) : monitor;
-    }
-
-    private static @Nullable Vec3 landing(ServerLevel level, BlockPos spot, Direction behind, PokemonEntity entity, float yaw) {
-        Direction side = behind.getClockWise();
-        for (int back : new int[] {0, 1, -1, 2, 3}) {
-            for (int across : new int[] {0, 2, -2, 4, -4}) {
-                BlockPos at = spot.relative(behind, back).relative(side, across);
-                Vec3 feet = WormholeDestinations.groundBelow(level, Vec3.atBottomCenterOf(at.above(MAX_RISE)));
-                if (Math.abs(feet.y - spot.getY()) > MAX_RISE) continue;
-                entity.moveTo(feet.x, feet.y, feet.z, yaw, 0f);
-                AABB body = entity.getBoundingBox();
-                if (level.getBlockCollisions(entity, body).iterator().hasNext() || level.containsAnyLiquid(body)) continue;
-                if (PokemonArrivals.portalClear(level, feet.add(0, entity.getBbHeight() + 0.4, 0))) return feet;
-            }
-        }
-        return null;
-    }
-
     public static void onBroken(Level level, BlockPos pos, BlockState state) {
         if (!(level instanceof ServerLevel server)) return;
-        Store store = Store.of(server);
-        if (is(state, MONITOR) && store.charged.remove(pos.asLong())) store.setDirty();
-        if (!is(state, ANALYZER)) return;
-        Loaded loaded = store.devices.remove(pos.asLong());
-        if (loaded == null) return;
-        store.setDirty();
-        if (!loaded.core.isEmpty()) Block.popResource(level, pos, loaded.core.copy());
-        if (!loaded.partner.isEmpty()) Block.popResource(level, pos, loaded.partner.copy());
-        showContents(server, pos, null);
+        AnalyserData data = AnalyserData.get(server);
+        if (isMonitor(state) && data.monitorPower.remove(pos.asLong()) != null) data.setDirty();
+        if (state.is(CobblemonBlocks.FOSSIL_ANALYZER)) dropContents(server, pos, data);
     }
 
-    private static boolean is(BlockState state, ResourceLocation block) {
-        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).equals(block);
+    private static void dropContents(ServerLevel level, BlockPos analyser, AnalyserData data) {
+        Block.popResource(level, analyser, data.getContents(analyser).core);
+        Block.popResource(level, analyser, data.getContents(analyser).partner);
+        data.contents.remove(analyser.asLong());
+        data.setDirty();
+        AnalyserDisplays.removeContents(level, analyser);
     }
 
-    private static String typeOf(Item gem) {
-        String path = BuiltInRegistries.ITEM.getKey(gem).getPath();
-        return path.endsWith("_gem") ? path.substring(0, path.length() - 4) : path;
+    static boolean isRunning(Level level, BlockPos monitor) {
+        return RUNNING_MACHINES.stream().anyMatch(running -> running.level() == level && running.monitor().equals(monitor));
     }
 
-    private static final class Loaded {
-        ItemStack core = ItemStack.EMPTY;
-        ItemStack partner = ItemStack.EMPTY;
-        boolean partnerLast;
-
-        @Nullable Recipe recipe() {
-            return core.isEmpty() || partner.isEmpty() ? null : recipeFor(core, partner);
-        }
-    }
-
-    private static final class Store extends SavedData {
-        private static final SavedData.Factory<Store> FACTORY = new SavedData.Factory<>(Store::new, Store::load, null);
-        final Map<Long, Loaded> devices = new HashMap<>();
-        final Map<Long, Long> overheated = new HashMap<>();
-        final Map<Long, Long> errorUntil = new HashMap<>();
-        final Set<Long> charged = new HashSet<>();
-
-        static Store of(ServerLevel level) {
-            return level.getDataStorage().computeIfAbsent(FACTORY, "hyperspace_wormholes_cloning");
-        }
-
-        static Store load(CompoundTag tag, HolderLookup.Provider registries) {
-            Store store = new Store();
-            for (Tag t : tag.getList("Devices", Tag.TAG_COMPOUND)) {
-                CompoundTag device = (CompoundTag) t;
-                Loaded loaded = new Loaded();
-                if (device.contains("Core")) loaded.core = ItemStack.parseOptional(registries, device.getCompound("Core"));
-                if (device.contains("Partner")) loaded.partner = ItemStack.parseOptional(registries, device.getCompound("Partner"));
-                if (device.contains("Gem")) {
-                    ResourceLocation gem = ResourceLocation.tryParse(device.getString("Gem"));
-                    if (gem != null) loaded.core = new ItemStack(BuiltInRegistries.ITEM.get(gem));
-                }
-                loaded.partnerLast = device.getBoolean("PartnerLast");
-                store.devices.put(device.getLong("Pos"), loaded);
-            }
-            for (Tag t : tag.getList("Overheated", Tag.TAG_COMPOUND)) {
-                CompoundTag hot = (CompoundTag) t;
-                store.overheated.put(hot.getLong("Pos"), hot.getLong("Until"));
-            }
-            for (long pos : tag.getLongArray("Charged")) store.charged.add(pos);
-            return store;
-        }
-
-        @Override
-        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
-            ListTag list = new ListTag();
-            devices.forEach((pos, loaded) -> {
-                if (loaded.core.isEmpty() && loaded.partner.isEmpty()) return;
-                CompoundTag device = new CompoundTag();
-                device.putLong("Pos", pos);
-                if (!loaded.core.isEmpty()) device.put("Core", loaded.core.save(registries));
-                if (!loaded.partner.isEmpty()) device.put("Partner", loaded.partner.save(registries));
-                device.putBoolean("PartnerLast", loaded.partnerLast);
-                list.add(device);
-            });
-            tag.put("Devices", list);
-            ListTag hot = new ListTag();
-            overheated.forEach((pos, until) -> {
-                CompoundTag device = new CompoundTag();
-                device.putLong("Pos", pos);
-                device.putLong("Until", until);
-                hot.add(device);
-            });
-            tag.put("Overheated", hot);
-            tag.putLongArray("Charged", new ArrayList<>(charged));
-            return tag;
-        }
+    private static void playFailSound(ServerLevel level, BlockPos pos) {
+        level.playSound(null, pos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 0.6f, 1.2f);
     }
 }

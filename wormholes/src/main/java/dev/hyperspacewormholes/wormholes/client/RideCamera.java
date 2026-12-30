@@ -2,92 +2,94 @@ package dev.hyperspacewormholes.wormholes.client;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.ride.RideLegend;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
-/** The camera used while riding through an Ultra Wormhole. */
 public final class RideCamera {
     private static final float FOV = 95f;
-    private static final float DISTANCE = 11f;
-    private static final float FUSED_DISTANCE = 13f;
-    private static final float PIVOT = 0.6f;
-    private static final float GAME_BACK = 1250f;
-    private static final float GAME_UP = 430f;
-    private static final float GAME_AIM_AHEAD = 1000f;
-    private static final float GAME_AIM_UP = 100f;
+    private static final float DISTANCE = 11f, FUSED_DISTANCE = 13f;
+    private static final float PIVOT_HEIGHT = 0.6f;
     private static final float OPENING_HEIGHT = 13.6f;
-    private static final float LUNALA_ANCHOR = -40f;
-    private static final float SOLGALEO_ANCHOR = -110f;
+    // Straight from the games, in their own units
+    private static final float GAME_BACK = 1250f, GAME_UP = 430f;
+    private static final float GAME_AIM_AHEAD = 1000f, GAME_AIM_UP = 100f;
+    private static final float LUNALA_ANCHOR = -40f, SOLGALEO_ANCHOR = -110f;
 
     public record View(Vec3 eye, float yaw, float pitch) {}
 
-    private RideCamera() {}
-
-    public static float blocksPerGameUnit(Entity body) {
-        float size = fused(body) ? FUSED_DISTANCE / DISTANCE : 1f;
-        return OPENING_HEIGHT / (2f * tan(RideOpening.FOV) * GAME_BACK) * size;
+    public static float getBlocksPerGameUnit(Entity body) {
+        return OPENING_HEIGHT / (2f * tan(RideOpening.FOV) * GAME_BACK) * (getDistance(body) / DISTANCE);
     }
 
     private static float tan(float fov) {
         return (float) Math.tan(Math.toRadians(fov / 2));
     }
 
-    public static boolean fused(@Nullable Entity body) {
-        return body instanceof PokemonEntity mount && (mount.getPokemon().getAspects().contains("dusk-fusion")
-                || mount.getPokemon().getAspects().contains("dawn-fusion"));
+    public static boolean isFused(@Nullable Entity body) {
+        if (!(body instanceof PokemonEntity mount)) return false;
+        Set<String> aspects = mount.getPokemon().getAspects();
+        return aspects.contains("dusk-fusion") || aspects.contains("dawn-fusion");
     }
 
-    private static float distance(@Nullable Entity body) {
-        return fused(body) ? FUSED_DISTANCE : DISTANCE;
+    private static float getDistance(@Nullable Entity body) {
+        return isFused(body) ? FUSED_DISTANCE : DISTANCE;
     }
 
-    static float distance() {
-        LocalPlayer player = Minecraft.getInstance().player;
-        return distance(player == null ? null : player.getVehicle());
+    static float getDistance() {
+        return getDistance(Minecraft.getInstance().player.getVehicle());
     }
 
-    static float above(float further) {
-        LocalPlayer player = Minecraft.getInstance().player;
-        float height = player == null || player.getVehicle() == null ? 0f : player.getVehicle().getBbHeight();
-        return distance() * (GAME_UP / GAME_BACK - further * (GAME_UP - GAME_AIM_UP) / (GAME_BACK + GAME_AIM_AHEAD))
-                + (PIVOT - 0.5f) * height;
+    static float getHeight(float further) {
+        Entity mount = Minecraft.getInstance().player.getVehicle();
+        float mountHeight = mount == null ? 0f : mount.getBbHeight();
+        float drop = further * (GAME_UP - GAME_AIM_UP) / (GAME_BACK + GAME_AIM_AHEAD);
+        return getDistance() * (GAME_UP / GAME_BACK - drop) + (PIVOT_HEIGHT - 0.5f) * mountHeight;
     }
 
-    public static float fov(float partialTick) {
-        float toRide = RideOpening.toRide(partialTick);
-        if (toRide >= 1f) return FOV;
-        return (float) Math.toDegrees(2 * Math.atan(exponentialLerp(toRide, tan(RideOpening.FOV), tan(FOV))));
+    public static float getFov(float partialTick) {
+        float rideBlend = RideOpening.getRideBlend(partialTick);
+        if (rideBlend >= 1f) return FOV;
+        return (float) Math.toDegrees(2 * Math.atan(exponentialLerp(rideBlend, tan(RideOpening.FOV), tan(FOV))));
     }
 
-    public static View view(Entity body, float partialTick) {
-        Vec3 at = body.getPosition(partialTick);
-        float distance = distance(body);
+    public static View getView(Entity body, float partialTick) {
+        Vec3 pos = body.getPosition(partialTick);
+        float distance = getDistance(body);
         float lift = distance * GAME_UP / GAME_BACK;
-        double pivot = body.getBbHeight() * PIVOT;
+        double pivot = body.getBbHeight() * PIVOT_HEIGHT;
         float pitch = (float) Math.toDegrees(Math.atan2(GAME_UP - GAME_AIM_UP, GAME_BACK + GAME_AIM_AHEAD));
-        float toRide = RideOpening.toRide(partialTick);
-        if (toRide >= 1f) {
-            return new View(at.add(0, pivot, 0).add(WarpEntryCamera.offset(partialTick)).add(0, lift, -distance), 0f, pitch);
+        float rideBlend = RideOpening.getRideBlend(partialTick);
+        if (rideBlend >= 1f) {
+            Vec3 eye = pos.add(0, pivot, 0).add(WarpEntryCamera.getOffset(partialTick)).add(0, lift, -distance);
+            return new View(eye, 0f, pitch);
         }
-        boolean solgaleo = RideClient.mount() == RideLegend.SOLGALEO;
-        float unit = blocksPerGameUnit(body);
-        float[] shot = RideOpening.camera(RideOpening.frame(partialTick), solgaleo);
-        double dx = shot[3] - shot[0], dy = shot[4] - shot[1], dz = shot[5] - shot[2];
+
+        boolean isSolgaleo = RideClient.getMount() == RideLegend.SOLGALEO;
+        float unit = getBlocksPerGameUnit(body);
+        RideOpening.Shot shot = RideOpening.getShot(RideOpening.getFrame(partialTick), isSolgaleo);
+        float shotX = shot.camera().x;
+        float shotY = shot.camera().y;
+        float shotZ = shot.camera().z;
+        double dx = shot.lookAt().x - shotX;
+        double dy = shot.lookAt().y - shotY;
+        double dz = shot.lookAt().z - shotZ;
         float shotYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float shotPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
-        double anchor = body.getBbHeight() * 0.5 + (solgaleo ? SOLGALEO_ANCHOR : LUNALA_ANCHOR) * unit;
-        if (toRide <= 0f) {
-            return new View(at.add(shot[0] * unit, anchor + shot[1] * unit, shot[2] * unit), shotYaw, shotPitch);
+        double anchor = body.getBbHeight() * 0.5 + (isSolgaleo ? SOLGALEO_ANCHOR : LUNALA_ANCHOR) * unit;
+        if (rideBlend <= 0f) {
+            return new View(pos.add(shotX * unit, anchor + shotY * unit, shotZ * unit), shotYaw, shotPitch);
         }
-        float back = exponentialLerp(toRide, -shot[2] * unit, distance);
-        float x = Mth.lerp(toRide, shot[0] / -shot[2], 0f) * back;
-        float y = Mth.lerp(toRide, shot[1] / -shot[2], lift / distance) * back;
-        return new View(at.add(x, Mth.lerp(toRide, anchor, pivot) + y, -back), Mth.lerp(toRide, shotYaw, 0f),
-                Mth.lerp(toRide, shotPitch, pitch));
+
+        // Blending the positions would make the mount slide around on screen
+        float back = exponentialLerp(rideBlend, -shotZ * unit, distance);
+        float x = Mth.lerp(rideBlend, shotX / -shotZ, 0f) * back;
+        float y = Mth.lerp(rideBlend, shotY / -shotZ, lift / distance) * back;
+        Vec3 eye = pos.add(x, Mth.lerp(rideBlend, anchor, pivot) + y, -back);
+        return new View(eye, Mth.lerp(rideBlend, shotYaw, 0f), Mth.lerp(rideBlend, shotPitch, pitch));
     }
 
     private static float exponentialLerp(float t, float from, float to) {

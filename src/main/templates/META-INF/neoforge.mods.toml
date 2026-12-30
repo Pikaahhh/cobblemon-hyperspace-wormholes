@@ -9,16 +9,18 @@ version = "${version}"
 displayName = "Cobblemon: Hyperspace & Wormholes"
 authors = "Pikaahhh"
 logoFile = "assets/hyperspace_wormholes/icon.png"
+displayURL = "https://modrinth.com/mod/cobblemon-hyperspace-wormholes"
+credits = "Cobblemon (Golden Poke Ball texture), Pokemon Showdown (Megalo Neuroforce damage code), and Nintendo, Creatures and GAME FREAK for the music, cries, sound effects and Ultra Space maps. The full list is in CREDITS.md inside the mod's file."
 description = '''
-Hyperspace: the Mega Dimension from Pokemon Legends: ZA, with donut making, hyperspace based on your world and a new way to obtain legendary Pokemon. Wormholes: the Ultra Warp Ride from Pokemon Ultra Sun & Ultra Moon; open a wormhole, fly into it on Solgaleo, Lunala or Necrozma, and race through Ultra Space past wormholes of varying rarity.
+Adds Hyperspace from Pokemon Legends: Z-A and the Ultra Warp Ride from Pokemon Ultra Sun & Ultra Moon.
+
+Make donuts for Hoopa to open Spatial Distortions, or fly through Ultra Space on Solgaleo, Lunala or Necrozma to visit the homes of different Ultra Beasts.
 '''
 
 [[mixins]]
 config = "hyperspace_wormholes.hyperspace.mixins.json"
 [[mixins]]
 config = "hyperspace_wormholes.cobblenav.mixins.json"
-[[mixins]]
-config = "hyperspace_wormholes.rustlingspots.mixins.json"
 [[mixins]]
 config = "hyperspace_wormholes.wormholes.mixins.json"
 [[mixins]]

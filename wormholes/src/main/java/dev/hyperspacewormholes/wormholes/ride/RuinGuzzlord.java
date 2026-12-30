@@ -3,155 +3,119 @@ package dev.hyperspacewormholes.wormholes.ride;
 import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import com.cobblemon.mod.common.pokemon.Pokemon;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import kotlin.Unit;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
+import java.util.*;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-/** The Ultra Ruin's Guzzlord, which eats until a player comes close or a battle starts. */
 public final class RuinGuzzlord {
-    private static final String EATING = "hyperspace_eating", TURNING = "hyperspace_turning", ROARING = "hyperspace_roaring";
-    private static final Set<String> STAGES = Set.of(EATING, TURNING, ROARING);
-    private static final String ROAR = "q.bedrock_primary('guzzlord_roar', 'roar', q.curve('symmetrical'))";
-    private static final double WAKE_RANGE = 15, WAKE_HEIGHT = 6;
-    private static final int TURN_TICKS = 26, STAND_TICK = 20, ROAR_TICK = 29, CRY_TICK = ROAR_TICK + 16;
+    private static final String EATING = "hyperspace_eating";
+    private static final String TURNING = "hyperspace_turning";
+    private static final String ROARING = "hyperspace_roaring";
+    private static final Set<String> STAGE_ASPECTS = Set.of(EATING, TURNING, ROARING);
+    private static final String ROAR_ANIMATION = "q.bedrock_primary('guzzlord_roar', 'roar', q.curve('symmetrical'))";
+    private static final double WAKE_RANGE = 15;
+    private static final double WAKE_HEIGHT = 6;
+    private static final int TURN_TICKS = 26;
+    private static final int STAND_TICK = 20;
+    private static final int ROAR_TICK = 29;
+    private static final int CRY_TICK = ROAR_TICK + 16;
     private static final int DONE_TICK = ROAR_TICK + 49;
+    private static final Map<PokemonEntity, Meal> MEALS = new HashMap<>();
 
     private static final class Meal {
         int age = -1;
-        float startYaw, turned;
+        float startYaw;
+        float turnedYaw;
     }
-
-    private static final Map<PokemonEntity, Meal> MEALS = new HashMap<>();
-
-    private RuinGuzzlord() {}
 
     public static void register() {
         CobblemonEvents.THROWN_POKEBALL_HIT.subscribe(Priority.HIGHEST, event -> {
             if (isBusy(event.getPokemon())) event.cancel();
-            return Unit.INSTANCE;
         });
         CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.HIGHEST, event -> {
-            setStage(event.getPokemon(), null);
-            return Unit.INSTANCE;
+            StaticPokemon.swapAspects(event.getPokemon(), STAGE_ASPECTS, Set.of());
         });
-        Wormholes.onEntityLoad(RuinGuzzlord::onLoad);
-        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> tick(event.getServer()));
+        Wormholes.onEntityLoad((entity, level) -> {
+            if (!(entity instanceof PokemonEntity pokemon) || !shouldEat(pokemon) || !isBusy(pokemon)) return;
+            if (pokemon.getPokemon().getForcedAspects().contains(EATING)) {
+                startEating(pokemon);
+                StaticPokemon.setSpawnYaw(pokemon, pokemon.getYRot());
+                MEALS.putIfAbsent(pokemon, new Meal());
+            } else {
+                stopEating(pokemon);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) ->
+                MEALS.entrySet().removeIf(meal -> tickUntilDone(meal.getKey(), meal.getValue())));
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> MEALS.clear());
     }
 
-    static boolean eats(Level level, PokemonEntity entity) {
-        return level.dimension() == Wormholes.ULTRA_RUIN
-                && entity.getPokemon().getSpecies().getResourceIdentifier().getPath().equals("guzzlord");
+    static boolean shouldEat(PokemonEntity entity) {
+        return entity.level().dimension() == Wormholes.ULTRA_RUIN && StaticPokemon.isSpecies(entity, "guzzlord");
     }
 
-    static void eat(PokemonEntity entity) {
+    static void startEating(PokemonEntity entity) {
         setStage(entity, EATING);
     }
 
-    static boolean isRuinGuzzlord(Entity entity) {
-        return entity instanceof PokemonEntity pokemon && eats(entity.level(), pokemon) && WormholeDestinations.staysPut(entity);
+    private static void setStage(PokemonEntity entity, String stage) {
+        StaticPokemon.swapAspects(entity, STAGE_ASPECTS, Set.of(stage));
     }
 
-    public static boolean turns(PokemonEntity entity) {
+    static boolean isRuinGuzzlord(Entity entity) {
+        return entity instanceof PokemonEntity pokemon && shouldEat(pokemon) && WormholeDestinations.staysPut(entity);
+    }
+
+    public static boolean isTurning(PokemonEntity entity) {
         Set<String> aspects = entity.getEntityData().get(PokemonEntity.getASPECTS());
         return aspects.contains(TURNING) || aspects.contains(ROARING);
     }
 
     private static boolean isBusy(PokemonEntity entity) {
-        return entity.getPokemon().getForcedAspects().stream().anyMatch(STAGES::contains);
+        return !Collections.disjoint(entity.getPokemon().getForcedAspects(), STAGE_ASPECTS);
     }
 
-    private static void setStage(PokemonEntity entity, @Nullable String stage) {
-        setStage(entity.getPokemon(), stage);
-        entity.getEntityData().set(PokemonEntity.getASPECTS(), entity.getPokemon().getAspects());
-    }
-
-    private static void setStage(Pokemon pokemon, @Nullable String stage) {
-        Set<String> forced = new HashSet<>(pokemon.getForcedAspects());
-        boolean changed = forced.removeAll(STAGES);
-        if (stage != null) changed |= forced.add(stage);
-        if (!changed) return;
-        pokemon.setForcedAspects(forced);
-        pokemon.updateAspects();
-    }
-
-    private static void onLoad(Entity entity, ServerLevel level) {
-        if (!(entity instanceof PokemonEntity pokemon) || !eats(level, pokemon) || !isBusy(pokemon)) return;
-        if (!pokemon.getPokemon().getForcedAspects().contains(EATING)) {
-            calm(pokemon);
-            return;
+    private static boolean tickUntilDone(PokemonEntity pokemon, Meal meal) {
+        if (!pokemon.isAlive() || !isBusy(pokemon)) return true;
+        Player player = OwnEncounters.getNearestPlayer(pokemon, pokemon.position(), -1);
+        if (meal.age < 0) {
+            boolean isNear = player != null && Math.abs(player.getY() - pokemon.getY()) < WAKE_HEIGHT
+                    && pokemon.getBoundingBox().distanceToSqr(player.position()) < WAKE_RANGE * WAKE_RANGE;
+            if (!isNear && !pokemon.isBattling() && pokemon.hurtTime == 0) return false;
+            meal.startYaw = pokemon.getYRot();
+            setStage(pokemon, TURNING);
         }
-        setStage(pokemon, EATING);
-        face(pokemon, pokemon.getYRot());
-        MEALS.putIfAbsent(pokemon, new Meal());
-    }
 
-    private static void tick(MinecraftServer server) {
-        for (Iterator<Map.Entry<PokemonEntity, Meal>> it = MEALS.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<PokemonEntity, Meal> entry = it.next();
-            PokemonEntity pokemon = entry.getKey();
-            Meal meal = entry.getValue();
-            if (!pokemon.isAlive() || !isBusy(pokemon) || !(pokemon.level() instanceof ServerLevel level)) {
-                it.remove();
-                continue;
+        meal.age++;
+        if (meal.age <= TURN_TICKS) {
+            if (player != null) {
+                float yaw = WildsShadows.getYawTo(pokemon.position(), player.position());
+                meal.turnedYaw = getTurnTowards(meal, yaw);
             }
-            Player player = OwnEncounters.nearest(pokemon, level, pokemon.position(), -1);
-            if (meal.age < 0) {
-                if (!isNear(pokemon, player) && !pokemon.isBattling() && pokemon.hurtTime == 0) continue;
-                meal.startYaw = pokemon.getYRot();
-                setStage(pokemon, TURNING);
-            }
-            meal.age++;
-            if (meal.age <= TURN_TICKS) turn(pokemon, meal, player);
-            if (meal.age == STAND_TICK) setStage(pokemon, ROARING);
-            if (meal.age == ROAR_TICK) pokemon.playAnimation(ROAR, List.of());
-            if (meal.age == CRY_TICK) WormholeSounds.cry(pokemon);
-            if (meal.age < DONE_TICK) continue;
-            calm(pokemon);
-            it.remove();
+            float progress = meal.age / (float) TURN_TICKS;
+            float yaw = meal.startYaw + meal.turnedYaw * progress * progress * (3 - 2 * progress);
+            StaticPokemon.setSpawnYaw(pokemon, Mth.wrapDegrees(yaw));
         }
+        if (meal.age == STAND_TICK) setStage(pokemon, ROARING);
+        if (meal.age == ROAR_TICK) pokemon.playAnimation(ROAR_ANIMATION, List.of());
+        if (meal.age == CRY_TICK) WormholeSounds.playCry(pokemon);
+        if (meal.age < DONE_TICK) return false;
+        stopEating(pokemon);
+        return true;
     }
 
-    private static boolean isNear(PokemonEntity entity, @Nullable Player player) {
-        return player != null && Math.abs(player.getY() - entity.getY()) < WAKE_HEIGHT
-                && entity.getBoundingBox().distanceToSqr(player.position()) < WAKE_RANGE * WAKE_RANGE;
+    private static float getTurnTowards(Meal meal, float yaw) {
+        return meal.turnedYaw + Mth.wrapDegrees(yaw - meal.startYaw - meal.turnedYaw);
     }
 
-    private static void turn(PokemonEntity entity, Meal meal, @Nullable Player player) {
-        if (player != null) {
-            meal.turned += Mth.wrapDegrees(WildsShadows.facing(entity.position(), player.position()) - meal.startYaw - meal.turned);
-        }
-        float t = meal.age / (float) TURN_TICKS;
-        face(entity, Mth.wrapDegrees(meal.startYaw + meal.turned * t * t * (3 - 2 * t)));
-    }
-
-    private static void face(PokemonEntity entity, float yaw) {
-        entity.setYRot(yaw);
-        entity.setYBodyRot(yaw);
-        entity.setYHeadRot(yaw);
-        entity.getEntityData().set(PokemonEntity.getSPAWN_DIRECTION(), Mth.wrapDegrees(yaw));
-    }
-
-    private static void calm(PokemonEntity entity) {
-        setStage(entity, null);
-        face(entity, entity.getYRot());
+    private static void stopEating(PokemonEntity entity) {
+        StaticPokemon.swapAspects(entity, STAGE_ASPECTS, Set.of());
+        StaticPokemon.setSpawnYaw(entity, entity.getYRot());
         entity.setNoAi(false);
     }
 }

@@ -5,62 +5,44 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.hyperspace.HyperspaceMusic;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
-import net.minecraft.Util;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
-import net.minecraft.client.resources.sounds.Sound;
-import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.client.sounds.AudioStream;
-import net.minecraft.client.sounds.JOrbisAudioStream;
-import net.minecraft.client.sounds.LoopingAudioStream;
-import net.minecraft.client.sounds.SoundBufferLibrary;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.sounds.Music;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.Entity;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import org.jetbrains.annotations.Nullable;
-
-import javax.sound.sampled.AudioFormat;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
+import java.util.concurrent.*;
+import javax.sound.sampled.AudioFormat;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.*;
+import net.minecraft.client.sounds.*;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.sounds.*;
+import net.neoforged.fml.ModList;
+import org.jetbrains.annotations.Nullable;
 
-/** Plays the Ultra worlds' music and fades between them. */
-public final class UltraWorldMusic extends AbstractTickableSoundInstance {
-    private static final String INTRO = "_intro.ogg";
+public final class UltraWorldMusic extends LoopingSound {
+    private static final int HOLD_TICKS = 20;
+    private static final int FIGHT_HOLD_TICKS = 200;
     private static final int RETRY_TICKS = 40;
-    private static final float FADE_PER_TICK = 0.025f, ARRIVE_PER_TICK = 0.05f;
-    private static final int AFTER_HOLD = 20, FIGHT_HOLD = 200;
-    private static final double FIGHT_RANGE = 64;
-    private static final Set<String> FUSED = Set.of("dusk-fusion", "dawn-fusion", "ultra-fusion");
+    private static final float FADE_PER_TICK = 0.025f;
+    private static final float ARRIVAL_FADE_PER_TICK = 0.05f;
     private static @Nullable UltraWorldMusic current;
-    private static int retryTicks, ticksSinceHold = Integer.MAX_VALUE;
+    private static int retryTicks;
+    private static int ticksSinceHold = Integer.MAX_VALUE;
     private static @Nullable Method reactiveHold;
-    private static boolean reactiveLooked;
+    private static boolean lookedForReactive;
 
-    private final float rise;
+    private final float fadeInPerTick;
     private boolean fading;
 
-    private UltraWorldMusic(SoundEvent theme, boolean fadeIn, float rise) {
-        super(theme, SoundSource.MUSIC, RandomSource.create());
-        this.looping = true;
-        this.relative = true;
-        this.attenuation = SoundInstance.Attenuation.NONE;
-        if (fadeIn) this.volume = 0;
-        this.rise = rise;
+    private UltraWorldMusic(SoundEvent theme, boolean fadeIn, float fadeInPerTick) {
+        super(theme, SoundSource.MUSIC);
+        if (fadeIn) volume = 0;
+        this.fadeInPerTick = fadeInPerTick;
     }
 
     public static void register() {
-        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> update(Minecraft.getInstance()));
+        WormholesClient.onTick(UltraWorldMusic::update);
     }
 
     public static boolean isPlaying() {
@@ -71,82 +53,69 @@ public final class UltraWorldMusic extends AbstractTickableSoundInstance {
         return isPlaying() && !current.fading;
     }
 
-    public static @Nullable UltraWorldMusic current() {
+    public static @Nullable UltraWorldMusic getCurrent() {
         return current;
     }
 
     private static void update(Minecraft mc) {
         if (retryTicks > 0) retryTicks--;
-        if (mc.player == null || mc.level == null) {
-            ticksSinceHold = Integer.MAX_VALUE;
-        } else if (battleSong(mc) || Cinematics.isShowing() || NecrozmaWeakened.holdsDown()) {
-            ticksSinceHold = 0;
-        } else if (ticksSinceHold < Integer.MAX_VALUE) {
-            ticksSinceHold++;
-        }
-        boolean held = ticksSinceHold < AFTER_HOLD || ticksSinceHold < FIGHT_HOLD && fusedNecrozmaNear(mc);
+        if (mc.player == null) ticksSinceHold = Integer.MAX_VALUE;
+        else if (hasSomethingElseOn(mc)) ticksSinceHold = 0;
+        else if (ticksSinceHold < Integer.MAX_VALUE) ticksSinceHold++;
+        boolean held = ticksSinceHold < HOLD_TICKS || ticksSinceHold < FIGHT_HOLD_TICKS && isFusedNecrozmaNearby(mc);
         if (held && current != null) {
             mc.getSoundManager().stop(current);
             current = null;
         }
-        boolean silent = mc.player == null || mc.level == null || UltraWormholeMusic.isPlayingForRide() || held;
-        SoundEvent theme = silent ? null : themeAt(mc);
-        if (current != null && !mc.getSoundManager().isActive(current)) current = null;
+        if (!isPlaying()) current = null;
+
+        boolean silent = mc.player == null || UltraWormholeMusic.isPlayingForRide() || held;
+        SoundEvent theme = silent ? SoundEvents.EMPTY : getTheme(mc);
         if (current != null) {
-            current.fading = theme == null || !theme.getLocation().equals(current.getLocation());
+            current.fading = !theme.getLocation().equals(current.getLocation());
             return;
         }
-        if (theme == null || retryTicks > 0) return;
+        if (theme != SoundEvents.EMPTY && retryTicks <= 0) start(mc, theme);
+    }
+
+    private static boolean hasSomethingElseOn(Minecraft mc) {
+        return mc.getSoundManager().isActive(BattleMusicController.INSTANCE.getMusic()) || Cinematics.isShowing()
+                || NecrozmaWeakened.isAnyDefeated();
+    }
+
+    private static void start(Minecraft mc, SoundEvent theme) {
         retryTicks = RETRY_TICKS;
         mc.getMusicManager().stopPlaying();
         boolean wasHeld = ticksSinceHold < Integer.MAX_VALUE;
-        if (wasHeld) {
-            Wormholes.LOGGER.debug("[music] {} fades back in {} ticks after the last hold", theme.getLocation(), ticksSinceHold);
-        }
         boolean arriving = UltraWormholeMusic.isPlaying();
-        current = new UltraWorldMusic(theme, arriving || wasHeld, arriving ? ARRIVE_PER_TICK : FADE_PER_TICK);
+        if (wasHeld) Wormholes.LOGGER.debug("[music] {} fades back in {} ticks after the last hold", theme.getLocation(), ticksSinceHold);
+        current = new UltraWorldMusic(theme, arriving || wasHeld, arriving ? ARRIVAL_FADE_PER_TICK : FADE_PER_TICK);
         ticksSinceHold = Integer.MAX_VALUE;
         mc.getSoundManager().play(current);
         holdReactiveMusic(current);
     }
 
-    private static boolean fusedNecrozmaNear(Minecraft mc) {
-        for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(FIGHT_RANGE))) {
-            if (entity instanceof PokemonEntity pokemon && pokemon.getOwner() == null
-                    && pokemon.getEntityData().get(PokemonEntity.getASPECTS()).stream().anyMatch(FUSED::contains)) return true;
-        }
-        return false;
-    }
-
-    private static boolean battleSong(Minecraft mc) {
-        return mc.getSoundManager().isActive(BattleMusicController.INSTANCE.getMusic());
+    private static boolean isFusedNecrozmaNearby(Minecraft mc) {
+        return !mc.level.getEntitiesOfClass(PokemonEntity.class, mc.player.getBoundingBox().inflate(64),
+                pokemon -> pokemon.getOwner() == null && NecrozmaWeakened.isFused(pokemon)).isEmpty();
     }
 
     public static boolean keepsThemeOver(SoundInstance battleMusic) {
         Minecraft mc = Minecraft.getInstance();
         return mc.player != null && mc.level != null && !UltraWormholeMusic.isPlayingForRide()
-                && !HyperspaceMusic.hasSong(battleMusic) && themeAt(mc) != null;
+                && !HyperspaceMusic.hasSong(battleMusic) && getTheme(mc) != SoundEvents.EMPTY;
     }
 
-    private static @Nullable SoundEvent themeAt(Minecraft mc) {
-        Music music = mc.level.getBiome(mc.player.blockPosition()).value().getBackgroundMusic().orElse(null);
-        if (music == null) return null;
-        SoundEvent theme = music.getEvent().value();
-        return theme.getLocation().getNamespace().equals(Wormholes.MOD_ID) ? theme : null;
+    private static SoundEvent getTheme(Minecraft mc) {
+        return mc.level.getBiome(mc.player.blockPosition()).value().getBackgroundMusic()
+                .map(music -> music.getEvent().value())
+                .filter(theme -> theme.getLocation().getNamespace().equals(Wormholes.MOD_ID))
+                .orElse(SoundEvents.EMPTY);
     }
 
+    // Reactive Music plays its own songs over ours unless it's told to wait
     public static void holdReactiveMusic(SoundInstance sound) {
-        if (!reactiveLooked) {
-            reactiveLooked = true;
-            if (ModList.get().isLoaded("reactivemusic")) {
-                try {
-                    reactiveHold = Class.forName("circuitlord.reactivemusic.ReactiveMusic")
-                            .getMethod("trackSoundMuteMusic", SoundInstance.class, boolean.class);
-                } catch (ReflectiveOperationException | RuntimeException e) {
-                    Wormholes.LOGGER.warn("Couldn't find Reactive Music's music hold", e);
-                }
-            }
-        }
+        if (!lookedForReactive) findReactiveHold();
         if (reactiveHold == null) return;
         try {
             reactiveHold.invoke(null, sound, true);
@@ -156,25 +125,27 @@ public final class UltraWorldMusic extends AbstractTickableSoundInstance {
         }
     }
 
-    @Override
-    public void tick() {
-        if (!fading) {
-            volume = Math.min(1f, volume + rise);
-            return;
+    private static void findReactiveHold() {
+        lookedForReactive = true;
+        if (!ModList.get().isLoaded("reactivemusic")) return;
+        try {
+            reactiveHold = Class.forName("circuitlord.reactivemusic.ReactiveMusic")
+                    .getMethod("trackSoundMuteMusic", SoundInstance.class, boolean.class);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Wormholes.LOGGER.warn("Couldn't find Reactive Music's music hold", e);
         }
-        volume -= FADE_PER_TICK;
-        if (volume <= 0.001f) stop();
     }
 
     @Override
-    public boolean canStartSilent() {
-        return true;
+    public void tick() {
+        volume = fading ? volume - FADE_PER_TICK : Math.min(1f, volume + fadeInPerTick);
+        if (fading && volume <= 0.001f) stop();
     }
 
     @Override
     public CompletableFuture<AudioStream> getStream(SoundBufferLibrary loader, Sound sound, boolean repeatInstantly) {
         ResourceLocation id = sound.getPath();
-        ResourceLocation intro = id.withPath(path -> path.replace(".ogg", INTRO));
+        ResourceLocation intro = id.withPath(path -> path.replace(".ogg", "_intro.ogg"));
         ResourceManager resources = Minecraft.getInstance().getResourceManager();
         if (resources.getResource(intro).isEmpty()) return loader.getStream(id, repeatInstantly);
         return CompletableFuture.supplyAsync(() -> {
@@ -188,34 +159,32 @@ public final class UltraWorldMusic extends AbstractTickableSoundInstance {
     }
 
     private static final class IntroThenLoop implements AudioStream {
-        private final AudioStream body;
-        private @Nullable AudioStream intro;
+        private final AudioStream loop;
+        private AudioStream playing;
 
-        private IntroThenLoop(AudioStream intro, AudioStream body) {
-            this.intro = intro;
-            this.body = body;
+        private IntroThenLoop(AudioStream intro, AudioStream loop) {
+            playing = intro;
+            this.loop = loop;
         }
 
         @Override
         public AudioFormat getFormat() {
-            return intro != null ? intro.getFormat() : body.getFormat();
+            return playing.getFormat();
         }
 
         @Override
         public ByteBuffer read(int expectedSize) throws IOException {
-            if (intro != null) {
-                ByteBuffer data = intro.read(expectedSize);
-                if (data.hasRemaining()) return data;
-                intro.close();
-                intro = null;
-            }
-            return body.read(expectedSize);
+            ByteBuffer data = playing.read(expectedSize);
+            if (data.hasRemaining() || playing == loop) return data;
+            playing.close();
+            playing = loop;
+            return loop.read(expectedSize);
         }
 
         @Override
         public void close() throws IOException {
-            if (intro != null) intro.close();
-            body.close();
+            if (playing != loop) playing.close();
+            loop.close();
         }
     }
 }

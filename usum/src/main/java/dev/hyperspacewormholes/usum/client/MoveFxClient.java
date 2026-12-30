@@ -1,133 +1,99 @@
 package dev.hyperspacewormholes.usum.client;
 
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.*;
 import dev.hyperspacewormholes.Packets;
-import dev.hyperspacewormholes.usum.CameraShakePayload;
-import dev.hyperspacewormholes.usum.ModelMotionPayload;
-import dev.hyperspacewormholes.usum.MoveFx;
+import dev.hyperspacewormholes.usum.*;
+import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.client.*;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-
-/** Shakes the camera during move animations, unless it's turned off in the config. */
 public final class MoveFxClient {
-    private static final float SHAKE_DEGREES = 0.035f;
-    private static final float SHAKE_RATE = 0.12f;
-    private static final double SHAKE_NEAR = 24;
-    private static final double SHAKE_FAR = 48;
-    private static final List<Shake> SHAKES = new ArrayList<>();
-    private static boolean cameraShake = true;
+    private record Shake(double start, CameraShakePayload payload) {}
 
-    private record Shake(double start, Vec3 centre, float duration, float from, float to, float rate) {
-        boolean over(double now) {
-            return (now - start) / 20.0 > duration;
-        }
-    }
+    private static final float SHAKE_DEGREES = 0.035f;
+    private static final double FULL_SHAKE_RANGE = 24;
+    private static final double MAX_SHAKE_RANGE = 48;
+    private static final long SEED = 0x9E3779B97F4A7C15L;
+    private static final long YAW_SEED = 11 * 31 + SEED, PITCH_SEED = 23 * 31 + SEED;
+    private static final List<Shake> shakes = new ArrayList<>();
+    private static boolean cameraShake = true;
 
     public static void init(IEventBus modBus) {
         loadConfig();
         Packets.onClient(CameraShakePayload.TYPE, payload -> {
-            double now = now(0);
-            if (cameraShake && now >= 0) {
-                SHAKES.add(new Shake(now + payload.delay() * 20, payload.centre(), payload.duration(), payload.from(),
-                        payload.to(), payload.rate()));
-            }
+            if (cameraShake) shakes.add(new Shake(getTime(0) + payload.delay() * 20, payload));
         });
-        Packets.onClient(ModelMotionPayload.TYPE, payload -> ModelMotion.add(payload));
+        Packets.onClient(ModelMotionPayload.TYPE, ModelMotion::add);
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, event -> {
-            ModelMotion.tick();
-            double now = now(0);
-            SHAKES.removeIf(shake -> now < 0 || shake.over(now));
+            if (Minecraft.getInstance().level == null) clear();
+            shakes.removeIf(shake -> (getTime(0) - shake.start) / 20.0 > shake.payload.duration());
+            ModelMotion.tick(getTime(0));
         });
-        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
-            SHAKES.clear();
-            ModelMotion.clear();
-        });
+        WormholesClient.onDisconnect(MoveFxClient::clear);
     }
 
-    private static double now(float partialTick) {
-        Minecraft mc = Minecraft.getInstance();
-        return mc.level == null ? -1 : mc.level.getGameTime() + partialTick;
+    private static void clear() {
+        shakes.clear();
+        ModelMotion.clear();
     }
 
-    public static float @Nullable [] shake(float partialTick) {
-        Minecraft mc = Minecraft.getInstance();
-        if (SHAKES.isEmpty() || mc.player == null) return null;
-        double now = now(partialTick);
-        if (now < 0) return null;
-        Vec3 eye = mc.player.getEyePosition(partialTick);
-        float best = 0;
-        float rate = 0;
-        for (Shake shake : SHAKES) {
-            double t = (now - shake.start()) / 20.0;
-            if (t < 0 || t > shake.duration()) continue;
-            double distance = eye.distanceTo(shake.centre());
-            if (distance > SHAKE_FAR) continue;
-            double near = distance < SHAKE_NEAR ? 1 : (SHAKE_FAR - distance) / (SHAKE_FAR - SHAKE_NEAR);
-            float amplitude = (float) (Mth.lerp(t / shake.duration(), shake.from(), shake.to()) * near);
-            if (amplitude > best) {
-                best = amplitude;
-                rate = shake.rate();
+    static double getTime(float partialTick) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return -1;
+        return level.getGameTime() + (double) partialTick;
+    }
+
+    public static @Nullable float[] getShake(float partialTick) {
+        double now = getTime(partialTick);
+        StrongestShake strongest = new StrongestShake();
+        for (Shake shake : shakes) {
+            CameraShakePayload payload = shake.payload;
+            double seconds = (now - shake.start) / 20.0;
+            double distance = Minecraft.getInstance().player.getEyePosition(partialTick).distanceTo(payload.centre());
+            if (seconds < 0 || seconds > payload.duration() || distance > MAX_SHAKE_RANGE) continue;
+            double closeness = 1;
+            if (distance >= FULL_SHAKE_RANGE) {
+                closeness = (MAX_SHAKE_RANGE - distance) / (MAX_SHAKE_RANGE - FULL_SHAKE_RANGE);
             }
+            double strength = Mth.lerp(seconds / payload.duration(), payload.from(), payload.to()) * closeness;
+            strongest.add((float) strength, payload.rate(), YAW_SEED, PITCH_SEED);
         }
-        if (best <= 0) return null;
-        double phase = now * rate * SHAKE_RATE;
-        float degrees = best * SHAKE_DEGREES;
-        return new float[]{(float) (noise(phase, 11) * degrees), (float) (noise(phase + 17.3, 23) * degrees)};
-    }
-
-    private static double noise(double t, long seed) {
-        long i = (long) Math.floor(t);
-        double f = t - i;
-        double a = unit(seed * 31 + i) * 2 - 1;
-        double b = unit(seed * 31 + i + 1) * 2 - 1;
-        return Mth.lerp(f * f * (3 - 2 * f), a, b);
-    }
-
-    private static double unit(long x) {
-        x += 0x9E3779B97F4A7C15L;
-        x = (x ^ (x >>> 30)) * 0xBF58476D1CE4E5B9L;
-        x = (x ^ (x >>> 27)) * 0x94D049BB133111EBL;
-        x = x ^ (x >>> 31);
-        return (x >>> 11) * 0x1.0p-53;
+        return strongest.getTurn(now, SHAKE_DEGREES);
     }
 
     private static void loadConfig() {
         Path file = FMLPaths.CONFIGDIR.get().resolve(MoveFx.NAMESPACE + ".json");
         JsonObject json = new JsonObject();
-        if (Files.exists(file)) {
-            try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                JsonElement read = JsonParser.parseReader(reader);
-                if (read.isJsonObject()) json = read.getAsJsonObject();
-            } catch (IOException | RuntimeException e) {
-                json = new JsonObject();
+        try (Reader reader = Files.newBufferedReader(file)) {
+            json = JsonParser.parseReader(reader).getAsJsonObject();
+            if (json.has("cameraShake")) {
+                cameraShake = json.get("cameraShake").getAsBoolean();
+                return;
             }
+        } catch (NoSuchFileException ignored) {
+            // There's none yet and it gets written below
+        } catch (IOException | RuntimeException e) {
+            // Writing the defaults now would delete everything the player typed into it
+            Wormholes.LOGGER.warn("[movefx] can't read {}, using the defaults: {}", file, e.toString());
+            return;
         }
-        boolean complete = json.has("cameraShake") && json.get("cameraShake").isJsonPrimitive();
-        cameraShake = !complete || json.get("cameraShake").getAsBoolean();
-        if (complete) return;
-        json.addProperty("cameraShake", cameraShake);
+
+        json.addProperty("cameraShake", true);
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n", StandardCharsets.UTF_8);
-        } catch (IOException ignored) {
+            Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(json) + "\n");
+        } catch (IOException e) {
+            Wormholes.LOGGER.warn("[movefx] can't write {}: {}", file, e.toString());
         }
     }
 }

@@ -1,36 +1,34 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import java.math.BigInteger;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.fml.ModList;
 
-import java.lang.reflect.Method;
-import java.math.BigInteger;
-
-/** Gives players CobbleDollars when that mod is installed. */
 public class Money {
+    private static final String EXTENSIONS = "fr.harmex.cobbledollars.common.utils.extensions.";
+
     public static void give(ServerPlayer player, long amount) {
         if (!ModList.get().isLoaded("cobbledollars")) return;
         BigInteger added = BigInteger.valueOf(amount);
         try {
-            Class<?> money = Class.forName("fr.harmex.cobbledollars.common.utils.extensions.PlayerExtensionKt");
-            Method get = money.getMethod("getCobbleDollars", Player.class);
-            Method set = money.getMethod("setCobbleDollars", Player.class, BigInteger.class);
-            set.invoke(null, player, ((BigInteger) get.invoke(null, player)).add(added));
+            Class<?> extensions = Class.forName(EXTENSIONS + "PlayerExtensionKt");
+            BigInteger balance = (BigInteger) extensions.getMethod("getCobbleDollars", Player.class).invoke(null, player);
+            extensions.getMethod("setCobbleDollars", Player.class, BigInteger.class).invoke(null, player, balance.add(added));
         } catch (ReflectiveOperationException e) {
             Hyperspace.LOGGER.error("Couldn't reach CobbleDollars to give {} {}", player.getName().getString(), amount, e);
             return;
         }
-        player.displayClientMessage(Component.literal("+" + formatted(added)).withStyle(ChatFormatting.GOLD), true);
+        player.displayClientMessage(Component.literal("+" + formatAmount(added)).withStyle(ChatFormatting.GOLD), true);
     }
 
-    private static String formatted(BigInteger amount) {
+    private static String formatAmount(BigInteger amount) {
         try {
-            Method format = Class.forName("fr.harmex.cobbledollars.common.utils.extensions.BigIntegerExtensionsKt")
-                    .getMethod("formatFull", BigInteger.class, boolean.class);
-            return ((Component) format.invoke(null, amount, true)).getString().replaceAll("\\s", "");
+            Object text = Class.forName(EXTENSIONS + "BigIntegerExtensionsKt").getMethod("formatFull", BigInteger.class, boolean.class)
+                    .invoke(null, amount, true);
+            return ((Component) text).getString().replaceAll("\\s", "");
         } catch (ReflectiveOperationException | ClassCastException e) {
             return String.format("$%,d", amount);
         }

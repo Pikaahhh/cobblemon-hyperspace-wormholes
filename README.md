@@ -29,19 +29,36 @@ This mod introduces its own method of getting Hoopa and Cosmog.
 
 # Requirements
 
-- [Kotlin for Forge](https://modrinth.com/mod/kotlin-for-forge)
+This mod is for Fabric and NeoForge 1.21.1, and needs to be installed on both the client and the server.
+
+**Both versions:**
+
 - [Cobblemon](https://modrinth.com/mod/cobblemon) 1.8.4
 - [Cobblemon: Mega Showdown](https://modrinth.com/mod/cobblemon-mega-showdown)
-- One of these two, for the Ultra Beasts:
+- One of these two, for the Ultra Beasts (the mod version, not the datapack):
   - [AllTheMons x Mega Showdown](https://modrinth.com/mod/allthemons-x-mega-showdown-legacy)
-  - [Complete Cobblemon Collection](https://modrinth.com/mod/complete-cobblemon-collection-myths-and-legends-compat) (the mod version: the datapack version doesn't count)
+  - [Complete Cobblemon Collection](https://modrinth.com/mod/complete-cobblemon-collection-myths-and-legends-compat)
 
-This mod is for NeoForge 1.21.1, and needs to be installed on both the client and the server.
+**Fabric:**
+
+- [Fabric API](https://modrinth.com/mod/fabric-api)
+
+**NeoForge:**
+
+- [Kotlin for Forge](https://modrinth.com/mod/kotlin-for-forge)
 
 # Works with
 
 - [CobbleNav](https://modrinth.com/mod/cobblemon-pokenav): Shows available Pokemon inside a Hyperspace instance.
 - [CobbleDollars](https://modrinth.com/mod/cobbledollars): Floating Pokeballs grant money when popped.
 - [Legendary Monuments](https://modrinth.com/mod/legendary-monuments): Some Wormholes can lead to Legendary Monument structures.
-- [Xaero's Minimap](https://modrinth.com/mod/xaeros-minimap) and [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map): Spatial Distortions show up on your maps.
-- [Waystones](https://modrinth.com/mod/waystones): Press , (comma) on your Warp Ride Pokemon and travel to your activated waystones in style.
+- [Xaero's Minimap](https://modrinth.com/mod/xaeros-minimap), [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) and [JourneyMap](https://modrinth.com/mod/journeymap): Spatial Distortions show up on your maps.
+- [Waystones](https://modrinth.com/mod/waystones): Travel to your activated waystones in style via the Ultra Warp Ride.
+
+# Credits
+
+- **[Cobblemon](https://modrinth.com/mod/cobblemon):** The Golden Poké Ball is recoloured from their texture ([licence](https://gitlab.com/cable-mc/cobblemon-assets/-/blob/master/LICENSE)).
+- **[Pokémon Showdown](https://github.com/smogon/pokemon-showdown):** Part of Ultra Necrozma's ability uses their code (MIT License).
+- **[MixinSquared](https://github.com/Bawnorton/MixinSquared):** Made by Bawnorton and included in the Fabric version (MIT License).
+- **Minecraft:** The leaf litter in Ultra Forest is recoloured from the original.
+- **Pokémon:** The music, cries and sound effects come from the Pokemon games, and the Ultra Space worlds are based on them. Pokemon belongs to Nintendo, Creatures and GAME FREAK. This is a free fan project and isn't affiliated with them.

@@ -2,11 +2,9 @@ package dev.hyperspacewormholes.hyperspace.mixin;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Keeps Pokemon that can't fly on the ground. */
 @Mixin(value = PokemonEntity.class, remap = false)
 public abstract class GroundedPokemonMixin {
     @Inject(method = "setFlying", at = @At("HEAD"), cancellable = true)

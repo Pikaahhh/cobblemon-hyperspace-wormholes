@@ -58,14 +58,9 @@ neoForge {
 dependencies {
     compileOnly("com.cobblemon:neoforge:${project.cobblemon_version}") { transitive = false }
     compileOnly("maven.modrinth:cobblemon-pokenav:qbUwxhni") { transitive = false }  // CobbleNav 2.4.1
+    compileOnly("maven.modrinth:diorama-map:L56dlAam") { transitive = false }
     compileOnly "org.jetbrains.kotlin:kotlin-stdlib:${project.kotlin_stdlib_version}"
     compileOnly sourceSets.jadeApi.output
-    def rctapiJar = file("libs/rctapi-neoforge-${project.rctapi_version}.jar")
-    if (rctapiJar.exists()) {
-        compileOnly files(rctapiJar)
-    } else {
-        compileOnly("maven.modrinth:CBfM2yw7:${project.rctapi_modrinth_version}") { transitive = false }
-    }
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {

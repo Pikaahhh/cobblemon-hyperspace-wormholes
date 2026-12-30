@@ -1,50 +1,47 @@
 package dev.hyperspacewormholes.wormholes.client;
 
+import java.util.*;
+import java.util.function.Consumer;
 import net.minecraft.Util;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.function.Consumer;
-
-/** Holds packets that arrive before their entity and applies them once it spawns. */
+// Packets can get here before their entity and have to wait for it
 public final class LateSpawns {
-    private static final long KEEP_MILLIS = 5000;
+    private static final int MAX_WAIT_MILLIS = 5000;
     private static final Map<Integer, Pending> PENDING = new HashMap<>();
 
     private static final class Pending {
-        final long since = Util.getMillis();
+        final long createdAt = Util.getMillis();
         final List<Consumer<Entity>> actions = new ArrayList<>();
         boolean removed;
+
+        boolean isExpired() {
+            return Util.getMillis() - createdAt > MAX_WAIT_MILLIS;
+        }
     }
 
-    private LateSpawns() {}
-
-    public static void whenAdded(int id, Consumer<Entity> apply) {
-        pending(id).actions.add(apply);
+    public static void runWhenAdded(int id, Consumer<Entity> apply) {
+        getPending(id).actions.add(apply);
     }
 
-    public static void removed(int id) {
-        pending(id).removed = true;
+    public static void onRemoved(int id) {
+        getPending(id).removed = true;
     }
 
-    public static void added(ClientLevel level, Entity entity) {
+    private static Pending getPending(int id) {
+        PENDING.values().removeIf(Pending::isExpired);
+        return PENDING.computeIfAbsent(id, i -> new Pending());
+    }
+
+    public static void onAdded(ClientLevel level, Entity entity) {
         Pending pending = PENDING.remove(entity.getId());
-        if (pending == null || Util.getMillis() - pending.since > KEEP_MILLIS) return;
+        if (pending == null || pending.isExpired()) return;
         if (pending.removed && !(entity instanceof Player)) {
             level.removeEntity(entity.getId(), Entity.RemovalReason.DISCARDED);
         } else {
             pending.actions.forEach(action -> action.accept(entity));
         }
-    }
-
-    private static Pending pending(int id) {
-        long now = Util.getMillis();
-        PENDING.values().removeIf(p -> now - p.since > KEEP_MILLIS);
-        return PENDING.computeIfAbsent(id, i -> new Pending());
     }
 }

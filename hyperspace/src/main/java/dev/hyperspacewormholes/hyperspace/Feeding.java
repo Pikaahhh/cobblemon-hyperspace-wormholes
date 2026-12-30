@@ -4,175 +4,157 @@ import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
-import dev.hyperspacewormholes.wormholes.PokemonEntry;
-import dev.hyperspacewormholes.wormholes.PokemonTags;
+import com.google.common.collect.Lists;
+import dev.hyperspacewormholes.wormholes.*;
+import java.util.*;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.server.level.*;
+import net.minecraft.sounds.*;
+import net.minecraft.world.*;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-
-/** Lets players feed a donut to Hoopa at a spatial distortion. */
 public class Feeding {
     private static List<PokemonEntry> feeders = List.of();
-    private static final Map<UUID, Integer> lastClick = new HashMap<>();
+    private static final Map<UUID, Integer> LAST_CLICKS = new HashMap<>();
 
     public static void register() {
         HoopaFeed.register();
-        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> feeders = loadFeeders());
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> loadFeeders());
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent event) -> {
-            if (event.getPlayer() == null) feeders = loadFeeders();
+            // Fires for every player who joins too
+            if (event.getPlayer() == null) loadFeeders();
         });
-        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
-            InteractionResult result = useOn(event.getEntity(), event.getLevel(), event.getHand(), event.getTarget());
-            if (result == InteractionResult.PASS) return;
-            event.setCancellationResult(result);
-            event.setCanceled(true);
-        });
+        NeoForge.EVENT_BUS.addListener(Feeding::clickPokemon);
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
-            InteractionResultHolder<ItemStack> result = use(event.getEntity(), event.getLevel(), event.getHand());
-            if (result.getResult() == InteractionResult.PASS) return;
-            event.setCancellationResult(result.getResult());
+            ItemStack stack = event.getItemStack();
+            if (!(stack.getItem() instanceof DonutItem) || !(event.getEntity() instanceof ServerPlayer player)) return;
+            event.setCancellationResult(useDonut(player, stack));
             event.setCanceled(true);
         });
     }
 
-    private static InteractionResult useOn(Player player, Level world, InteractionHand hand, Entity entity) {
-        ItemStack stack = player.getItemInHand(hand);
-        if (!(stack.getItem() instanceof DonutItem) || !canFeed(entity)) return InteractionResult.PASS;
-        if (world.isClientSide()) return InteractionResult.SUCCESS;
-        if (clickedTwice(player) || !(player instanceof ServerPlayer serverPlayer)) return InteractionResult.SUCCESS;
-        feedAt(serverPlayer, stack, (PokemonEntity) entity, null);
-        return InteractionResult.SUCCESS;
+    private static void clickPokemon(PlayerInteractEvent.EntityInteract event) {
+        ItemStack stack = event.getItemStack();
+        if (!(stack.getItem() instanceof DonutItem)) return;
+        if (!(event.getTarget() instanceof PokemonEntity hoopa) || !canFeed(hoopa.getPokemon())) return;
+        if (event.getEntity() instanceof ServerPlayer player && !clickedTwice(player)) {
+            feedHoopa(player, stack, hoopa.getPokemon(), hoopa);
+        }
+        event.setCancellationResult(InteractionResult.SUCCESS);
+        event.setCanceled(true);
     }
 
-    private static InteractionResultHolder<ItemStack> use(Player player, Level world, InteractionHand hand) {
-        ItemStack stack = player.getItemInHand(hand);
-        if (world.isClientSide() || !(stack.getItem() instanceof DonutItem) || !(player instanceof ServerPlayer serverPlayer)) {
-            return InteractionResultHolder.pass(stack);
-        }
-        if (clickedTwice(player)) return InteractionResultHolder.success(stack);
-        if (Distortions.near(serverPlayer) == null) {
-            Distortions.noneNearby(serverPlayer);
-            return InteractionResultHolder.success(stack);
-        }
-        PokemonEntity hoopa = hoopaOut(serverPlayer);
-        Pokemon party = hoopa == null ? partyHoopa(serverPlayer) : null;
-        if (hoopa == null && party == null) {
-            serverPlayer.displayClientMessage(Component.translatable("distortion.hyperspace_wormholes.no_hoopa").withStyle(ChatFormatting.RED), true);
-            return InteractionResultHolder.fail(stack);
-        }
-        feedAt(serverPlayer, stack, hoopa, party);
-        return InteractionResultHolder.success(stack);
-    }
-
-    private static boolean clickedTwice(Player player) {
-        int tick = player.getServer().getTickCount();
-        Integer last = lastClick.put(player.getUUID(), tick);
-        return last != null && tick >= last && tick - last <= 5;
-    }
-
-    private static void feedAt(ServerPlayer player, ItemStack stack, PokemonEntity out, Pokemon party) {
-        Distortions.Distortion here = Distortions.near(player);
-        if (here == null) {
-            Distortions.noneNearby(player);
-            return;
-        }
-        if (HoopaFeed.busy(player, here, out)) return;
-        boolean isHoopa = PokemonEntry.is(out != null ? out.getPokemon() : party, "hoopa");
-        boolean canAnimate = isHoopa && (out != null ? !out.isBattling() && !out.isBusy()
-                : !party.isFainted() && BattleRegistry.getBattleByParticipatingPlayer(player) == null);
-        if (!canAnimate) {
-            if (open(player, stack)) eatEffects(player.serverLevel(), out != null ? out.position() : player.position());
-            return;
-        }
-        if (!Trips.ready(player.server)) return;
-        if (!Portals.grounded(player.serverLevel(), here.base())) {
-            refuse(player, "ground");
-            return;
-        }
-        if (!Portals.fits(player.serverLevel(), here.base(), here.normal())) {
-            refuse(player, "room");
-            return;
-        }
-        ItemStack donut = stack.copyWithCount(1);
-        if (!player.getAbilities().instabuild) stack.shrink(1);
-        HoopaFeed.start(player, here, donut, out, party);
-    }
-
-    private static void refuse(ServerPlayer player, String why) {
-        player.sendSystemMessage(Component.translatable("distortion.hyperspace_wormholes." + why).withStyle(ChatFormatting.RED));
-    }
-
-    private static boolean open(ServerPlayer player, ItemStack stack) {
-        Distortions.Distortion here = Distortions.near(player);
-        if (here == null) {
-            Distortions.noneNearby(player);
-            return false;
-        }
-        if (!Distortions.open(player, here, stack)) return false;
-        if (!player.getAbilities().instabuild) stack.shrink(1);
-        return true;
-    }
-
-    private static void eatEffects(ServerLevel level, Vec3 at) {
-        double x = at.x, y = at.y, z = at.z;
-        level.sendParticles(ParticleTypes.HEART, x, y + 1, z, 6, 0.4, 0.4, 0.4, 0);
-        level.sendParticles(ParticleTypes.PORTAL, x, y + 0.5, z, 30, 0.3, 0.3, 0.3, 0.5);
-        level.playSound(null, x, y, z, SoundEvents.GENERIC_EAT, SoundSource.NEUTRAL, 1f, 1.2f);
-        level.playSound(null, x, y, z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 1f, 1f);
-    }
-
-    private static boolean canFeed(Entity entity) {
-        return entity instanceof PokemonEntity pokemon && feeds(pokemon.getPokemon());
-    }
-
-    private static Pokemon partyHoopa(ServerPlayer player) {
-        Pokemon fainted = null;
-        for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) {
-            if (!feeds(pokemon)) continue;
-            if (!pokemon.isFainted()) return pokemon;
-            if (fainted == null) fainted = pokemon;
-        }
-        return fainted;
-    }
-
-    private static PokemonEntity hoopaOut(ServerPlayer player) {
-        for (Pokemon pokemon : Cobblemon.INSTANCE.getStorage().getParty(player)) {
-            PokemonEntity entity = pokemon.getEntity();
-            if (entity != null && !entity.isRemoved() && entity.level() == player.level() && canFeed(entity)
-                    && entity.distanceToSqr(player) < 32 * 32) {
-                return entity;
-            }
+    private static @Nullable PokemonEntity findSentOut(List<Pokemon> hoopas, Player player) {
+        for (Pokemon hoopa : hoopas) {
+            PokemonEntity entity = hoopa.getEntity();
+            if (entity == null || entity.isRemoved() || entity.level() != player.level()) continue;
+            if (entity.distanceToSqr(player) < 32 * 32) return entity;
         }
         return null;
     }
 
-    private static boolean feeds(Pokemon pokemon) {
-        if (PokemonEntry.is(pokemon, "hoopa djinn_state=unbound")) return false;
-        return feeders.stream().anyMatch(entry -> PokemonEntry.is(pokemon, entry.pokemon()));
+    private static InteractionResult useDonut(ServerPlayer player, ItemStack stack) {
+        if (clickedTwice(player)) return InteractionResult.SUCCESS;
+        if (Distortions.findInRange(player) == null) {
+            Distortions.sendNoneNearby(player);
+            return InteractionResult.SUCCESS;
+        }
+        List<Pokemon> hoopas = findHoopas(player);
+        if (hoopas.isEmpty()) {
+            player.displayClientMessage(getErrorMessage("no_hoopa"), true);
+            return InteractionResult.FAIL;
+        }
+
+        PokemonEntity hoopaEntity = findSentOut(hoopas, player);
+        if (hoopaEntity != null) {
+            feedHoopa(player, stack, hoopaEntity.getPokemon(), hoopaEntity);
+        } else {
+            Pokemon hoopa = Collections.min(hoopas, Comparator.comparing(Pokemon::isFainted));
+            feedHoopa(player, stack, hoopa, null);
+        }
+        return InteractionResult.SUCCESS;
     }
 
-    private static List<PokemonEntry> loadFeeders() {
-        return PokemonTags.get(Hyperspace.id("can_feed_donut")).stream().filter(entry -> entry.check("can_feed_donut.json", false)).toList();
+    // Clicking Hoopa can count as using the donut too and feed it twice
+    private static boolean clickedTwice(Player player) {
+        int tick = player.getServer().getTickCount();
+        int last = LAST_CLICKS.getOrDefault(player.getUUID(), -100);
+        LAST_CLICKS.put(player.getUUID(), tick);
+        return tick >= last && tick - last <= 5;
+    }
+
+    private static void feedHoopa(ServerPlayer player, ItemStack stack, Pokemon hoopa, @Nullable PokemonEntity hoopaEntity) {
+        Distortions.Distortion distortion = Distortions.findInRange(player);
+        if (distortion == null) {
+            Distortions.sendNoneNearby(player);
+            return;
+        }
+        if (HoopaFeed.isBusy(player, distortion, hoopaEntity)) return;
+
+        boolean playsScene = canPlayScene(player, hoopa, hoopaEntity);
+        ItemStack donut = stack.copyWithCount(1);
+        if (playsScene) {
+            if (!Trips.ready(player.server)) return;
+            boolean grounded = Portals.grounded(player.serverLevel(), distortion.base());
+            if (!grounded || !Portals.fits(player.serverLevel(), distortion.base(), distortion.normal())) {
+                player.sendSystemMessage(getErrorMessage(grounded ? "room" : "ground"));
+                return;
+            }
+        } else if (!Distortions.open(player, distortion, stack)) {
+            return;
+        }
+
+        if (!player.getAbilities().instabuild) stack.shrink(1);
+        if (playsScene) {
+            HoopaFeed.start(player, distortion, donut, hoopaEntity, hoopa);
+        } else {
+            Entity eater = hoopaEntity == null ? player : hoopaEntity;
+            playEatEffects(player.serverLevel(), eater.position());
+        }
+    }
+
+    private static boolean canPlayScene(ServerPlayer player, Pokemon hoopa, @Nullable PokemonEntity hoopaEntity) {
+        if (!PokemonEntry.matches(hoopa, "hoopa")) return false;
+        if (hoopaEntity != null) return !hoopaEntity.isBattling() && !hoopaEntity.isBusy();
+        return !hoopa.isFainted() && BattleRegistry.getBattleByParticipatingPlayer(player) == null;
+    }
+
+    private static Component getErrorMessage(String key) {
+        return Component.translatable("distortion.hyperspace_wormholes." + key).withStyle(ChatFormatting.RED);
+    }
+
+    private static void playEatEffects(ServerLevel level, Vec3 pos) {
+        level.sendParticles(ParticleTypes.HEART, pos.x, pos.y + 1, pos.z, 6, 0.4, 0.4, 0.4, 0);
+        level.sendParticles(ParticleTypes.PORTAL, pos.x, pos.y + 0.5, pos.z, 30, 0.3, 0.3, 0.3, 0.5);
+        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GENERIC_EAT, SoundSource.NEUTRAL, 1f, 1.2f);
+        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.NEUTRAL, 1f, 1f);
+    }
+
+    private static List<Pokemon> findHoopas(ServerPlayer player) {
+        List<Pokemon> party = Lists.newArrayList(Cobblemon.INSTANCE.getStorage().getParty(player)).stream()
+                .filter(Feeding::canFeed).toList();
+        if (!party.isEmpty()) return party;
+        return Lists.newArrayList(Cobblemon.INSTANCE.getStorage().getPC(player)).stream()
+                .filter(pokemon -> canFeed(pokemon) && pokemon.getTetheringId() == null).toList();
+    }
+
+    private static boolean canFeed(Pokemon pokemon) {
+        return !PokemonEntry.matches(pokemon, "hoopa djinn_state=unbound")
+                && feeders.stream().anyMatch(entry -> PokemonEntry.matches(pokemon, entry.pokemon()));
+    }
+
+    private static void loadFeeders() {
+        feeders = PokemonTags.get(Hyperspace.id("can_feed_donut")).stream()
+                .filter(entry -> entry.validate("can_feed_donut.json", false)).toList();
     }
 }

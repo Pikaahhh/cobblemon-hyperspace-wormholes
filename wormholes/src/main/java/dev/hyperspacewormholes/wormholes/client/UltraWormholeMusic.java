@@ -2,61 +2,56 @@ package dev.hyperspacewormholes.wormholes.client;
 
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
-import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.RandomSource;
 
-/** Plays the Ultra Wormhole theme during a ride. */
-public final class UltraWormholeMusic extends AbstractTickableSoundInstance {
-    private static final float FADE_TICKS = 40f, DUCK_TICKS = 50f, BACK_TICKS = 20f;
-    private static final float DUCKED = 0.6f;
+public final class UltraWormholeMusic extends LoopingSound {
+    private static final float FADE_TICKS = 40f;
+    private static final float DUCK_TICKS = 50f;
+    private static final float BACK_TICKS = 20f;
+    private static final float DUCKED_LEVEL = 0.6f;
     private static final int VANILLA_OFF_TICKS = 40;
-
+    private static final int NO_RIDE_TICKS = 200;
     private static UltraWormholeMusic current;
 
     private boolean fading;
-    private boolean vanillaOff;
+    private boolean stoppedVanilla;
+    private boolean rideSeen;
     private float level = 1f;
     private int ticks;
-    private boolean rideSeen;
 
     private UltraWormholeMusic() {
-        super(Wormholes.ULTRA_WORMHOLE_MUSIC, SoundSource.MUSIC, RandomSource.create());
-        this.looping = true;
-        this.relative = true;
-        this.attenuation = SoundInstance.Attenuation.NONE;
+        super(Wormholes.ULTRA_WORMHOLE_MUSIC, SoundSource.MUSIC);
     }
 
     public static boolean isPlaying() {
-        return current != null && !current.isStopped()
-                && Minecraft.getInstance().getSoundManager().isActive(current);
+        return current != null && !current.isStopped() && Minecraft.getInstance().getSoundManager().isActive(current);
     }
 
     public static boolean isPlayingForRide() {
         return isPlaying() && !current.fading;
     }
 
-    public static UltraWormholeMusic current() {
+    public static UltraWormholeMusic getCurrent() {
         return current;
     }
 
     public static void start() {
         if (isPlayingForRide()) return;
         if (isPlaying()) {
-            current.fading = current.rideSeen = false;
+            current.fading = false;
+            current.rideSeen = false;
             current.ticks = 0;
             return;
         }
-        if (current != null) current.stop();
+        stopNow();
         current = new UltraWormholeMusic();
         Minecraft.getInstance().getSoundManager().play(current);
         UltraWorldMusic.holdReactiveMusic(current);
     }
 
     public static void stopVanilla() {
-        if (current == null || current.vanillaOff) return;
-        current.vanillaOff = true;
+        if (current == null || current.stoppedVanilla) return;
+        current.stoppedVanilla = true;
         Minecraft.getInstance().getMusicManager().stopPlaying();
     }
 
@@ -73,25 +68,20 @@ public final class UltraWormholeMusic extends AbstractTickableSoundInstance {
     public void tick() {
         ticks++;
         if (RideClient.isActive()) rideSeen = true;
-        else if (!rideSeen && ticks > 200) fading = true;
+        else if (!rideSeen && ticks > NO_RIDE_TICKS) fading = true;
         if (ticks > VANILLA_OFF_TICKS && !fading) stopVanilla();
-
-        if (!fading) {
-            level = Math.min(1f, level + 1 / BACK_TICKS);
-        } else if (RideClient.isCovered() && !UltraWorldMusic.isPlayingHere()) {
-            level = Math.max(Math.min(level, DUCKED), level - 1 / DUCK_TICKS);
-        } else {
-            level -= 1 / FADE_TICKS;
-        }
-        volume = level <= 0 ? 0 : level * level * (3 - 2 * level);
-        if (level <= 0) {
-            stop();
-            if (current == this) current = null;
-        }
+        level = getNextLevel();
+        volume = SmoothCurve.ease(level);
+        if (level > 0) return;
+        stop();
+        if (current == this) current = null;
     }
 
-    @Override
-    public boolean canStartSilent() {
-        return true;
+    private float getNextLevel() {
+        if (!fading) return Math.min(1f, level + 1 / BACK_TICKS);
+        if (RideClient.isCovered() && !UltraWorldMusic.isPlayingHere()) {
+            return Math.max(Math.min(level, DUCKED_LEVEL), level - 1 / DUCK_TICKS);
+        }
+        return level - 1 / FADE_TICKS;
     }
 }

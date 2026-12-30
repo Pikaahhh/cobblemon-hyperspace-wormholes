@@ -1,101 +1,89 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.google.gson.*;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.*;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.boss.BossDef;
-import dev.hyperspacewormholes.wormholes.boss.BossDefs;
-import dev.hyperspacewormholes.wormholes.world.Wall;
-import dev.hyperspacewormholes.wormholes.world.Zone;
-import net.minecraft.SharedConstants;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
-import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import dev.hyperspacewormholes.wormholes.boss.*;
+import dev.hyperspacewormholes.wormholes.world.*;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.function.*;
+import net.minecraft.commands.*;
+import net.minecraft.commands.arguments.coordinates.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.level.*;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
-import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
-import java.util.function.Consumer;
-import java.util.stream.Stream;
-
-/** The /ultraworld command, for making an Ultra Beast world in game. */
 public final class UltraWorldCommand {
     private static final int MAX_BLOCKS = 1_000_000;
     private static final long MAX_VOLUME = 64_000_000;
-    private static final Set<String> NOT_SAVED = Set.of("cobblemon", "hyperspace_wormholes");
+    private static final Map<String, Integer> TIMES = Map.of("day", 1000, "noon", 6000, "night", 13000, "midnight", 18000);
+    private static final String NOT_CUSTOM = "You're not in a custom Ultra Beast world.";
+    private static final String NO_WALLS = "There aren't any walls here.";
     private static final String NOT_IN_DATAPACKS =
             "That world's datapack isn't a folder in this world's datapacks folder, so it can't be changed from here.";
 
-    private static final int SHOW_TICKS = 200, SHOW_EVERY = 20, SHOW_MOST = 64, SHOW_RANGE = 32, SHOW_HEIGHT = 10;
-    private static final Map<UUID, Integer> SHOWING = new HashMap<>();
-
-    private UltraWorldCommand() {}
-
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        SuggestionProvider<CommandSourceStack> pokemonNames = (ctx, builder) ->
+                SharedSuggestionProvider.suggest(WormholePokemon.getSpeciesNames(), builder);
+        SuggestionProvider<CommandSourceStack> worldNames = (ctx, builder) ->
+                SharedSuggestionProvider.suggest(UltraWorlds.getDimensions().stream().map(world -> world.location().getPath()), builder);
+        SuggestionProvider<CommandSourceStack> bossNames = (ctx, builder) ->
+                SharedSuggestionProvider.suggest(BossDefs.getIds().stream().map(UltraWorldCommand::getShortName), builder);
+
+        var create = Commands.argument("name", StringArgumentType.word())
+                .executes(ctx -> createWorld(ctx, ""))
+                .then(Commands.argument("pokemon", StringArgumentType.greedyString()).suggests(pokemonNames)
+                        .executes(ctx -> createWorld(ctx, StringArgumentType.getString(ctx, "pokemon"))));
+        var visit = Commands.argument("world", StringArgumentType.greedyString()).suggests(worldNames)
+                .executes(UltraWorldCommand::visitWorld);
+        var addBoss = Commands.argument("boss", StringArgumentType.greedyString()).suggests(bossNames)
+                .executes(UltraWorldCommand::addBoss);
+        var addWall = Commands.argument("from", Vec3Argument.vec3(false))
+                .then(Commands.argument("to", Vec3Argument.vec3(false)).executes(UltraWorldCommand::addWall));
+        var saveBuild = Commands.argument("from", BlockPosArgument.blockPos())
+                .then(Commands.argument("to", BlockPosArgument.blockPos()).executes(UltraWorldCommand::saveBuild));
+
+        var setSpawning = Commands.argument("enabled", BoolArgumentType.bool())
+                .executes(ctx -> setSpawning(ctx, BoolArgumentType.getBool(ctx, "enabled")));
+        var setWeather = Commands.argument("enabled", BoolArgumentType.bool())
+                .executes(ctx -> setWeather(ctx, BoolArgumentType.getBool(ctx, "enabled")));
+        var setBeastFacing = Commands.literal("setUltraBeastFacing").executes(UltraWorldCommand::setBeastFacing)
+                .then(Commands.literal("normal").executes(UltraWorldCommand::clearBeastFacing));
+        var setTime = Commands.literal("setTime")
+                .then(Commands.argument("time", IntegerArgumentType.integer(0, UltraWorlds.DAY_LENGTH - 1))
+                        .executes(ctx -> setTime(ctx, IntegerArgumentType.getInteger(ctx, "time"))))
+                .then(Commands.literal("normal").executes(UltraWorldCommand::clearTime));
+        TIMES.forEach((name, time) -> setTime.then(Commands.literal(name).executes(ctx -> setTime(ctx, time))));
+
         dispatcher.register(Commands.literal("ultraworld").requires(source -> source.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                .then(Commands.literal("create").then(Commands.argument("name", StringArgumentType.word())
-                        .executes(ctx -> create(ctx, null))
-                        .then(Commands.argument("pokemon", StringArgumentType.greedyString())
-                                .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(WormholePokemon.speciesNames(), builder))
-                                .executes(ctx -> create(ctx, StringArgumentType.getString(ctx, "pokemon"))))))
-                .then(Commands.literal("visit").then(Commands.argument("world", StringArgumentType.greedyString())
-                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(UltraWorlds.all().stream()
-                                .map(world -> world.location().getPath()), builder))
-                        .executes(UltraWorldCommand::visit)))
-                .then(Commands.literal("setArrival").executes(ctx -> set(ctx, "arrival", "arrival spot")))
-                .then(Commands.literal("setUltraBeast").executes(ctx -> set(ctx, "ultra_beast", "Ultra Beast's spot")))
-                .then(Commands.literal("setWormhole").executes(ctx -> set(ctx, "wormhole", "wormhole home")))
-                .then(Commands.literal("addBoss").then(Commands.argument("boss", StringArgumentType.greedyString())
-                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(BossDefs.ids().stream()
-                                .map(UltraWorldCommand::shortName), builder))
-                        .executes(UltraWorldCommand::addBoss)))
+                .then(Commands.literal("create").then(create))
+                .then(Commands.literal("visit").then(visit))
+                .then(Commands.literal("setArrival").executes(ctx -> setPosition(ctx, "arrival", "arrival spot")))
+                .then(Commands.literal("setUltraBeast").executes(ctx -> setPosition(ctx, "ultra_beast", "Ultra Beast's spot")))
+                .then(setBeastFacing)
+                .then(Commands.literal("setWormhole").executes(ctx -> setPosition(ctx, "wormhole", "wormhole home")))
+                .then(Commands.literal("addBoss").then(addBoss))
                 .then(Commands.literal("removeBoss").executes(UltraWorldCommand::removeBoss))
-                .then(Commands.literal("addWall").then(Commands.argument("from", Vec3Argument.vec3(false))
-                        .then(Commands.argument("to", Vec3Argument.vec3(false)).executes(UltraWorldCommand::addWall))))
+                .then(Commands.literal("addWall").then(addWall))
                 .then(Commands.literal("removeWall").executes(UltraWorldCommand::removeWall))
                 .then(Commands.literal("showWalls").executes(UltraWorldCommand::showWalls))
-                .then(Commands.literal("saveBuild").then(Commands.argument("from", BlockPosArgument.blockPos())
-                        .then(Commands.argument("to", BlockPosArgument.blockPos()).executes(UltraWorldCommand::saveBuild)))));
+                .then(Commands.literal("saveBuild").then(saveBuild))
+                .then(Commands.literal("setSpawning").then(setSpawning))
+                .then(Commands.literal("setWeather").then(setWeather))
+                .then(setTime));
     }
 
     private static int fail(CommandContext<CommandSourceStack> ctx, String message) {
@@ -103,228 +91,178 @@ public final class UltraWorldCommand {
         return 0;
     }
 
-    private static int done(CommandContext<CommandSourceStack> ctx, String message) {
+    private static int succeed(CommandContext<CommandSourceStack> ctx, String message) {
         ctx.getSource().sendSuccess(() -> Component.literal(message), true);
         return 1;
     }
 
-    private static Path datapacks(MinecraftServer server) {
-        return server.getWorldPath(LevelResource.DATAPACK_DIR);
-    }
-
-    private static int create(CommandContext<CommandSourceStack> ctx, @Nullable String pokemon) {
+    private static int createWorld(CommandContext<CommandSourceStack> ctx, String pokemon) {
         MinecraftServer server = ctx.getSource().getServer();
         String name = StringArgumentType.getString(ctx, "name").toLowerCase(Locale.ROOT);
         ResourceLocation id = ResourceLocation.tryBuild(name, name);
-        if (id == null || name.equals(ResourceLocation.DEFAULT_NAMESPACE) || name.equals(Wormholes.MOD_ID)
-                || name.startsWith(".")) {
+        if (id == null || name.equals(ResourceLocation.DEFAULT_NAMESPACE) || name.equals(Wormholes.MOD_ID) || name.startsWith(".")) {
             return fail(ctx, "That name can't be used.");
         }
-        Path pack = datapacks(server).resolve(name);
-        if (Files.exists(pack) || server.getLevel(ResourceKey.create(Registries.DIMENSION, id)) != null) {
+        Path packFolder = UltraWorldFiles.getDatapackFolder(server).resolve(name);
+        if (Files.exists(packFolder) || server.getLevel(ResourceKey.create(Registries.DIMENSION, id)) != null) {
             return fail(ctx, "There's already a datapack or dimension called " + name + ".");
         }
-        UltraBeasts.Beast beast = null;
-        if (pokemon != null) {
-            pokemon = pokemon.trim().toLowerCase(Locale.ROOT);
-            if (!pokemon.contains(":")) pokemon = "cobblemon:" + pokemon;
-            if (!WormholePokemon.known(pokemon)) return fail(ctx, "Could not find that Pokémon.");
-            if (UltraBeasts.nameOf(pokemon).equals(UltraBeasts.NECROZMA.name())) {
-                return fail(ctx, "Necrozma's world can't be changed.");
-            }
-            beast = UltraBeasts.named(pokemon);
-        }
+        String species = pokemon.trim().toLowerCase(Locale.ROOT);
+        if (!species.contains(":")) species = "cobblemon:" + species;
+        if (!pokemon.isEmpty() && !WormholePokemon.isImplemented(species)) return fail(ctx, "Could not find that Pokémon.");
+        if (UltraBeasts.getName(species).equals("necrozma")) return fail(ctx, "Necrozma's world can't be changed.");
+
         try {
-            Path data = pack.resolve("data");
-            JsonObject meta = new JsonObject();
-            JsonObject about = new JsonObject();
-            about.addProperty("pack_format", SharedConstants.getCurrentVersion().getPackVersion(PackType.SERVER_DATA));
-            about.addProperty("description", "Ultra Beast world: " + name);
-            meta.add("pack", about);
-            write(pack.resolve("pack.mcmeta"), meta);
-            write(data.resolve(name + "/dimension/" + name + ".json"), JsonParser.parseString("""
-                    {"type": "minecraft:overworld", "generator": {"type": "minecraft:flat", "settings":
-                    {"biome": "minecraft:the_void", "layers": [], "lakes": false, "features": false, "structure_overrides": []}}}
-                    """).getAsJsonObject());
-            JsonObject world = new JsonObject();
-            world.add("arrival", numbers(0.5, 65, 0.5));
-            world.addProperty("facing", 0);
-            world.add("ultra_beast", numbers(0.5, 65, 12.5));
-            world.add("wormhole", numbers(0.5, 65, -11.5));
-            write(data.resolve(name + "/" + UltraWorlds.DIRECTORY + "/" + name + ".json"), world);
-            if (pokemon != null) {
-                JsonObject file = beast == null ? newBeast(pokemon) : beastFile(server, beast);
-                file.addProperty("home", id.toString());
-                ResourceLocation at;
-                if (beast == null) {
-                    at = ResourceLocation.fromNamespaceAndPath(name,
-                            "hyperspace_wormholes/ultra_beasts/" + UltraBeasts.nameOf(pokemon) + ".json");
-                } else {
-                    at = UltraBeasts.file(beast);
-                }
-                write(data.resolve(at.getNamespace() + "/" + at.getPath()), file);
-            }
+            UltraWorldFiles.createPack(packFolder, id);
+            if (!pokemon.isEmpty()) UltraWorldFiles.writeBeastFile(server, packFolder, id, species);
         } catch (IOException | RuntimeException e) {
             Wormholes.LOGGER.error("Couldn't make the Ultra Beast world {}", name, e);
             return fail(ctx, "Could not make the datapack. The game log says why.");
         }
-        return done(ctx, "Created " + name + " in the world's datapacks folder. Restart the world, then use /ultraworld visit "
+        return succeed(ctx, "Created " + name + " in the world's datapacks folder. Restart the world, then use /ultraworld visit "
                 + name + ".");
     }
 
-    private static JsonObject newBeast(String species) {
-        JsonObject json = new JsonObject();
-        json.addProperty("species", species);
-        json.add("white_wormhole_odds", numbers(5, 5, 5, 5));
-        return json;
-    }
-
-    private static JsonObject beastFile(MinecraftServer server, UltraBeasts.Beast beast) throws IOException {
-        ResourceLocation file = UltraBeasts.file(beast);
-        Resource resource = server.getResourceManager().getResource(file).orElseThrow(() -> new IOException("there's no " + file));
-        try (Reader reader = resource.openAsReader()) {
-            return JsonParser.parseReader(reader).getAsJsonObject();
-        }
-    }
-
-    private static int visit(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+    private static int visitWorld(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         String name = StringArgumentType.getString(ctx, "world").trim().toLowerCase(Locale.ROOT);
-        for (ResourceKey<Level> dimension : UltraWorlds.all()) {
+        for (ResourceKey<Level> dimension : UltraWorlds.getDimensions()) {
             if (!dimension.location().getPath().equals(name) && !dimension.location().toString().equals(name)) continue;
-            ServerLevel level = ctx.getSource().getServer().getLevel(dimension);
+            ServerLevel level = player.server.getLevel(dimension);
             if (level == null) return fail(ctx, "That world needs a restart first.");
             if (!UltraDimensions.isUltra(player.level())) {
                 HomePoint home = new HomePoint(player.level().dimension(), player.position(), player.getYRot());
                 player.setData(Wormholes.ULTRA_HOME, home);
                 player.setData(Wormholes.RETURN_POINT, home);
             }
-            Zone zone = UltraWorlds.zone(dimension);
-            Vec3 at = zone.standOn(zone.arrival());
-            player.teleportTo(level, at.x, at.y, at.z, zone.yaw(), 0);
+            Zone zone = UltraWorlds.getZone(dimension);
+            Vec3 pos = zone.getStandingPos(zone.arrival());
+            player.teleportTo(level, pos.x, pos.y, pos.z, zone.yaw(), 0);
             return 1;
         }
         return fail(ctx, "Could not find that world.");
     }
 
-    private static int set(CommandContext<CommandSourceStack> ctx, String key, String label) throws CommandSyntaxException {
+    private static int setPosition(CommandContext<CommandSourceStack> ctx, String key, String label) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
-        Vec3 at = player.position();
-        JsonArray position = numbers(Mth.floor(at.x) + 0.5, at.y, Mth.floor(at.z) + 0.5);
-        return change(ctx, "Set the " + label + ". (" + spaced(position).replaceAll("[\\[\\]]", "") + ")", json -> {
+        JsonArray position = getStandingPos(player);
+        String shown = position.get(0) + ", " + position.get(1) + ", " + position.get(2);
+        return changeWorldFile(ctx, "Set the " + label + ". (" + shown + ")", json -> {
             json.add(key, position);
-            if (key.equals("arrival")) json.addProperty("facing", Math.round(Mth.wrapDegrees(player.getYRot())));
+            if (key.equals("arrival")) json.addProperty("facing", getFacing(player));
         });
     }
 
-    private static String shortName(ResourceLocation boss) {
-        return boss.getNamespace().equals(Wormholes.MOD_ID) ? boss.getPath() : boss.toString();
+    private static JsonArray getStandingPos(ServerPlayer player) {
+        return UltraWorldFiles.createNumberArray(Mth.floor(player.getX()) + 0.5, player.getY(), Mth.floor(player.getZ()) + 0.5);
+    }
+
+    private static int getFacing(ServerPlayer player) {
+        return Math.round(Mth.wrapDegrees(player.getYRot()));
+    }
+
+    private static String getShortName(ResourceLocation boss) {
+        if (boss.getNamespace().equals(Wormholes.MOD_ID)) return boss.getPath();
+        return boss.toString();
     }
 
     private static int addBoss(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         BossDef def = BossDefs.find(StringArgumentType.getString(ctx, "boss").trim().toLowerCase(Locale.ROOT));
         if (def == null) return fail(ctx, "Could not find a boss that fit that title.");
-        Vec3 at = player.position();
         JsonObject boss = new JsonObject();
         boss.addProperty("boss", def.id.toString());
-        boss.add("position", numbers(Mth.floor(at.x) + 0.5, at.y, Mth.floor(at.z) + 0.5));
-        boss.addProperty("facing", Math.round(Mth.wrapDegrees(player.getYRot())));
-        return change(ctx, "Added the boss " + shortName(def.id) + ".", json -> {
-            if (!json.has("bosses")) json.add("bosses", new JsonArray());
-            json.getAsJsonArray("bosses").add(boss);
-        });
+        boss.add("position", getStandingPos(player));
+        boss.addProperty("facing", getFacing(player));
+        return changeWorldFile(ctx, "Added the boss " + getShortName(def.id) + ".", json -> addToList(json, "bosses", boss));
+    }
+
+    private static void addToList(JsonObject json, String key, JsonObject added) {
+        if (!json.has(key)) json.add(key, new JsonArray());
+        json.getAsJsonArray(key).add(added);
     }
 
     private static int removeBoss(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        Vec3 at = ctx.getSource().getPlayerOrException().position();
+        Vec3 pos = ctx.getSource().getPlayerOrException().position();
         UltraWorlds.World world = UltraWorlds.get(ctx.getSource().getLevel().dimension());
-        if (world == null) return fail(ctx, "You're not in a custom Ultra Beast world.");
-        List<UltraWorldBosses.Spot> bosses = world.bosses();
-        if (bosses.isEmpty()) return fail(ctx, "There aren't any bosses in this world's file.");
-        int closest = 0;
-        for (int i = 1; i < bosses.size(); i++) {
-            if (bosses.get(i).at().distanceToSqr(at) < bosses.get(closest).at().distanceToSqr(at)) closest = i;
-        }
-        int index = closest;
-        return change(ctx, "Removed the boss " + shortName(bosses.get(index).boss()) + ".",
-                json -> json.getAsJsonArray("bosses").remove(index));
+        if (world == null) return fail(ctx, NOT_CUSTOM);
+        if (world.bosses().isEmpty()) return fail(ctx, "There aren't any bosses in this world's file.");
+        int closest = findClosest(world.bosses(), boss -> boss.pos().distanceToSqr(pos));
+        return changeWorldFile(ctx, "Removed the boss " + getShortName(world.bosses().get(closest).boss()) + ".",
+                json -> json.getAsJsonArray("bosses").remove(closest));
+    }
+
+    private static <T> int findClosest(List<T> list, ToDoubleFunction<T> distance) {
+        return list.indexOf(Collections.min(list, Comparator.comparingDouble(distance)));
     }
 
     private static int addWall(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         Vec3 from = Vec3Argument.getVec3(ctx, "from"), to = Vec3Argument.getVec3(ctx, "to");
         JsonObject wall = new JsonObject();
-        wall.add("from", numbers(from.x, from.y, from.z));
-        wall.add("to", numbers(to.x, to.y, to.z));
-        int added = change(ctx, "Added a wall.", json -> {
-            if (!json.has("walls")) json.add("walls", new JsonArray());
-            json.getAsJsonArray("walls").add(wall);
-        });
+        wall.add("from", UltraWorldFiles.createNumberArray(from.x, from.y, from.z));
+        wall.add("to", UltraWorldFiles.createNumberArray(to.x, to.y, to.z));
+        String message = "Added a wall. You can still walk through it in Creative.";
+        if (from.y == to.y) message = "Added a floor. For a normal wall, make one corner higher than the other.";
+        int added = changeWorldFile(ctx, message, json -> addToList(json, "walls", wall));
         if (added > 0) showWalls(ctx);
         return added;
     }
 
     private static int removeWall(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        Vec3 at = ctx.getSource().getPlayerOrException().getEyePosition();
-        List<Wall> walls = walls(ctx);
-        if (walls.isEmpty()) return fail(ctx, "There aren't any walls here.");
-        int closest = 0;
-        for (int i = 1; i < walls.size(); i++) {
-            if (walls.get(i).distanceTo(at) < walls.get(closest).distanceTo(at)) closest = i;
-        }
-        int index = closest;
-        return change(ctx, "Removed the closest wall.", json -> json.getAsJsonArray("walls").remove(index));
-    }
-
-    private static List<Wall> walls(CommandContext<CommandSourceStack> ctx) {
-        Zone zone = UltraZones.of(ctx.getSource().getLevel());
-        return zone == null || zone.walls() == null ? List.of() : zone.walls();
+        Vec3 pos = ctx.getSource().getPlayerOrException().getEyePosition();
+        List<Wall> walls = WallPreview.getWalls(ctx.getSource().getLevel());
+        if (walls.isEmpty()) return fail(ctx, NO_WALLS);
+        int closest = findClosest(walls, wall -> wall.distanceTo(pos));
+        return changeWorldFile(ctx, "Removed the closest wall.", json -> json.getAsJsonArray("walls").remove(closest));
     }
 
     private static int showWalls(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
-        if (walls(ctx).isEmpty()) return fail(ctx, "There aren't any walls here.");
-        SHOWING.put(player.getUUID(), SHOW_TICKS);
+        if (WallPreview.getWalls(ctx.getSource().getLevel()).isEmpty()) return fail(ctx, NO_WALLS);
+        WallPreview.show(player);
         return 1;
     }
 
-    static void tick(MinecraftServer server) {
-        if (SHOWING.isEmpty()) return;
-        SHOWING.replaceAll((id, left) -> left - 1);
-        SHOWING.forEach((id, left) -> {
-            ServerPlayer player = server.getPlayerList().getPlayer(id);
-            Zone zone = player == null ? null : UltraZones.of(player.level());
-            if (zone == null || zone.walls() == null || left % SHOW_EVERY != 0) return;
-            Vec3 offset = zone.fromWalls(player.position());
-            for (Wall wall : zone.walls()) {
-                int wide = Math.clamp((int) Math.ceil(wall.width()), 1, SHOW_MOST);
-                int high = Math.clamp((int) Math.ceil(wall.height()), 1, SHOW_MOST);
-                for (int i = 0; i <= wide; i++) {
-                    for (int j = 0; j <= high; j++) {
-                        Vec3 at = wall.point((double) i / wide, (double) j / high).add(offset);
-                        if (at.distanceToSqr(player.position()) > SHOW_RANGE * SHOW_RANGE) continue;
-                        if (Math.abs(at.y - player.getY()) > SHOW_HEIGHT) continue;
-                        ((ServerLevel) player.level()).sendParticles(player, ParticleTypes.END_ROD, true, at.x, at.y, at.z,
-                                1, 0, 0, 0, 0);
-                    }
-                }
-            }
-        });
-        SHOWING.values().removeIf(left -> left <= 0);
+    private static int setSpawning(CommandContext<CommandSourceStack> ctx, boolean enabled) {
+        String message = enabled ? "Pokémon and mobs can now spawn here." : "Nothing will spawn here by itself anymore.";
+        return changeWorldFile(ctx, message, json -> json.addProperty("spawning", enabled));
     }
 
-    private static int change(CommandContext<CommandSourceStack> ctx, String message, Consumer<JsonObject> edit) {
+    private static int setWeather(CommandContext<CommandSourceStack> ctx, boolean enabled) {
+        String message = enabled ? "It can now rain here." : "It won't rain here anymore.";
+        return changeWorldFile(ctx, message, json -> json.addProperty("weather", enabled));
+    }
+
+    private static int setBeastFacing(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        int facing = getFacing(ctx.getSource().getPlayerOrException());
+        return changeWorldFile(ctx, "The Ultra Beast will now face the way you're looking.",
+                json -> json.addProperty("ultra_beast_facing", facing));
+    }
+
+    private static int clearBeastFacing(CommandContext<CommandSourceStack> ctx) {
+        return changeWorldFile(ctx, "The Ultra Beast is back to facing whoever arrives.", json -> json.remove("ultra_beast_facing"));
+    }
+
+    private static int setTime(CommandContext<CommandSourceStack> ctx, int time) {
+        return changeWorldFile(ctx, "The time here now stays at " + time + ".", json -> json.addProperty("time", time));
+    }
+
+    private static int clearTime(CommandContext<CommandSourceStack> ctx) {
+        return changeWorldFile(ctx, "The time here is back to normal.", json -> json.remove("time"));
+    }
+
+    private static int changeWorldFile(CommandContext<CommandSourceStack> ctx, String message, Consumer<JsonObject> edit) {
         ServerLevel level = ctx.getSource().getLevel();
         UltraWorlds.World world = UltraWorlds.get(level.dimension());
-        if (world == null) return fail(ctx, "You're not in a custom Ultra Beast world.");
-        Path file = file(level.getServer(), world.id());
+        if (world == null) return fail(ctx, NOT_CUSTOM);
+        Path file = UltraWorldFiles.findWorldFile(level.getServer(), world.id());
         if (file == null) return fail(ctx, NOT_IN_DATAPACKS);
         JsonObject json = world.json().deepCopy();
         edit.accept(json);
         try {
             UltraWorlds.World changed = UltraWorlds.parse(world.id(), json);
-            write(file, json);
-            UltraWorlds.change(level.getServer(), changed);
+            UltraWorldFiles.write(file, json);
+            UltraWorlds.changeWorld(level.getServer(), changed);
             WaysHome.closeAll(level);
         } catch (IllegalArgumentException e) {
             return fail(ctx, "Could not do that: " + e.getMessage() + ".");
@@ -332,83 +270,38 @@ public final class UltraWorldCommand {
             Wormholes.LOGGER.error("Couldn't write {}", file, e);
             return fail(ctx, "Could not save the file. The game log says why.");
         }
-        return done(ctx, message);
-    }
-
-    private static @Nullable Path file(MinecraftServer server, ResourceLocation world) {
-        try (Stream<Path> packs = Files.list(datapacks(server))) {
-            String path = "data/" + world.getNamespace() + "/" + UltraWorlds.DIRECTORY + "/" + world.getPath() + ".json";
-            return packs.map(pack -> pack.resolve(path))
-                    .filter(Files::isRegularFile).findFirst().orElse(null);
-        } catch (IOException e) {
-            return null;
-        }
+        return succeed(ctx, message);
     }
 
     private static int saveBuild(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerLevel level = ctx.getSource().getLevel();
-        MinecraftServer server = level.getServer();
         UltraWorlds.World world = UltraWorlds.get(level.dimension());
-        if (world == null) return fail(ctx, "You're not in a custom Ultra Beast world.");
-        Path file = file(server, world.id());
+        if (world == null) return fail(ctx, NOT_CUSTOM);
+        Path file = UltraWorldFiles.findWorldFile(level.getServer(), world.id());
         if (file == null) return fail(ctx, NOT_IN_DATAPACKS);
-        BoundingBox box = BoundingBox.fromCorners(BlockPosArgument.getBlockPos(ctx, "from"),
-                BlockPosArgument.getBlockPos(ctx, "to"));
+
+        BlockPos from = BlockPosArgument.getBlockPos(ctx, "from");
+        BlockPos to = BlockPosArgument.getBlockPos(ctx, "to");
+        BoundingBox box = BoundingBox.fromCorners(from, to);
         if ((long) box.getXSpan() * box.getYSpan() * box.getZSpan() > MAX_VOLUME) return fail(ctx, "That's too big to save.");
-        BlockPos from = new BlockPos(box.minX(), box.minY(), box.minZ());
-        int blocks = 0;
-        for (BlockPos pos : BlockPos.betweenClosed(from, new BlockPos(box.maxX(), box.maxY(), box.maxZ()))) {
-            if (level.getBlockState(pos).isAir()) continue;
-            blocks++;
-            if (blocks > MAX_BLOCKS) return fail(ctx, "That's more than a million blocks, which is too many to save.");
-        }
+        long blocks = BlockPos.betweenClosedStream(box).filter(pos -> !level.getBlockState(pos).isAir())
+                .limit(MAX_BLOCKS + 1).count();
+        if (blocks > MAX_BLOCKS) return fail(ctx, "That's more than a million blocks, which is too many to save.");
         if (blocks == 0) return fail(ctx, "There's nothing there to save.");
+
         ResourceLocation build = world.id().withSuffix("_build");
+        JsonObject buildJson = new JsonObject();
+        buildJson.addProperty("structure", build.toString());
+        buildJson.add("position", UltraWorldFiles.createNumberArray(box.minX(), box.minY(), box.minZ()));
         try {
-            StructureTemplate template = new StructureTemplate();
-            template.fillFromWorld(level, from, box.getLength().offset(1, 1, 1), true, Blocks.AIR);
-            CompoundTag tag = NbtUtils.addCurrentDataVersion(template.save(new CompoundTag()));
-            ListTag kept = new ListTag();
-            for (Tag entity : tag.getList("entities", Tag.TAG_COMPOUND)) {
-                String type = ((CompoundTag) entity).getCompound("nbt").getString("id");
-                if (!NOT_SAVED.contains(type.split(":")[0])) kept.add(entity);
-            }
-            tag.put("entities", kept);
-            Path structure = file.getParent().getParent().getParent().resolve("structure/" + build.getPath() + ".nbt");
-            Files.createDirectories(structure.getParent());
-            NbtIo.writeCompressed(tag, structure);
-            JsonObject placed = new JsonObject();
-            placed.addProperty("structure", build.toString());
-            placed.add("position", numbers(from.getX(), from.getY(), from.getZ()));
-            if (change(ctx, "Saved the build. (" + blocks + " blocks)", json -> json.add("build", placed)) == 0) return 0;
-            UltraWorlds.built(server, level, build);
+            UltraWorldFiles.saveBuild(level, box, file, world.id(), build);
+            String message = "Saved the build. (" + blocks + " blocks)";
+            if (changeWorldFile(ctx, message, json -> json.add("build", buildJson)) == 0) return 0;
+            UltraWorldBuilds.markPlaced(level, build, box);
         } catch (IOException | RuntimeException e) {
             Wormholes.LOGGER.error("Couldn't save the build for {}", world.id(), e);
             return fail(ctx, "Could not save the build. The game log says why.");
         }
         return 1;
-    }
-
-    private static JsonArray numbers(double... values) {
-        JsonArray list = new JsonArray();
-        for (double value : values) {
-            double rounded = Math.round(value * 100) / 100.0;
-            if (rounded == Math.rint(rounded)) list.add((long) rounded);
-            else list.add(rounded);
-        }
-        return list;
-    }
-
-    private static String spaced(JsonElement value) {
-        return value.toString().replace(",", ", ").replace("\":", "\": ");
-    }
-
-    private static void write(Path file, JsonObject json) throws IOException {
-        List<String> lines = new ArrayList<>();
-        for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
-            lines.add("  \"" + entry.getKey() + "\": " + spaced(entry.getValue()));
-        }
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, "{\n" + String.join(",\n", lines) + "\n}\n");
     }
 }

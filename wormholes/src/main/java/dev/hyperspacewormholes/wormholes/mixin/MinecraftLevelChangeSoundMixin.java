@@ -1,32 +1,29 @@
 package dev.hyperspacewormholes.wormholes.mixin;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import dev.hyperspacewormholes.wormholes.client.UltraWorldMusic;
-import dev.hyperspacewormholes.wormholes.client.UltraWormholeMusic;
+import com.llamalad7.mixinextras.injector.wrapoperation.*;
+import dev.hyperspacewormholes.wormholes.client.*;
+import java.util.ArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.client.sounds.SoundManager;
-import org.spongepowered.asm.mixin.Mixin;
+import net.minecraft.client.sounds.*;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.Mixin;
 
-import java.util.ArrayList;
-
-/** Keeps our music playing through the dimension change in a ride. */
+// Vanilla stops every sound when you change dimension
 @Mixin(Minecraft.class)
 public abstract class MinecraftLevelChangeSoundMixin {
     @WrapOperation(method = "updateScreenAndTick",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sounds/SoundManager;stop()V"))
     private void hyperspace_wormholes$keepWarpMusic(SoundManager soundManager, Operation<Void> original) {
-        SoundInstance music = UltraWormholeMusic.current();
-        if (music == null || !soundManager.isActive(music)) {
+        SoundInstance music = UltraWormholeMusic.getCurrent();
+        if (!soundManager.isActive(music)) {
             original.call(soundManager);
             return;
         }
         UltraWormholeMusic.stopVanilla();
-        SoundInstance theme = UltraWorldMusic.current();
-        var channels = ((SoundEngineAccessor) ((SoundManagerAccessor) soundManager)
-                .hyperspace_wormholes$getSoundEngine()).hyperspace_wormholes$getInstanceToChannel();
+        SoundInstance theme = UltraWorldMusic.getCurrent();
+        SoundEngine engine = ((SoundManagerAccessor) soundManager).hyperspace_wormholes$getSoundEngine();
+        var channels = ((SoundEngineAccessor) engine).hyperspace_wormholes$getInstanceToChannel();
         for (SoundInstance sound : new ArrayList<>(channels.keySet())) {
             if (sound != music && sound != theme) soundManager.stop(sound);
         }

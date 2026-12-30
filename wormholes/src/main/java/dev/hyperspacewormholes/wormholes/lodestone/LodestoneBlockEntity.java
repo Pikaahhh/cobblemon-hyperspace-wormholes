@@ -1,13 +1,9 @@
 package dev.hyperspacewormholes.wormholes.lodestone;
 
 import dev.hyperspacewormholes.wormholes.ride.UltraDimensions;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.GlobalPos;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.component.DataComponentMap;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.core.*;
+import net.minecraft.core.component.*;
+import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
@@ -17,12 +13,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-/** Stores a lodestone's name. */
 public class LodestoneBlockEntity extends BlockEntity implements Nameable {
     private @Nullable Component name;
-
     public float labelFade;
-    public double labelAt;
+    public double labelUpdatedAt;
 
     public LodestoneBlockEntity(BlockPos pos, BlockState state) {
         super(Lodestones.BLOCK_ENTITY.get(), pos, state);
@@ -41,14 +35,15 @@ public class LodestoneBlockEntity extends BlockEntity implements Nameable {
     @Override
     public void setLevel(Level level) {
         super.setLevel(level);
-        index();
+        updateIndex();
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        name = tag.contains("CustomName", Tag.TAG_STRING) ? parseCustomNameSafe(tag.getString("CustomName"), registries) : null;
-        index();
+        name = null;
+        if (tag.contains("CustomName", Tag.TAG_STRING)) name = parseCustomNameSafe(tag.getString("CustomName"), registries);
+        updateIndex();
     }
 
     @Override
@@ -61,7 +56,7 @@ public class LodestoneBlockEntity extends BlockEntity implements Nameable {
     protected void applyImplicitComponents(DataComponentInput components) {
         super.applyImplicitComponents(components);
         name = components.get(DataComponents.CUSTOM_NAME);
-        index();
+        updateIndex();
     }
 
     @Override
@@ -85,9 +80,9 @@ public class LodestoneBlockEntity extends BlockEntity implements Nameable {
         return saveCustomOnly(registries);
     }
 
-    private void index() {
+    private void updateIndex() {
         if (level instanceof ServerLevel server && !UltraDimensions.isUltra(server)) {
-            LodestoneIndex.of(server.getServer()).set(GlobalPos.of(server.dimension(), worldPosition), name);
+            LodestoneIndex.get(server.getServer()).set(GlobalPos.of(server.dimension(), worldPosition), name);
         }
     }
 }

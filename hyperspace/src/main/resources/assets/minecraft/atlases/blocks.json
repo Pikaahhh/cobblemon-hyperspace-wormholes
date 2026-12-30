@@ -1,0 +1,29 @@
+{
+  "sources": [
+    {
+      "type": "paletted_permutations",
+      "palette_key": "hyperspace_wormholes:palette/berry",
+      "permutations": { "hyperspace": "hyperspace_wormholes:palette/hyperspace_berry" },
+      "textures": [
+        "cobblemon:item/berries/babiri_berry",
+        "cobblemon:item/berries/charti_berry",
+        "cobblemon:item/berries/chilan_berry",
+        "cobblemon:item/berries/chople_berry",
+        "cobblemon:item/berries/coba_berry",
+        "cobblemon:item/berries/colbur_berry",
+        "cobblemon:item/berries/haban_berry",
+        "cobblemon:item/berries/kasib_berry",
+        "cobblemon:item/berries/kebia_berry",
+        "cobblemon:item/berries/occa_berry",
+        "cobblemon:item/berries/passho_berry",
+        "cobblemon:item/berries/payapa_berry",
+        "cobblemon:item/berries/rindo_berry",
+        "cobblemon:item/berries/roseli_berry",
+        "cobblemon:item/berries/shuca_berry",
+        "cobblemon:item/berries/tanga_berry",
+        "cobblemon:item/berries/wacan_berry",
+        "cobblemon:item/berries/yache_berry"
+      ]
+    }
+  ]
+}

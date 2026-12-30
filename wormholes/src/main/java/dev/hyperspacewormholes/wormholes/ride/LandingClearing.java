@@ -1,36 +1,24 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
 import dev.hyperspacewormholes.wormholes.ride.WormholeDestinations.Arrival;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import java.util.*;
+import java.util.function.Consumer;
+import net.minecraft.core.*;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.TagKey;
+import net.minecraft.tags.*;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
-/** Clears wild plants and whole trees from a landing spot, but nothing that was built. */
 final class LandingClearing {
     private static final int RADIUS = 14;
-    private static final int BELOW = 2;
-    private static final int ABOVE = 30;
+    private static final int CLEAR_BELOW = 2;
+    private static final int CLEAR_ABOVE = 30;
     private static final int MAX_TREE_LOGS = 12_000;
+    // Leaves further away from a log than this decay in Minecraft
     private static final int LEAF_REACH = 6;
     private static final int TREE_CHECK_LOGS = 64;
     private static final List<TagKey<Block>> BUILT_TAGS = List.of(BlockTags.PLANKS, BlockTags.STAIRS, BlockTags.SLABS,
@@ -48,160 +36,136 @@ final class LandingClearing {
             Blocks.CHORUS_PLANT, Blocks.CHORUS_FLOWER, Blocks.AZALEA, Blocks.FLOWERING_AZALEA, Blocks.MOSS_CARPET,
             Blocks.PUMPKIN, Blocks.MELON);
 
-    private LandingClearing() {}
-
     static Arrival clear(Arrival arrival) {
         ServerLevel level = arrival.level();
-        BlockPos centre = BlockPos.containing(arrival.pos());
-        if (UltraZones.isZone(level)) return arrival;
-        if (!UltraPlantLightning.isUltraPlant(level)) clearAround(level, centre);
-        return new Arrival(level, WormholeDestinations.groundBelow(level, arrival.pos()), arrival.yaw(), arrival.plan());
+        if (!UltraPlantLightning.isUltraPlant(level)) clearAround(level, BlockPos.containing(arrival.pos()));
+        return new Arrival(level, LandingGround.findBelow(level, arrival.pos()), arrival.yaw(), arrival.plan());
     }
 
     private static void clearAround(ServerLevel level, BlockPos centre) {
-        ChunkGenerator generator = level.getChunkSource().getGenerator();
-        RandomState randomState = level.getChunkSource().randomState();
         List<BlockPos> cutLogs = new ArrayList<>();
         List<BlockPos> cutLeaves = new ArrayList<>();
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int dx = -RADIUS; dx <= RADIUS; dx++) {
             for (int dz = -RADIUS; dz <= RADIUS; dz++) {
-                if (dx * dx + dz * dz > RADIUS * RADIUS) continue;
-                int x = centre.getX() + dx, z = centre.getZ() + dz;
-                int terrainTop = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, randomState);
-                for (int y = Math.max(terrainTop, centre.getY() - BELOW); y <= centre.getY() + ABOVE; y++) {
-                    BlockState state = level.getBlockState(pos.set(x, y, z));
-                    if (state.isAir() || !state.getFluidState().isEmpty() && !state.hasProperty(BlockStateProperties.WATERLOGGED)) continue;
-                    if (state.is(BlockTags.LOGS)) {
-                        if (!isTreeLog(level, pos.immutable())) continue;
-                        cutLogs.add(pos.immutable());
-                    } else if (isNaturalLeaves(state)) {
-                        cutLeaves.add(pos.immutable());
-                    } else if (state.is(BlockTags.LEAVES) || isBuilt(level, pos, state)) {
-                        continue;
-                    }
-                    level.setBlock(pos, emptyBlock(level), Block.UPDATE_ALL);
-                }
+                if (dx * dx + dz * dz <= RADIUS * RADIUS) clearColumn(level, centre.offset(dx, 0, dz), cutLogs, cutLeaves);
             }
         }
-        removeWholeTrees(level, cutLogs, cutLeaves);
+        if (!cutLogs.isEmpty() || !cutLeaves.isEmpty()) removeWholeTrees(level, cutLogs, cutLeaves);
+    }
+
+    private static void clearColumn(ServerLevel level, BlockPos column, List<BlockPos> cutLogs, List<BlockPos> cutLeaves) {
+        int terrainTop =
+                LandingGround.getGeneratedHeight(level, Heightmap.Types.OCEAN_FLOOR_WG, column.getX(), column.getZ());
+        for (int y = Math.max(terrainTop, column.getY() - CLEAR_BELOW); y <= column.getY() + CLEAR_ABOVE; y++) {
+            BlockPos pos = column.atY(y);
+            BlockState state = level.getBlockState(pos);
+            boolean isLiquid = !state.getFluidState().isEmpty() && !state.hasProperty(BlockStateProperties.WATERLOGGED);
+            if (state.isAir() || isLiquid) continue;
+            if (state.is(BlockTags.LOGS)) {
+                if (!isTreeLog(level, pos)) continue;
+                cutLogs.add(pos);
+            } else if (isNaturalLeaves(state)) {
+                cutLeaves.add(pos);
+            } else if (state.is(BlockTags.LEAVES) || isBuilt(level, pos, state)) {
+                continue;
+            }
+            level.setBlock(pos, getEmptyBlock(level), Block.UPDATE_ALL);
+        }
     }
 
     private static void removeWholeTrees(ServerLevel level, List<BlockPos> cutLogs, List<BlockPos> cutLeaves) {
-        if (cutLogs.isEmpty() && cutLeaves.isEmpty()) return;
+        Set<BlockPos> seen = new HashSet<>(cutLogs);
+        Deque<BlockPos> logs = new ArrayDeque<>();
+        for (BlockPos cut : cutLogs) queueLogsAround(level, cut, seen, logs);
+        findLeavesAround(level, cutLeaves, log -> {
+            if (seen.add(log)) logs.add(log);
+        });
 
-        Set<BlockPos> seen = new HashSet<>();
-        ArrayDeque<BlockPos> logQueue = new ArrayDeque<>();
-        for (BlockPos cut : cutLogs) {
-            seen.add(cut);
-            queueLogsAround(level, cut, seen, logQueue);
-        }
-        ArrayDeque<BlockPos> leafQueue = new ArrayDeque<>(cutLeaves);
-        Map<BlockPos, Integer> leafDepth = new HashMap<>();
-        cutLeaves.forEach(p -> leafDepth.put(p, 0));
-        while (!leafQueue.isEmpty()) {
-            BlockPos p = leafQueue.poll();
-            int depth = leafDepth.get(p);
-            for (Direction d : Direction.values()) {
-                BlockPos n = p.relative(d);
-                BlockState state = level.getBlockState(n);
-                if (state.is(BlockTags.LOGS)) {
-                    if (seen.add(n)) logQueue.add(n);
-                } else if (depth < LEAF_REACH && isNaturalLeaves(state) && !leafDepth.containsKey(n)) {
-                    leafDepth.put(n, depth + 1);
-                    leafQueue.add(n);
-                }
-            }
+        List<BlockPos> cut = new ArrayList<>(cutLogs);
+        while (!logs.isEmpty() && cut.size() < cutLogs.size() + MAX_TREE_LOGS) {
+            BlockPos log = logs.poll();
+            if (!level.getBlockState(log).is(BlockTags.LOGS)) continue;
+            level.setBlock(log, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+            cut.add(log);
+            queueLogsAround(level, log, seen, logs);
         }
 
-        List<BlockPos> felled = new ArrayList<>(cutLogs);
-        int count = 0;
-        while (!logQueue.isEmpty() && count < MAX_TREE_LOGS) {
-            BlockPos p = logQueue.poll();
-            if (!level.getBlockState(p).is(BlockTags.LOGS)) continue;
-            level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            felled.add(p);
-            count++;
-            queueLogsAround(level, p, seen, logQueue);
-        }
-
-        Set<BlockPos> canopy = new HashSet<>();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>(felled);
-        queue.addAll(cutLeaves);
-        Map<BlockPos, Integer> depthOf = new HashMap<>();
-        queue.forEach(p -> depthOf.put(p, 0));
-        while (!queue.isEmpty()) {
-            BlockPos p = queue.poll();
-            int depth = depthOf.get(p);
-            if (depth >= LEAF_REACH) continue;
-            for (Direction d : Direction.values()) {
-                BlockPos n = p.relative(d);
-                if (depthOf.containsKey(n) || !isNaturalLeaves(level.getBlockState(n))) continue;
-                depthOf.put(n, depth + 1);
-                canopy.add(n);
-                queue.add(n);
-            }
-        }
+        cut.addAll(cutLeaves);
+        Set<BlockPos> canopy = findLeavesAround(level, cut, log -> {});
         if (canopy.isEmpty()) return;
         BoundingBox around = BoundingBox.encapsulatingPositions(canopy).orElseThrow().inflatedBy(LEAF_REACH);
-        List<BlockPos> standing = BlockPos.betweenClosedStream(around)
-                .filter(p -> level.getBlockState(p).is(BlockTags.LOGS)).map(BlockPos::immutable).toList();
+        List<BlockPos> standingLogs = BlockPos.betweenClosedStream(around)
+                .filter(pos -> level.getBlockState(pos).is(BlockTags.LOGS)).map(BlockPos::immutable).toList();
         for (BlockPos leaf : canopy) {
-            if (standing.stream().noneMatch(log -> leaf.distManhattan(log) <= LEAF_REACH)) {
-                level.setBlock(leaf, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            }
+            if (standingLogs.stream().anyMatch(log -> leaf.distManhattan(log) <= LEAF_REACH)) continue;
+            level.setBlock(leaf, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
         }
     }
 
-    private static void queueLogsAround(ServerLevel level, BlockPos p, Set<BlockPos> seen, ArrayDeque<BlockPos> queue) {
-        for (BlockPos n : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1))) {
-            BlockPos at = n.immutable();
-            if (seen.add(at) && level.getBlockState(at).is(BlockTags.LOGS)) queue.add(at);
+    private static void queueLogsAround(ServerLevel level, BlockPos centre, Set<BlockPos> seen, Deque<BlockPos> queue) {
+        for (BlockPos nearby : BlockPos.betweenClosed(centre.offset(-1, -1, -1), centre.offset(1, 1, 1))) {
+            BlockPos pos = nearby.immutable();
+            if (seen.add(pos) && level.getBlockState(pos).is(BlockTags.LOGS)) queue.add(pos);
         }
+    }
+
+    private static Set<BlockPos> findLeavesAround(ServerLevel level, List<BlockPos> cut, Consumer<BlockPos> foundLog) {
+        Map<BlockPos, Integer> distances = new HashMap<>();
+        cut.forEach(pos -> distances.put(pos, 0));
+        Deque<BlockPos> queue = new ArrayDeque<>(cut);
+        while (!queue.isEmpty()) {
+            BlockPos pos = queue.poll();
+            for (Direction side : Direction.values()) {
+                BlockPos next = pos.relative(side);
+                BlockState state = level.getBlockState(next);
+                if (state.is(BlockTags.LOGS)) foundLog.accept(next);
+                if (!isNaturalLeaves(state) || distances.get(pos) >= LEAF_REACH || distances.containsKey(next)) continue;
+                distances.put(next, distances.get(pos) + 1);
+                queue.add(next);
+            }
+        }
+        cut.forEach(distances::remove);
+        return distances.keySet();
     }
 
     private static boolean isNaturalLeaves(BlockState state) {
-        return state.is(BlockTags.LEAVES)
-                && !(state.hasProperty(LeavesBlock.PERSISTENT) && state.getValue(LeavesBlock.PERSISTENT));
+        return state.is(BlockTags.LEAVES) && !state.getOptionalValue(LeavesBlock.PERSISTENT).orElse(false);
     }
 
     private static boolean isTreeLog(ServerLevel level, BlockPos start) {
         Set<BlockPos> seen = new HashSet<>(Set.of(start));
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>(seen);
+        Deque<BlockPos> queue = new ArrayDeque<>(seen);
         while (!queue.isEmpty() && seen.size() <= TREE_CHECK_LOGS) {
-            BlockPos p = queue.poll();
-            for (BlockPos n : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1))) {
-                BlockState state = level.getBlockState(n);
+            BlockPos log = queue.poll();
+            for (BlockPos nearby : BlockPos.betweenClosed(log.offset(-1, -1, -1), log.offset(1, 1, 1))) {
+                BlockState state = level.getBlockState(nearby);
                 if (isNaturalLeaves(state)) return true;
-                if (state.is(BlockTags.LOGS) && seen.add(n.immutable())) queue.add(n.immutable());
+                if (state.is(BlockTags.LOGS) && seen.add(nearby.immutable())) queue.add(nearby.immutable());
             }
         }
         return false;
     }
 
     static boolean isBuilt(ServerLevel level, BlockPos pos, BlockState state) {
-        return state.hasBlockEntity() || isAny(state, BUILT_TAGS, BUILT_BLOCKS)
-                || level.structureManager().getStructureWithPieceAt(pos, structure -> true).isValid();
+        if (state.hasBlockEntity() || matchesAny(state, BUILT_TAGS, BUILT_BLOCKS)) return true;
+        return level.structureManager().getStructureWithPieceAt(pos, structure -> true).isValid();
     }
 
-    private static boolean isAny(BlockState state, List<TagKey<Block>> tags, Set<Block> blocks) {
-        if (blocks.contains(state.getBlock())) return true;
-        for (TagKey<Block> tag : tags) {
-            if (state.is(tag)) return true;
-        }
-        return false;
+    private static boolean matchesAny(BlockState state, List<TagKey<Block>> tags, Set<Block> blocks) {
+        return blocks.contains(state.getBlock()) || tags.stream().anyMatch(state::is);
     }
 
     static boolean isClearableGrowth(BlockState state) {
-        return isNaturalLeaves(state) || !state.isAir() && state.getFluidState().isEmpty()
-                && (state.is(BlockTags.REPLACEABLE_BY_TREES) || state.is(Blocks.CHORUS_PLANT) || state.is(Blocks.CHORUS_FLOWER));
+        if (isNaturalLeaves(state)) return true;
+        if (state.isAir() || !state.getFluidState().isEmpty()) return false;
+        return state.is(BlockTags.REPLACEABLE_BY_TREES) || state.is(Blocks.CHORUS_PLANT) || state.is(Blocks.CHORUS_FLOWER);
     }
 
     static boolean isVegetation(BlockState state) {
-        return !state.isAir() && state.getFluidState().isEmpty() && isAny(state, VEGETATION_TAGS, VEGETATION_BLOCKS);
+        return !state.isAir() && state.getFluidState().isEmpty() && matchesAny(state, VEGETATION_TAGS, VEGETATION_BLOCKS);
     }
 
-    static BlockState emptyBlock(Level level) {
-        return UltraWarpRules.isUnderwater(level) ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState();
+    static BlockState getEmptyBlock(Level level) {
+        return (UltraWarpRules.isUnderwater(level) ? Blocks.WATER : Blocks.AIR).defaultBlockState();
     }
 }

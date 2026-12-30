@@ -1,15 +1,13 @@
 package dev.hyperspacewormholes.wormholes.mixin;
 
 import dev.hyperspacewormholes.wormholes.client.BossHud;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.BossHealthOverlay;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.Minecraft;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.Mixin;
 
-/** Draws BossHud in place of vanilla's boss bars. */
 @Mixin(BossHealthOverlay.class)
 public abstract class BossBarMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)

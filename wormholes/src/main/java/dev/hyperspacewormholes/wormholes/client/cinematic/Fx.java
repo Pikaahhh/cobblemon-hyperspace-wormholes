@@ -1,125 +1,147 @@
 package dev.hyperspacewormholes.wormholes.client.cinematic;
 
-import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
+import com.cobblemon.mod.common.client.render.MatrixWrapper;
+import com.cobblemon.mod.common.client.render.models.blockbench.*;
 import com.cobblemon.mod.common.client.render.models.blockbench.animation.PrimaryAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockActiveAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockAnimationRepository;
+import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.*;
+import com.cobblemon.mod.common.client.render.models.blockbench.pose.Bone;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.hyperspacewormholes.wormholes.Wormholes;
+import dev.hyperspacewormholes.wormholes.client.SmoothCurve;
+import dev.hyperspacewormholes.wormholes.client.UltraWorldMusic;
+import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.resources.sounds.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
-import java.util.Set;
-
-/** Small helpers shared by Necrozma's cutscenes. */
 final class Fx {
-    static final String MOTIONS = "necrozma_ultraburst";
-    private static final double[] BLOCK_CHECKS = {-0.2, 0, 0.2};
-
-    private Fx() {}
-
-    static float ramp(double f, double from, double to) {
-        return (float) Mth.clamp((f - from) / (to - from), 0, 1);
+    static float ramp(double frame, double from, double to) {
+        return (float) Mth.clamp((frame - from) / (to - from), 0, 1);
     }
 
-    static float smooth(double f, double from, double to) {
-        float t = ramp(f, from, to);
-        return t * t * (3 - 2 * t);
+    static float smooth(double frame, double from, double to) {
+        return SmoothCurve.ease(ramp(frame, from, to));
     }
 
-    static float window(double f, double in, double full, double out, double gone) {
-        return smooth(f, in, full) * (1 - smooth(f, out, gone));
+    static float fade(double frame, double fadeIn, double full, double fadeOut, double gone) {
+        return smooth(frame, fadeIn, full) * (1 - smooth(frame, fadeOut, gone));
     }
 
-    static int argb(float alpha, int rgb) {
-        return ((int) (Mth.clamp(alpha, 0, 1) * 255) << 24) | (rgb & 0xFFFFFF);
+    static int toArgb(float alpha, int rgb) {
+        return ((int) (Mth.clamp(alpha, 0, 1) * 255) << 24) | rgb;
     }
 
-    static void tint(GuiGraphics g, int w, int h, float alpha, int rgb) {
-        if (alpha > 0.002f) g.fill(0, 0, w, h, argb(alpha, rgb));
+    static void tintScreen(GuiGraphics g, float alpha, int rgb) {
+        if (alpha > 0.002f) g.fill(0, 0, g.guiWidth(), g.guiHeight(), toArgb(alpha, rgb));
     }
 
-    static void fadeBack(GuiGraphics g, int fadeAge, float partialTick, int ticks) {
-        float black = 1 - Mth.clamp((fadeAge + partialTick) / ticks, 0, 1);
-        if (black > 0) g.fill(0, 0, g.guiWidth(), g.guiHeight(), argb(black, 0x000000));
+    static SoundInstance playSound(String sound, SoundSource source, float volume) {
+        SoundInstance playing = new SimpleSoundInstance(Wormholes.id(sound), source, volume, 1f,
+                SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true);
+        Minecraft.getInstance().getSoundManager().play(playing);
+        return playing;
     }
 
-    static boolean blocked(Vec3 pos) {
-        Minecraft mc = Minecraft.getInstance();
-        for (double dy : BLOCK_CHECKS) {
+    static SoundInstance playMusic(String sound) {
+        Minecraft.getInstance().getMusicManager().stopPlaying();
+        SoundInstance music = playSound(sound, SoundSource.MASTER, 1f);
+        UltraWorldMusic.holdReactiveMusic(music);
+        return music;
+    }
+
+    static boolean isBlocked(Vec3 pos) {
+        ClientLevel level = Minecraft.getInstance().level;
+        for (double dy : new double[]{-0.2, 0, 0.2}) {
             BlockPos block = BlockPos.containing(pos.x, pos.y + dy, pos.z);
-            if (!mc.level.getBlockState(block).getCollisionShape(mc.level, block).isEmpty()) return true;
+            if (!level.getBlockState(block).getCollisionShape(level, block).isEmpty()) return true;
         }
         return false;
     }
 
-    static boolean sees(Vec3 from, Vec3 to) {
-        Minecraft mc = Minecraft.getInstance();
-        return mc.level.clip(new ClipContext(to, from, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty()))
-                .getType() == HitResult.Type.MISS;
+    static boolean canSee(Vec3 from, Vec3 to) {
+        ClipContext line = new ClipContext(to, from, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, CollisionContext.empty());
+        return Minecraft.getInstance().level.clip(line).getType() == HitResult.Type.MISS;
     }
 
-    static double keep(Vec3 pos, Vec3 subject, double min) {
-        double keep = 1;
-        while (keep > min) {
-            Vec3 at = subject.add(pos.subtract(subject).scale(keep));
-            if (!blocked(at) && sees(at, subject)) break;
-            keep -= 0.05;
-        }
-        return Math.max(keep, min);
+    static boolean isHidden(Vec3 from, Vec3 subject) {
+        return isBlocked(from) || !canSee(from, subject);
     }
 
-    static final class Motion {
-        private @Nullable PrimaryAnimation primary;
-        private @Nullable BedrockActiveAnimation active;
-        private @Nullable String name;
+    static Vec3 moveCloser(Vec3 pos, Vec3 subject, double share) {
+        return subject.add(pos.subtract(subject).scale(share));
+    }
 
-        boolean playing(PosableState state, String name) {
-            return state.getPrimaryAnimation() == primary && name.equals(this.name) && primary != null && active != null;
-        }
+    static double findClearShare(Vec3 pos, Vec3 subject, double minShare) {
+        double share = 1;
+        while (share > minShare && isHidden(moveCloser(pos, subject, share), subject)) share -= 0.05;
+        return Math.max(share, minShare);
+    }
 
-        float length() {
-            return (float) active.getAnimation().getAnimationLength();
-        }
-
-        void hold(float started) {
-            if (Math.abs(active.getStartedSeconds() - started) > 1e-3f) {
-                active.setStartedSeconds(started);
-                primary.setStarted(started);
+    static void forEachCube(PosableModel model, PosableState state, CubeVisitor visitor) {
+        MatrixWrapper root = state.getLocatorStates().get("root");
+        if (root == null) return;
+        PoseStack pose = new PoseStack();
+        pose.last().pose().set(root.getMatrix()).rotateZ(-180f * Mth.DEG_TO_RAD);
+        for (Map.Entry<String, Bone> child : model.getRootPart().getChildren().entrySet()) {
+            boolean isCore = child.getKey().startsWith("core");
+            if ((Object) child.getValue() instanceof ModelPart part) {
+                part.visit(pose, (at, path, index, cube) -> visitor.visit(at.pose(), cube, isCore || path.contains("/core")));
             }
         }
+    }
 
-        static @Nullable BedrockAnimation find(String name) {
-            return BedrockAnimationRepository.INSTANCE.getAnimationOrNull(MOTIONS, "animation." + MOTIONS + "." + name);
-        }
+    interface CubeVisitor {
+        void visit(Matrix4f pose, ModelPart.Cube cube, boolean isCore);
+    }
 
-        void start(PosableState state, BedrockAnimation animation, String name, float started) {
-            BedrockActiveAnimation active = new BedrockActiveAnimation(animation);
-            PrimaryAnimation primary = new PrimaryAnimation(active, t -> 1f, Set.of(), false);
-            state.addPrimaryAnimation(primary);
-            active.setStartedSeconds(started);
-            primary.setStarted(started);
-            this.primary = primary;
-            this.active = active;
-            this.name = name;
-        }
+    static final class NecrozmaMotion {
+        private static final String ANIMATIONS = "necrozma_ultraburst";
+        // Cobblemon drops an animation as soon as it reaches the end
+        private static final float END_MARGIN = 0.1f;
+        private PrimaryAnimation primary;
+        private BedrockActiveAnimation active;
+        private String name;
 
-        void stop(int entityId) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.level != null && mc.level.getEntity(entityId) instanceof PokemonEntity necrozma
-                    && necrozma.getDelegate() instanceof PosableState state && primary != null && state.getPrimaryAnimation() == primary) {
-                state.setPrimaryAnimation(null);
+        void play(PokemonEntity necrozma, String name, float seconds, boolean holdEnd) {
+            PosableState state = (PosableState) necrozma.getDelegate();
+            boolean isPlaying = state.getPrimaryAnimation() == primary && name.equals(this.name);
+            BedrockAnimation animation;
+            if (isPlaying) animation = active.getAnimation();
+            else animation = findAnimation(name);
+            if (animation == null) return;
+            if (holdEnd) seconds = Math.min(seconds, (float) animation.getAnimationLength() - END_MARGIN);
+
+            float startedAt = state.getAnimationSeconds() - state.getPartialTicks() / 20f - seconds;
+            if (isPlaying && Math.abs(active.getStartedSeconds() - startedAt) <= 1e-3f) return;
+            if (!isPlaying) {
+                if (seconds < 0 || seconds >= animation.getAnimationLength()) return;
+                active = new BedrockActiveAnimation(animation);
+                primary = new PrimaryAnimation(active, t -> 1f, Set.of(), false);
+                state.addPrimaryAnimation(primary);
+                this.name = name;
             }
-            primary = null;
-            active = null;
-            name = null;
+            active.setStartedSeconds(startedAt);
+            primary.setStarted(startedAt);
+        }
+
+        private static @Nullable BedrockAnimation findAnimation(String name) {
+            return BedrockAnimationRepository.INSTANCE.getAnimationOrNull(ANIMATIONS, "animation." + ANIMATIONS + "." + name);
+        }
+
+        void stop(PokemonEntity necrozma) {
+            PosableState state = (PosableState) necrozma.getDelegate();
+            if (state.getPrimaryAnimation() == primary) state.setPrimaryAnimation(null);
         }
     }
 }

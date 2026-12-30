@@ -3,117 +3,104 @@ package dev.hyperspacewormholes.wormholes.client;
 import com.cobblemon.mod.common.api.battles.model.actor.ActorType;
 import com.cobblemon.mod.common.battles.Targetable;
 import com.cobblemon.mod.common.client.CobblemonClient;
-import com.cobblemon.mod.common.client.battle.ActiveClientBattlePokemon;
-import com.cobblemon.mod.common.client.battle.ClientBattle;
-import com.cobblemon.mod.common.client.battle.ClientBattleActor;
-import com.cobblemon.mod.common.client.battle.ClientBattlePokemon;
-import com.cobblemon.mod.common.client.battle.ClientBattleSide;
+import com.cobblemon.mod.common.client.battle.*;
 import com.cobblemon.mod.common.client.battle.animations.MoveTileOffscreenAnimation;
 import com.cobblemon.mod.common.client.gui.battle.subscreen.BattleTargetSelection;
+import com.google.common.collect.Iterables;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.Wormholes;
-import dev.hyperspacewormholes.wormholes.boss.BossBanPayload;
-import dev.hyperspacewormholes.wormholes.boss.BossCamera;
-import dev.hyperspacewormholes.wormholes.boss.BossLinkPayload;
-import dev.hyperspacewormholes.wormholes.boss.BossSlotsPayload;
-import dev.hyperspacewormholes.wormholes.boss.BossWaitPayload;
-import dev.hyperspacewormholes.wormholes.network.BossCameraCopyPayload;
-import dev.hyperspacewormholes.wormholes.network.BossCameraPayload;
-
+import dev.hyperspacewormholes.wormholes.boss.*;
+import dev.hyperspacewormholes.wormholes.network.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.*;
 import net.minecraft.world.entity.Entity;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-
-/** The client's side of boss fights. */
 public final class BossClient {
-    private static final Map<UUID, Integer> LINKS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> ENTITY_IDS = new ConcurrentHashMap<>();
     private static final Map<Integer, BossCamera> CAMERAS = new ConcurrentHashMap<>();
-    private static volatile int waiting;
-
-    private BossClient() {}
+    private static volatile int waitState;
 
     public static void register() {
-        Packets.onClient(BossLinkPayload.TYPE, payload -> {
-            if (payload.entityId() < 0) {
-                Integer bossId = LINKS.remove(payload.pokemon());
-                if (bossId != null && !LINKS.containsValue(bossId)) CAMERAS.remove(bossId);
-            } else {
-                LINKS.put(payload.pokemon(), payload.entityId());
-            }
-            Wormholes.LOGGER.debug("[boss] client link {} -> {}", payload.pokemon(), payload.entityId());
-        });
+        Packets.onClient(BossLinkPayload.TYPE, payload -> setLink(payload.pokemon(), payload.entityId()));
         Packets.onClient(BossCameraPayload.TYPE, payload -> CAMERAS.put(payload.entityId(), payload.camera()));
-        Packets.onClient(BossCameraCopyPayload.TYPE, payload -> Minecraft.getInstance().keyboardHandler.setClipboard(payload.text()));
+        Packets.onClient(BossCameraCopyPayload.TYPE,
+                payload -> Minecraft.getInstance().keyboardHandler.setClipboard(payload.text()));
         Packets.onClient(BossWaitPayload.TYPE, payload -> {
-            waiting = payload.state();
+            waitState = payload.state();
             Wormholes.LOGGER.debug("[boss] client waiting state {}", payload.state());
         });
         Packets.onClient(BossSlotsPayload.TYPE, payload -> setWildSlots(payload.count()));
+        // Nothing to do here but the server still sends it
         Packets.onClient(BossBanPayload.TYPE, payload -> {});
-        NeoForge.EVENT_BUS.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> {
-            LINKS.clear();
+        WormholesClient.onDisconnect(() -> {
+            ENTITY_IDS.clear();
             CAMERAS.clear();
-            waiting = BossWaitPayload.NONE;
+            waitState = BossWaitPayload.NONE;
         });
     }
 
-    public static @Nullable Entity entity(UUID battlePokemonUuid) {
-        Integer id = LINKS.get(battlePokemonUuid);
-        ClientLevel level = Minecraft.getInstance().level;
-        return id == null || level == null ? null : level.getEntity(id);
+    private static void setLink(UUID pokemon, int entityId) {
+        Wormholes.LOGGER.debug("[boss] client link {} -> {}", pokemon, entityId);
+        if (entityId >= 0) {
+            ENTITY_IDS.put(pokemon, entityId);
+            return;
+        }
+        Integer old = ENTITY_IDS.remove(pokemon);
+        if (old != null && !ENTITY_IDS.containsValue(old)) CAMERAS.remove(old);
     }
 
-    public static @Nullable BossCamera camera(Entity boss) {
+    public static @Nullable Entity getEntity(UUID pokemon) {
+        Integer id = ENTITY_IDS.get(pokemon);
+        if (id == null) return null;
+        return Minecraft.getInstance().level.getEntity(id);
+    }
+
+    public static @Nullable BossCamera getCamera(Entity boss) {
         return CAMERAS.get(boss.getId());
     }
 
-    public static @Nullable MutableComponent waitHint() {
+    public static @Nullable MutableComponent getWaitHint() {
         ClientBattle battle = CobblemonClient.INSTANCE.getBattle();
+        if (waitState != BossWaitPayload.PICKS) return null;
         if (battle == null || battle.getMustChoose() || battle.getSpectating()) return null;
-        return waiting == BossWaitPayload.PICKS
-                ? Component.translatableWithFallback("hyperspace_wormholes.boss.waiting_picks", "Waiting for all moves to be selected…")
-                : null;
+        return Component.translatableWithFallback("hyperspace_wormholes.boss.waiting_picks",
+                "Waiting for all moves to be selected…");
     }
 
-    public static boolean lopsided(ActiveClientBattlePokemon own) {
-        int slots = 0;
-        for (ActiveClientBattlePokemon ignored : own.getSidePokemon()) slots++;
+    public static boolean isUneven(ActiveClientBattlePokemon own) {
+        int slots = Iterables.size(own.getSidePokemon());
         int foes = own.getAllActivePokemon().size() - slots;
         return own.getFormat().getBattleType().getPokemonPerSide() > 1 && (slots == 1 || slots != foes);
     }
 
-    public static boolean standing(ActiveClientBattlePokemon slot) {
+    public static boolean isStanding(ActiveClientBattlePokemon slot) {
         ClientBattlePokemon pokemon = slot.getBattlePokemon();
-        return pokemon != null && pokemon.getHpValue() > 0
-                && !(slot.getAnimations().size() == 1 && slot.getAnimations().peek() instanceof MoveTileOffscreenAnimation);
+        if (pokemon == null || pokemon.getHpValue() <= 0) return false;
+        boolean isLeaving = slot.getAnimations().size() == 1
+                && slot.getAnimations().peek() instanceof MoveTileOffscreenAnimation;
+        return !isLeaving;
     }
 
-    private static List<Targetable> standing(List<Targetable> targets) {
-        return targets.stream().filter(target -> target instanceof ActiveClientBattlePokemon slot && standing(slot)).toList();
+    private static List<Targetable> getStanding(List<Targetable> targets) {
+        return targets.stream()
+                .filter(target -> target instanceof ActiveClientBattlePokemon slot && isStanding(slot)).toList();
     }
 
-    public static boolean nothingToPick(BattleTargetSelection picker) {
+    public static boolean hasNothingToPick(BattleTargetSelection picker) {
         ActiveClientBattlePokemon own = picker.getRequest().getActivePokemon();
-        if (!lopsided(own)) return false;
-        int foes = 0;
-        for (ActiveClientBattlePokemon slot : own.getAllActivePokemon()) if (!slot.isAllied(own) && standing(slot)) foes++;
+        if (!isUneven(own)) return false;
+        long foes = own.getAllActivePokemon().stream().filter(slot -> !slot.isAllied(own) && isStanding(slot)).count();
         List<Targetable> targets = picker.getSelectableTargetList();
-        return foes == 1 && (targets == null || standing(targets).size() == 1);
+        return foes == 1 && (targets == null || getStanding(targets).size() == 1);
     }
 
-    public static @Nullable String onlyTarget(BattleTargetSelection picker) {
+    public static @Nullable String getOnlyTarget(BattleTargetSelection picker) {
         List<Targetable> targets = picker.getSelectableTargetList();
-        return targets == null ? null : standing(targets).getFirst().getPNX();
+        if (targets == null) return null;
+        return getStanding(targets).getFirst().getPNX();
     }
 
     private static void setWildSlots(int count) {

@@ -7,18 +7,16 @@ import com.cobblemon.mod.common.net.messages.server.BattleChallengePacket;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import dev.hyperspacewormholes.wormholes.ride.CraterGiants;
 import net.minecraft.client.player.LocalPlayer;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.Mixin;
 
-/** Lets players challenge the giant Celesteela by looking at its body. */
 @Mixin(value = PartySendBinding.class, remap = false)
 public abstract class CraterGiantReachMixin {
     @Inject(method = "checkForTargetInteractions", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$craterReach(LocalPlayer player, Pokemon pokemon, CallbackInfo ci) {
-        if (player.getVehicle() != null) return;
-        PokemonEntity giant = CraterGiants.lookedAt(player);
+        if (player.isPassenger()) return;
+        PokemonEntity giant = CraterGiants.findLookedAt(player);
         if (giant == null || !giant.canBattle(player)) return;
         new BattleChallengePacket(giant.getId(), pokemon.getUuid(), BattleFormat.Companion.getGEN_9_SINGLES()).sendToServer();
         ci.cancel();

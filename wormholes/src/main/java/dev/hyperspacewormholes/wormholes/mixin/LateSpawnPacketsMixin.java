@@ -2,37 +2,29 @@ package dev.hyperspacewormholes.wormholes.mixin;
 
 import dev.hyperspacewormholes.wormholes.client.LateSpawns;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
-import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
-import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import net.minecraft.client.multiplayer.*;
+import net.minecraft.network.protocol.game.*;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Keeps entity packets that arrive before the entity does. */
 @Mixin(ClientPacketListener.class)
 public abstract class LateSpawnPacketsMixin {
-    @Shadow
-    private ClientLevel level;
-
-    @Shadow
-    public abstract void handleSetEntityPassengersPacket(ClientboundSetPassengersPacket packet);
+    @Shadow private ClientLevel level;
+    @Shadow public abstract void handleSetEntityPassengersPacket(ClientboundSetPassengersPacket packet);
 
     @Inject(method = "handleSetEntityData", at = @At("TAIL"))
     private void hyperspace_wormholes$keepData(ClientboundSetEntityDataPacket packet, CallbackInfo ci) {
         if (level.getEntity(packet.id()) == null) {
-            LateSpawns.whenAdded(packet.id(), entity -> entity.getEntityData().assignValues(packet.packedItems()));
+            LateSpawns.runWhenAdded(packet.id(), entity -> entity.getEntityData().assignValues(packet.packedItems()));
         }
     }
 
     @Inject(method = "handleSetEntityPassengersPacket", at = @At("HEAD"), cancellable = true)
     private void hyperspace_wormholes$keepRiders(ClientboundSetPassengersPacket packet, CallbackInfo ci) {
+        // Vanilla calls this again on the main thread
         if (!Minecraft.getInstance().isSameThread() || level.getEntity(packet.getVehicle()) != null) return;
-        LateSpawns.whenAdded(packet.getVehicle(), vehicle -> handleSetEntityPassengersPacket(packet));
+        LateSpawns.runWhenAdded(packet.getVehicle(), vehicle -> handleSetEntityPassengersPacket(packet));
         ci.cancel();
     }
 
@@ -40,7 +32,7 @@ public abstract class LateSpawnPacketsMixin {
     private void hyperspace_wormholes$keepRemovals(ClientboundRemoveEntitiesPacket packet, CallbackInfo ci) {
         if (!Minecraft.getInstance().isSameThread()) return;
         packet.getEntityIds().forEach(id -> {
-            if (level.getEntity(id) == null) LateSpawns.removed(id);
+            if (level.getEntity(id) == null) LateSpawns.onRemoved(id);
         });
     }
 }

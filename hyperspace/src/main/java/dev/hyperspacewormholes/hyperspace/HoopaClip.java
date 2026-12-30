@@ -1,268 +1,201 @@
 package dev.hyperspacewormholes.hyperspace;
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.*;
 import dev.hyperspacewormholes.Packets;
+import java.util.*;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.*;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import org.joml.Vector3f;
 
-import java.util.HashMap;
-import java.util.Map;
-
-/** Hides the part of a Pokemon that hasn't come through Hoopa's ring yet. */
+// Hides the part of a Pokemon that hasn't come through Hoopa's ring yet. Every face gets cut where it crosses the ring
 public class HoopaClip {
-    private record Plane(Vec3 point, Vec3 normal, long until) {
-    }
-
+    private static final int MAX_TICKS = 20 * 60;
     private static final Map<Integer, Plane> planes = new HashMap<>();
-    private static final long LONGEST = 20 * 60;
-    private static float[] current;
-    private static ClipSource source;
+
+    private record Plane(Vec3 point, Vec3 normal, long expiresAt) {}
 
     public static void register() {
-        Packets.onClient(HoopaSummon.Clip.TYPE, payload -> {
+        Packets.onClient(HoopaRings.PortalClipPacket.TYPE, packet -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
-            if (!payload.on()) {
-                planes.remove(payload.entity());
-                return;
+            if (packet.enabled()) {
+                Vec3 normal = new Vec3(packet.normal()).normalize();
+                planes.put(packet.entityId(), new Plane(packet.point(), normal, mc.level.getGameTime() + MAX_TICKS));
+            } else {
+                planes.remove(packet.entityId());
             }
-            Vec3 normal = new Vec3(payload.nx(), payload.ny(), payload.nz()).normalize();
-            planes.put(payload.entity(), new Plane(new Vec3(payload.x(), payload.y(), payload.z()), normal,
-                    mc.level.getGameTime() + LONGEST));
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc.level == null) {
-                planes.clear();
-                return;
-            }
-            long now = mc.level.getGameTime();
-            planes.values().removeIf(plane -> plane.until < now);
+            ClientLevel level = Minecraft.getInstance().level;
+            planes.values().removeIf(plane -> level == null || plane.expiresAt < level.getGameTime());
         });
     }
 
-    public static void begin(Entity entity, Vec3 camera) {
-        current = null;
-        if (planes.isEmpty() || entity == null) return;
+    public static MultiBufferSource wrap(Entity entity, MultiBufferSource buffers) {
         Plane plane = planes.get(entity.getId());
-        if (plane == null) return;
-        current = new float[]{(float) (plane.point.x - camera.x), (float) (plane.point.y - camera.y),
-                (float) (plane.point.z - camera.z), (float) plane.normal.x, (float) plane.normal.y, (float) plane.normal.z};
+        if (plane == null) return buffers;
+        Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        return new ClipSource(buffers, plane.point.subtract(camera).toVector3f(), plane.normal.toVector3f());
     }
 
-    public static void end() {
-        if (source != null) source.flush();
-        source = null;
-        current = null;
-    }
-
-    public static MultiBufferSource wrap(MultiBufferSource buffers) {
-        if (current == null) return buffers;
-        source = new ClipSource(buffers, current);
-        return source;
+    public static void finish(MultiBufferSource buffers) {
+        if (buffers instanceof ClipSource source) source.finish();
     }
 
     private static class ClipSource implements MultiBufferSource {
-        private final MultiBufferSource buffers;
-        private final float[] plane;
-        private ClipConsumer last;
+        final MultiBufferSource buffers;
+        final Vector3f point;
+        final Vector3f normal;
+        ClipConsumer lastConsumer;
 
-        ClipSource(MultiBufferSource buffers, float[] plane) {
+        ClipSource(MultiBufferSource buffers, Vector3f point, Vector3f normal) {
             this.buffers = buffers;
-            this.plane = plane;
+            this.point = point;
+            this.normal = normal;
         }
 
         @Override
         public VertexConsumer getBuffer(RenderType type) {
-            flush();
+            finish();
             VertexConsumer buffer = buffers.getBuffer(type);
             if (type.mode() != VertexFormat.Mode.QUADS || type.format() != DefaultVertexFormat.NEW_ENTITY) return buffer;
-            last = new ClipConsumer(buffer, plane);
-            return last;
+            lastConsumer = new ClipConsumer(buffer, point, normal);
+            return lastConsumer;
         }
 
-        void flush() {
-            if (last != null) last.flush();
-            last = null;
+        void finish() {
+            if (lastConsumer != null) lastConsumer.finish();
         }
     }
 
-    static class ClipConsumer implements VertexConsumer {
-        private static final int COLOR = 1, UV0 = 2, UV1 = 4, UV2 = 8, NORMAL = 16;
+    private static class Vertex {
+        final float x, y, z;
+        final float distance;
+        float u, v;
+        float nx, ny, nz;
+        int colour = -1;
+        int overlay;
+        int light;
 
-        private static class Vertex {
-            float x, y, z, u, v, nx, ny, nz, distance;
-            int color = -1, uv1, uv2, mask;
-
-            void copy(Vertex other) {
-                x = other.x;
-                y = other.y;
-                z = other.z;
-                u = other.u;
-                v = other.v;
-                nx = other.nx;
-                ny = other.ny;
-                nz = other.nz;
-                distance = other.distance;
-                color = other.color;
-                uv1 = other.uv1;
-                uv2 = other.uv2;
-                mask = other.mask;
-            }
+        Vertex(float x, float y, float z, float distance) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.distance = distance;
         }
 
-        private final VertexConsumer out;
-        private final float px, py, pz, nx, ny, nz;
-        private final Vertex[] quad = {new Vertex(), new Vertex(), new Vertex(), new Vertex()};
-        private final Vertex[] poly = new Vertex[8];
-        private int count;
-        private Vertex current;
+        boolean isVisible() {
+            return distance >= 0;
+        }
 
-        ClipConsumer(VertexConsumer out, float[] plane) {
+        static Vertex cutBetween(Vertex a, Vertex b) {
+            float t = a.distance / (a.distance - b.distance);
+            Vertex cut = new Vertex(Mth.lerp(t, a.x, b.x), Mth.lerp(t, a.y, b.y), Mth.lerp(t, a.z, b.z), 0);
+            Vertex visible = a.isVisible() ? a : b;
+            cut.u = Mth.lerp(t, a.u, b.u);
+            cut.v = Mth.lerp(t, a.v, b.v);
+            cut.nx = visible.nx;
+            cut.ny = visible.ny;
+            cut.nz = visible.nz;
+            cut.overlay = visible.overlay;
+            cut.light = visible.light;
+            cut.colour = 0;
+            for (int shift = 0; shift < 32; shift += 8) {
+                cut.colour |= Math.round(Mth.lerp(t, (float) (a.colour >>> shift & 255), b.colour >>> shift & 255)) << shift;
+            }
+            return cut;
+        }
+    }
+
+    private static class ClipConsumer implements VertexConsumer {
+        final VertexConsumer out;
+        final Vector3f point;
+        final Vector3f normal;
+        final List<Vertex> quad = new ArrayList<>();
+        Vertex current = new Vertex(0, 0, 0, 0);
+
+        ClipConsumer(VertexConsumer out, Vector3f point, Vector3f normal) {
             this.out = out;
-            px = plane[0];
-            py = plane[1];
-            pz = plane[2];
-            nx = plane[3];
-            ny = plane[4];
-            nz = plane[5];
-            for (int i = 0; i < poly.length; i++) poly[i] = new Vertex();
+            this.point = point;
+            this.normal = normal;
         }
 
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
-            if (count == 4) emit();
-            current = quad[count++];
-            current.mask = 0;
-            current.color = -1;
-            current.x = x;
-            current.y = y;
-            current.z = z;
-            current.distance = (x - px) * nx + (y - py) * ny + (z - pz) * nz;
+            // The 4th corner still gets its colour and light after this, so a quad only goes out when the next one starts
+            if (quad.size() == 4) clipQuad();
+            float distance = (x - point.x) * normal.x + (y - point.y) * normal.y + (z - point.z) * normal.z;
+            current = new Vertex(x, y, z, distance);
+            quad.add(current);
             return this;
         }
 
         @Override
         public VertexConsumer setColor(int r, int g, int b, int a) {
-            return setColor((a & 255) << 24 | (r & 255) << 16 | (g & 255) << 8 | (b & 255));
-        }
-
-        @Override
-        public VertexConsumer setColor(int argb) {
-            if (current == null) return this;
-            current.color = argb;
-            current.mask |= COLOR;
+            current.colour = (a & 255) << 24 | (r & 255) << 16 | (g & 255) << 8 | (b & 255);
             return this;
         }
 
         @Override
         public VertexConsumer setUv(float u, float v) {
-            if (current == null) return this;
             current.u = u;
             current.v = v;
-            current.mask |= UV0;
             return this;
         }
 
         @Override
         public VertexConsumer setUv1(int u, int v) {
-            if (current == null) return this;
-            current.uv1 = (u & 0xFFFF) | v << 16;
-            current.mask |= UV1;
+            current.overlay = u & 0xFFFF | v << 16;
             return this;
         }
 
         @Override
         public VertexConsumer setUv2(int u, int v) {
-            if (current == null) return this;
-            current.uv2 = (u & 0xFFFF) | v << 16;
-            current.mask |= UV2;
+            current.light = u & 0xFFFF | v << 16;
             return this;
         }
 
         @Override
         public VertexConsumer setNormal(float x, float y, float z) {
-            if (current == null) return this;
             current.nx = x;
             current.ny = y;
             current.nz = z;
-            current.mask |= NORMAL;
             return this;
         }
 
-        void flush() {
-            if (count == 4) emit();
-            for (int i = 0; i < count; i++) put(quad[i]);
-            count = 0;
-            current = null;
+        void finish() {
+            if (quad.size() == 4) clipQuad();
+            quad.forEach(this::draw);
+            quad.clear();
         }
 
-        private void emit() {
-            count = 0;
-            current = null;
-            boolean anyIn = false, anyOut = false;
-            for (Vertex vertex : quad) {
-                if (vertex.distance >= 0) anyIn = true;
-                else anyOut = true;
-            }
-            if (!anyIn) return;
-            if (!anyOut) {
-                for (Vertex vertex : quad) put(vertex);
-                return;
-            }
-            int corners = 0;
+        private void clipQuad() {
+            List<Vertex> corners = new ArrayList<>();
             for (int i = 0; i < 4; i++) {
-                Vertex a = quad[i], b = quad[(i + 1) % 4];
-                if (a.distance >= 0) poly[corners++].copy(a);
-                if ((a.distance >= 0) != (b.distance >= 0)) lerp(poly[corners++], a, b, a.distance / (a.distance - b.distance));
+                Vertex a = quad.get(i), b = quad.get((i + 1) % 4);
+                if (a.isVisible()) corners.add(a);
+                if (a.isVisible() != b.isVisible()) corners.add(Vertex.cutBetween(a, b));
             }
-            if (corners < 3) return;
-            put(poly[0]);
-            put(poly[1]);
-            put(poly[2]);
-            put(poly[corners >= 4 ? 3 : 2]);
-            if (corners == 5) {
-                put(poly[0]);
-                put(poly[3]);
-                put(poly[4]);
-                put(poly[4]);
+            quad.clear();
+            if (corners.isEmpty()) return;
+
+            for (int i = 0; i < 4; i++) {
+                draw(corners.get(Math.min(i, corners.size() - 1)));
             }
+            // Cutting a corner off leaves 5 points and that needs a second quad
+            if (corners.size() != 5) return;
+            for (int i : new int[]{0, 3, 4, 4}) draw(corners.get(i));
         }
 
-        private static void lerp(Vertex into, Vertex a, Vertex b, float t) {
-            into.copy(a.distance >= 0 ? a : b);
-            into.x = a.x + (b.x - a.x) * t;
-            into.y = a.y + (b.y - a.y) * t;
-            into.z = a.z + (b.z - a.z) * t;
-            into.u = a.u + (b.u - a.u) * t;
-            into.v = a.v + (b.v - a.v) * t;
-            into.color = mix(a.color, b.color, t);
-            into.distance = 0;
-        }
-
-        private static int mix(int a, int b, float t) {
-            int out = 0;
-            for (int shift = 0; shift < 32; shift += 8) {
-                int ca = a >>> shift & 255, cb = b >>> shift & 255;
-                out |= Math.round(ca + (cb - ca) * t) << shift;
-            }
-            return out;
-        }
-
-        private void put(Vertex vertex) {
-            out.addVertex(vertex.x, vertex.y, vertex.z);
-            if ((vertex.mask & COLOR) != 0) out.setColor(vertex.color);
-            if ((vertex.mask & UV0) != 0) out.setUv(vertex.u, vertex.v);
-            if ((vertex.mask & UV1) != 0) out.setUv1(vertex.uv1 & 0xFFFF, vertex.uv1 >>> 16);
-            if ((vertex.mask & UV2) != 0) out.setUv2(vertex.uv2 & 0xFFFF, vertex.uv2 >>> 16);
-            if ((vertex.mask & NORMAL) != 0) out.setNormal(vertex.nx, vertex.ny, vertex.nz);
+        private void draw(Vertex vertex) {
+            out.addVertex(vertex.x, vertex.y, vertex.z, vertex.colour, vertex.u, vertex.v, vertex.overlay, vertex.light,
+                    vertex.nx, vertex.ny, vertex.nz);
         }
     }
 }

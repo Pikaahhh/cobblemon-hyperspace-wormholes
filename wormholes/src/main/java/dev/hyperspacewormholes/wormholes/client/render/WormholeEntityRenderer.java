@@ -1,16 +1,17 @@
 package dev.hyperspacewormholes.wormholes.client.render;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.pipeline.*;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.*;
+import dev.hyperspacewormholes.wormholes.client.AfterShaders;
 import dev.hyperspacewormholes.wormholes.client.ShaderPacks;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
-import dev.hyperspacewormholes.wormholes.ride.RideLegend;
+import dev.hyperspacewormholes.wormholes.ride.*;
+import java.util.*;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.entity.EntityRenderer;
-import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -18,122 +19,121 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
-
-/** Draws wormholes in the world, tinted by any water in front of them. */
 public class WormholeEntityRenderer extends EntityRenderer<WormholeEntity> {
-    private static final float WATER_SHOWS = 1f - 180f / 255f;
-    private static final List<Consumer<MultiBufferSource>> QUEUED = new ArrayList<>();
+    // The alpha of the water texture is 180, this is what gets through it
+    private static final float SHARE_THROUGH_WATER = 1f - 180f / 255f;
+    private static final float OPENING_TICKS = 20;
+    private static final float FAINTEST = 0.002f;
+    private static final List<Consumer<MultiBufferSource>> QUEUED_DRAWS = new ArrayList<>();
     private static @Nullable TextureTarget solidDepth;
     private static @Nullable TextureTarget frameDepth;
-    private static boolean solidSaved;
+    private static boolean hasSolidDepth;
 
     public WormholeEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
-        this.shadowRadius = 0;
     }
 
     @Override
-    public void render(WormholeEntity entity, float yaw, float partialTick, PoseStack poseStack,
-                       MultiBufferSource buffers, int light) {
-        if (ShaderPacks.inShadowPass()) return;
-        WarpTextures.ensureReady();
-        WarpCloseTextures.ensureReady();
+    public void render(WormholeEntity entity, float yaw, float partialTick, PoseStack poseStack, MultiBufferSource buffers,
+                       int light) {
+        if (ShaderPacks.isInShadowPass()) return;
         float time = entity.tickCount + partialTick;
-        float open = Math.min(1f, time / 20f);
-        open = 1 - (1 - open) * (1 - open) * (1 - open);
-        float closingFor = entity.closingFor(partialTick);
-        float frame = closingFor < 0 ? -1f : closingFor * WarpCloseLook.FRAMES_PER_TICK;
-
-        float yawRad = entity.getYRot() * Mth.DEG_TO_RAD, pitch = entity.getXRot() * Mth.DEG_TO_RAD;
-        float flat = Mth.cos(pitch);
-        Quaternionf facing = new Quaternionf().rotationTo(0, 0, 1,
-                -Mth.sin(yawRad) * flat, -Mth.sin(pitch), Mth.cos(yawRad) * flat);
-
-        Matrix4f pose = new Matrix4f(poseStack.last().pose()).translate(0, WormholeEntity.SIZE / 2, 0);
-        Quaternionf camera = new Quaternionf(entityRenderDispatcher.cameraOrientation());
+        float open = getOpenAmount(time);
         float radius = WormholeEntity.RADIUS * entity.getScale() * open;
-        float shown = frame < 0 ? radius : radius * WarpCloseLook.holeScale(frame);
-        float alpha = frame < 0 ? open : open * WarpCloseLook.holeLight(frame);
+        float closingTicks = entity.getClosingTicks(partialTick);
+        boolean isClosing = closingTicks >= 0;
+        float frame = closingTicks * WarpCloseLook.FRAMES_PER_TICK;
+        float shownRadius = isClosing ? radius * WarpCloseLook.getHoleScale(frame) : radius;
+        float alpha = isClosing ? open * WarpCloseLook.getHoleLight(frame) : open;
+
+        Quaternionf facing = getFacing(entity);
+        Quaternionf camera = new Quaternionf(entityRenderDispatcher.cameraOrientation());
+        Matrix4f pose = new Matrix4f(poseStack.last().pose()).translate(0, WormholeEntity.SIZE / 2, 0);
         int rings = entity.getRings();
-        var type = entity.getWormholeType();
+        WormholeKind type = entity.getKind();
         boolean rainbow = entity.isRainbow();
-        RideLegend legend = entity.enteredBy();
-        QUEUED.add(target -> {
-            if (alpha > 0.002f) WormholeVisual.draw(target, pose, facing, camera, time, shown, rings, type, rainbow, alpha);
-            if (frame >= 0) {
-                WarpCloseLook.drawInWorld(target.getBuffer(WarpRenderTypes.additive(WarpCloseTextures.SHEET)), pose, radius,
-                        frame, legend, type, rainbow, time);
+        RideLegend legend = entity.getEnteredBy();
+        QUEUED_DRAWS.add(target -> {
+            if (alpha > FAINTEST) {
+                WormholeVisual.draw(target, pose, facing, camera, time, shownRadius, rings, type, rainbow, alpha);
+            }
+            if (isClosing) {
+                VertexConsumer out = target.getBuffer(WarpRenderTypes.additive(WarpTextures.CLOSING));
+                WarpCloseLook.drawInWorld(out, pose, radius, frame, legend, type, rainbow, time);
             }
         });
     }
 
-    public static void clearQueued() {
-        QUEUED.clear();
-        solidSaved = false;
+    private static float getOpenAmount(float time) {
+        float shut = 1 - Math.min(1f, time / OPENING_TICKS);
+        return 1 - shut * shut * shut;
     }
 
-    public static void saveSolidDepth(RenderLevelStageEvent event) {
-        if (QUEUED.isEmpty()) return;
+    private static Quaternionf getFacing(WormholeEntity entity) {
+        float yaw = entity.getYRot() * Mth.DEG_TO_RAD;
+        float pitch = entity.getXRot() * Mth.DEG_TO_RAD;
+        float flat = Mth.cos(pitch);
+        return new Quaternionf().rotationTo(0, 0, 1, -Mth.sin(yaw) * flat, -Mth.sin(pitch), Mth.cos(yaw) * flat);
+    }
+
+    public static void clearQueued() {
+        QUEUED_DRAWS.clear();
+        hasSolidDepth = false;
+    }
+
+    public static void saveSolidDepth() {
+        if (QUEUED_DRAWS.isEmpty()) return;
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
-        solidDepth = sized(solidDepth, main);
+        solidDepth = Draw.matchSize(solidDepth, main, true);
         solidDepth.copyDepthFrom(main);
         main.bindWrite(false);
-        solidSaved = true;
+        hasSolidDepth = true;
     }
 
     public static void drawLast(RenderLevelStageEvent event) {
-        if (!ShaderPacks.inUse()) drawFinished(event);
+        if (!ShaderPacks.isInUse()) drawFinished(event);
     }
 
     public static void drawFinished(RenderLevelStageEvent event) {
-        if (QUEUED.isEmpty()) return;
-        ShaderPacks.inCameraView(event, WormholeEntityRenderer::drawSplit);
-        QUEUED.clear();
-        solidSaved = false;
+        if (!QUEUED_DRAWS.isEmpty()) AfterShaders.drawInCameraView(event, WormholeEntityRenderer::drawSplit);
+        clearQueued();
     }
 
+    // Drawn twice, dim behind the water and bright where there isn't any
     private static void drawSplit() {
         Minecraft mc = Minecraft.getInstance();
         RenderTarget main = mc.getMainRenderTarget();
-        RenderTarget water = Minecraft.useShaderTransparency() ? mc.levelRenderer.getTranslucentTarget() : null;
-        if (!solidSaved || solidDepth == null || (Minecraft.useShaderTransparency() && water == null)) {
-            draw(1f);
+        boolean isFabulous = Minecraft.useShaderTransparency();
+        RenderTarget water = isFabulous ? mc.levelRenderer.getTranslucentTarget() : main;
+        // Fabulous graphics can be missing its targets for a moment after you turn it on
+        if (!hasSolidDepth || water == null) {
+            drawQueued(1f);
             return;
         }
-        frameDepth = sized(frameDepth, main);
+        frameDepth = Draw.matchSize(frameDepth, main, true);
         frameDepth.copyDepthFrom(main);
         try {
-            if (water != null) main.copyDepthFrom(water);
+            if (isFabulous) main.copyDepthFrom(water);
             main.bindWrite(false);
-            draw(1f - WATER_SHOWS);
+            drawQueued(1f - SHARE_THROUGH_WATER);
             main.copyDepthFrom(solidDepth);
             main.bindWrite(false);
-            draw(WATER_SHOWS);
+            drawQueued(SHARE_THROUGH_WATER);
         } finally {
             main.copyDepthFrom(frameDepth);
             main.bindWrite(false);
         }
     }
 
-    private static void draw(float share) {
-        if (QUEUED.isEmpty()) return;
-        MultiBufferSource.BufferSource buffers = ShaderPacks.buffers();
+    private static void drawQueued(float share) {
+        MultiBufferSource.BufferSource buffers = AfterShaders.getBuffers();
         RenderSystem.setShaderColor(share, share, share, 1f);
         try {
-            QUEUED.forEach(draw -> draw.accept(buffers));
+            QUEUED_DRAWS.forEach(draw -> draw.accept(buffers));
             buffers.endBatch();
         } finally {
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
         }
-    }
-
-    private static TextureTarget sized(@Nullable TextureTarget target, RenderTarget main) {
-        if (target == null) return new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
-        if (target.width != main.width || target.height != main.height) target.resize(main.width, main.height, Minecraft.ON_OSX);
-        return target;
     }
 
     @Override

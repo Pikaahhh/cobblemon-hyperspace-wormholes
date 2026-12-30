@@ -1,14 +1,11 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import java.util.List;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-import java.util.List;
-
-/** Registers the Hyperspace music and sounds. */
 public class ModSounds {
     private static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, Hyperspace.MOD_ID);
     public static final List<SoundEvent> HYPERSPACE_SONGS = List.of(register("music.hyperspace"), register("music.dream_az"),
@@ -21,8 +18,7 @@ public class ModSounds {
     }
 
     private static SoundEvent register(String name) {
-        ResourceLocation id = Hyperspace.id(name);
-        SoundEvent sound = SoundEvent.createVariableRangeEvent(id);
+        SoundEvent sound = SoundEvent.createVariableRangeEvent(Hyperspace.id(name));
         SOUNDS.register(name, () -> sound);
         return sound;
     }

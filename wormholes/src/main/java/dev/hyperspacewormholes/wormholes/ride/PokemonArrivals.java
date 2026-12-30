@@ -1,176 +1,170 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import com.cobblemon.mod.common.pokemon.Pokemon;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
+import java.util.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.sounds.*;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
-
-/** Drops a wormhole Pokemon out of its own small wormhole. */
 public final class PokemonArrivals {
-    private static final int PAUSE_TICKS = 40;
-    private static final int OPEN_TICKS = 15;
+    private static final int OPENS_AT = 40;
+    private static final int DROPS_AT = OPENS_AT + 15;
     private static final int DESCENT_TICKS = 50;
-    private static final int LINGER_TICKS = 10;
-    static final int TICKS_UNTIL_CLOSED = PAUSE_TICKS + OPEN_TICKS + DESCENT_TICKS + LINGER_TICKS + WormholeEntity.CLOSE_TICKS;
-    private static final double MAX_DROP = 7;
-    private static final double MOUTH_GAP = 0.4;
-    private static final float FACING_DOWN = 90f;
+    private static final int LANDS_AT = DROPS_AT + DESCENT_TICKS;
+    static final int TICKS_UNTIL_CLOSED = LANDS_AT + 10 + WormholeEntity.CLOSE_TICKS;
     private static final int PORTAL_HALF_WIDTH = 3;
     private static final int PORTAL_DEPTH = 4;
+    private static final double MAX_DROP = 7;
+    static final double PORTAL_GAP = 0.4;
+    private static final float FACING_DOWN = 90f;
+    private static final String NEEDS_GRAVITY_TAG = "hyperspace_wormholes.needs_gravity";
+    private static final String NEEDS_AI_TAG = "hyperspace_wormholes.needs_ai";
+    private static final List<Emergence> ACTIVE = new ArrayList<>();
 
     private static final class Emergence {
-        final ServerLevel level;
         final PokemonEntity entity;
-        final Vec3 landing;
+        final Vec3 landingPos;
         final float yaw;
-        final WormholeType type;
+        final WormholeKind type;
         final boolean rainbow;
-        Vec3 from;
-        boolean noGravityBefore;
-        boolean noAiBefore;
+        Vec3 startPos;
         int age;
 
-        Emergence(ServerLevel level, PokemonEntity entity, Vec3 landing, float yaw, WormholeType type, boolean rainbow) {
-            this.level = level;
+        Emergence(PokemonEntity entity, Vec3 landingPos, float yaw, WormholeKind type, boolean rainbow) {
             this.entity = entity;
-            this.landing = landing;
+            this.landingPos = landingPos;
             this.yaw = yaw;
             this.type = type;
             this.rainbow = rainbow;
         }
-    }
 
-    private static final List<Emergence> ACTIVE = new ArrayList<>();
-
-    private PokemonArrivals() {}
-
-    static void start(ServerLevel level, PokemonEntity entity, Vec3 landing, float yaw, WormholeType type, boolean rainbow) {
-        entity.setPos(landing);
-        ACTIVE.add(new Emergence(level, entity, landing, yaw, type, rainbow));
-    }
-
-    public static void tick(MinecraftServer server) {
-        for (Iterator<Emergence> it = ACTIVE.iterator(); it.hasNext(); ) {
-            Emergence arrival = it.next();
-            arrival.age++;
-            if (arrival.age < PAUSE_TICKS) continue;
-            if (arrival.age == PAUSE_TICKS) {
-                open(arrival);
-                continue;
-            }
-            int sinceOpened = arrival.age - PAUSE_TICKS;
-            if (sinceOpened < OPEN_TICKS) continue;
-            if (sinceOpened == OPEN_TICKS) {
-                arrival.entity.moveTo(arrival.from.x, arrival.from.y, arrival.from.z, arrival.yaw, 0f);
-                arrival.noGravityBefore = arrival.entity.isNoGravity();
-                arrival.noAiBefore = arrival.entity.isNoAi();
-                arrival.entity.setNoGravity(true);
-                arrival.entity.setNoAi(true);
-                arrival.level.addFreshEntity(arrival.entity);
-                OwnEncounters.runForOwner(arrival.entity, () -> {
-                    arrival.level.playSound(null, arrival.from.x, arrival.from.y, arrival.from.z, SoundEvents.PORTAL_TRAVEL,
-                            SoundSource.NEUTRAL, 0.3f, 1.8f);
-                    if (arrival.type == WormholeType.GOLD || arrival.type == WormholeType.WHITE) announce(arrival);
-                });
-                continue;
-            }
-            if (arrival.entity.isRemoved() || arrival.entity.level() != arrival.level) {
-                it.remove();
-                continue;
-            }
-            float t = Math.min(1f, (sinceOpened - OPEN_TICKS) / (float) DESCENT_TICKS);
-            float eased = 1 - (1 - t) * (1 - t);
-            arrival.entity.setPos(arrival.from.lerp(arrival.landing, eased));
-            arrival.entity.setDeltaMovement(Vec3.ZERO);
-            arrival.entity.setYRot(arrival.yaw);
-            arrival.entity.setYBodyRot(arrival.yaw);
-            arrival.entity.fallDistance = 0;
-            if (t >= 1) {
-                arrival.entity.setNoGravity(arrival.noGravityBefore);
-                arrival.entity.setNoAi(arrival.noAiBefore);
-                it.remove();
-            }
+        ServerLevel level() {
+            return (ServerLevel) entity.level();
         }
     }
 
-    private static void open(Emergence arrival) {
-        double drop = 0;
-        for (double d = 0.5; d <= MAX_DROP; d += 0.5) {
-            arrival.entity.setPos(arrival.landing.add(0, d, 0));
-            if (!arrival.level.noCollision(arrival.entity)) break;
-            drop = d;
-        }
-        arrival.entity.setPos(arrival.landing);
-        double height = arrival.entity.getBbHeight() + MOUTH_GAP;
-        while (drop > 0 && !portalClear(arrival.level, arrival.landing.add(0, drop + height, 0))) drop -= 0.5;
-        drop = Math.max(0, drop);
-        Vec3 mouth = arrival.landing.add(0, drop + height, 0);
-        if (!portalClear(arrival.level, mouth)) clearPortal(arrival.level, mouth);
-        arrival.from = arrival.landing.add(0, drop, 0);
+    static void start(PokemonEntity entity, Vec3 landingPos, float yaw, WormholeKind type, boolean rainbow) {
+        entity.setPos(landingPos);
+        ACTIVE.add(new Emergence(entity, landingPos, yaw, type, rainbow));
+    }
 
-        WormholeEntity portal = Wormholes.WORMHOLE.get().create(arrival.level);
+    public static void register() {
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> ACTIVE.removeIf(PokemonArrivals::tickUntilDone));
+        Wormholes.onEntityLoad(PokemonArrivals::onLoad);
+    }
+
+    // If the chunk unloads on the way down, the Pokemon gets saved floating there with no AI
+    private static void onLoad(Entity entity, ServerLevel level) {
+        if (!(entity instanceof PokemonEntity pokemon) || ACTIVE.stream().anyMatch(arrival -> arrival.entity == pokemon)) return;
+        letGo(pokemon);
+    }
+
+    private static void letGo(PokemonEntity entity) {
+        if (entity.removeTag(NEEDS_GRAVITY_TAG)) entity.setNoGravity(false);
+        if (entity.removeTag(NEEDS_AI_TAG)) entity.setNoAi(false);
+    }
+
+    private static boolean tickUntilDone(Emergence arrival) {
+        PokemonEntity entity = arrival.entity;
+        arrival.age++;
+        if (arrival.age == OPENS_AT) openPortal(arrival);
+        if (arrival.age == DROPS_AT) dropPokemon(arrival);
+        if (arrival.age <= DROPS_AT) return false;
+        if (entity.isRemoved()) return true;
+
+        float remaining = 1 - Math.min(1f, (arrival.age - DROPS_AT) / (float) DESCENT_TICKS);
+        entity.setPos(arrival.startPos.lerp(arrival.landingPos, 1 - remaining * remaining));
+        entity.setDeltaMovement(Vec3.ZERO);
+        entity.setYRot(arrival.yaw);
+        entity.setYBodyRot(arrival.yaw);
+        entity.fallDistance = 0;
+        if (arrival.age < LANDS_AT) return false;
+        letGo(entity);
+        return true;
+    }
+
+    private static void openPortal(Emergence arrival) {
+        PokemonEntity entity = arrival.entity;
+        ServerLevel level = arrival.level();
+        double dropHeight = 0;
+        for (double height = 0.5; height <= MAX_DROP; height += 0.5) {
+            entity.setPos(arrival.landingPos.add(0, height, 0));
+            if (!level.noCollision(entity)) break;
+            dropHeight = height;
+        }
+        entity.setPos(arrival.landingPos);
+        double portalHeight = entity.getBbHeight() + PORTAL_GAP;
+        while (dropHeight > 0 && !isPortalClear(level, arrival.landingPos.add(0, dropHeight + portalHeight, 0))) {
+            dropHeight -= 0.5;
+        }
+        arrival.startPos = arrival.landingPos.add(0, dropHeight, 0);
+        Vec3 portalPos = arrival.startPos.add(0, portalHeight, 0);
+        if (!isPortalClear(level, portalPos)) clearPortal(level, portalPos);
+
+        WormholeEntity portal = Wormholes.WORMHOLE.get().create(level);
         portal.setDecorative(true);
-        portal.setWormholeType(arrival.type);
+        portal.setKind(arrival.type);
         portal.setRainbow(arrival.rainbow);
-        portal.setLifetime(OPEN_TICKS + DESCENT_TICKS + LINGER_TICKS + WormholeEntity.CLOSE_TICKS);
-        double mouthY = arrival.from.y + arrival.entity.getBbHeight() + MOUTH_GAP;
-        portal.moveTo(arrival.from.x, mouthY - WormholeEntity.SIZE / 2, arrival.from.z, arrival.yaw, FACING_DOWN);
-        OwnEncounters.share(portal, arrival.entity);
-        arrival.level.addFreshEntity(portal);
-        OwnEncounters.runForOwner(arrival.entity, () ->
-                WormholeSounds.open(arrival.level, new Vec3(arrival.from.x, mouthY, arrival.from.z), 0.5f, 1.9f));
+        portal.setLifetime(TICKS_UNTIL_CLOSED - OPENS_AT);
+        portal.moveTo(portalPos.x, portalPos.y - WormholeEntity.SIZE / 2, portalPos.z, arrival.yaw, FACING_DOWN);
+        OwnEncounters.copyOwner(portal, entity);
+        level.addFreshEntity(portal);
+        OwnEncounters.runForOwner(entity, () -> WormholeSounds.playOpen(level, portalPos, 0.5f, 1.9f));
     }
 
-    private static void announce(Emergence arrival) {
-        Pokemon pokemon = arrival.entity.getPokemon();
-        arrival.level.playSound(null, arrival.from.x, arrival.from.y, arrival.from.z,
-                SoundEvent.createVariableRangeEvent(LegendRoar.cryId(pokemon)), SoundSource.NEUTRAL, 3f, 1f);
+    private static void dropPokemon(Emergence arrival) {
+        PokemonEntity entity = arrival.entity;
+        Vec3 startPos = arrival.startPos;
+        entity.moveTo(startPos.x, startPos.y, startPos.z, arrival.yaw, 0f);
+        if (!entity.isNoGravity()) entity.addTag(NEEDS_GRAVITY_TAG);
+        if (!entity.isNoAi()) entity.addTag(NEEDS_AI_TAG);
+        entity.setNoGravity(true);
+        entity.setNoAi(true);
+        arrival.level().addFreshEntity(entity);
+        OwnEncounters.runForOwner(entity, () -> {
+            ServerLevel level = arrival.level();
+            level.playSound(null, startPos.x, startPos.y, startPos.z, SoundEvents.PORTAL_TRAVEL, SoundSource.NEUTRAL, 0.3f, 1.8f);
+            if (arrival.type != WormholeType.GOLD && arrival.type != WormholeType.WHITE) return;
+            SoundEvent cry = SoundEvent.createVariableRangeEvent(LegendRoar.getCryId(entity.getPokemon()));
+            level.playSound(null, startPos.x, startPos.y, startPos.z, cry, SoundSource.NEUTRAL, 3f, 1f);
+        });
     }
 
-    static boolean portalClear(ServerLevel level, Vec3 mouth) {
-        for (BlockPos pos : portalBlocks(mouth)) {
-            BlockState state = level.getBlockState(pos);
-            if (!state.getCollisionShape(level, pos).isEmpty()) return false;
-            if (!state.getFluidState().isEmpty() && !UltraWarpRules.isUnderwater(level)) return false;
+    static boolean isPortalClear(ServerLevel level, Vec3 portalPos) {
+        for (BlockPos pos : getPortalBlocks(portalPos)) {
+            if (LandingGround.isBlocked(level, pos)) return false;
         }
         return true;
     }
 
-    private static void clearPortal(ServerLevel level, Vec3 mouth) {
-        for (BlockPos pos : portalBlocks(mouth)) {
-            if (LandingClearing.isClearableGrowth(level.getBlockState(pos))) {
-                level.setBlockAndUpdate(pos, LandingClearing.emptyBlock(level));
-            }
+    private static void clearPortal(ServerLevel level, Vec3 portalPos) {
+        for (BlockPos pos : getPortalBlocks(portalPos)) {
+            if (!LandingClearing.isClearableGrowth(level.getBlockState(pos))) continue;
+            level.setBlockAndUpdate(pos, LandingClearing.getEmptyBlock(level));
         }
     }
 
-    private static Iterable<BlockPos> portalBlocks(Vec3 mouth) {
-        BlockPos centre = BlockPos.containing(mouth);
-        return BlockPos.betweenClosed(centre.offset(-PORTAL_HALF_WIDTH, 0, -PORTAL_HALF_WIDTH),
-                centre.offset(PORTAL_HALF_WIDTH, PORTAL_DEPTH, PORTAL_HALF_WIDTH));
+    private static Iterable<BlockPos> getPortalBlocks(Vec3 portalPos) {
+        BlockPos centre = BlockPos.containing(portalPos);
+        BlockPos from = centre.offset(-PORTAL_HALF_WIDTH, 0, -PORTAL_HALF_WIDTH);
+        BlockPos to = centre.offset(PORTAL_HALF_WIDTH, PORTAL_DEPTH, PORTAL_HALF_WIDTH);
+        return BlockPos.betweenClosed(from, to);
     }
 
     public static void finishAll() {
         for (Emergence arrival : ACTIVE) {
-            if (arrival.age - PAUSE_TICKS < OPEN_TICKS) {
-                arrival.entity.moveTo(arrival.landing.x, arrival.landing.y, arrival.landing.z, arrival.yaw, 0f);
-                arrival.level.addFreshEntity(arrival.entity);
+            if (arrival.age < DROPS_AT) {
+                StaticPokemon.standAt(arrival.entity, arrival.landingPos, arrival.yaw);
+                arrival.level().addFreshEntity(arrival.entity);
             } else if (!arrival.entity.isRemoved()) {
-                arrival.entity.setPos(arrival.landing);
-                arrival.entity.setNoGravity(arrival.noGravityBefore);
-                arrival.entity.setNoAi(arrival.noAiBefore);
+                arrival.entity.setPos(arrival.landingPos);
+                letGo(arrival.entity);
             }
         }
         ACTIVE.clear();

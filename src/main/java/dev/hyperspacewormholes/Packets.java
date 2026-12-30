@@ -1,63 +1,39 @@
 package dev.hyperspacewormholes;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
+import java.util.function.*;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-/** Registers the mod's packets on NeoForge. */
+// NeoForge registers every packet at once and they wait here until then
 public final class Packets {
-    private static final List<Channel<?>> CHANNELS = new ArrayList<>();
-    private static final Map<CustomPacketPayload.Type<?>, Consumer<?>> CLIENT_HANDLERS = new ConcurrentHashMap<>();
+    private static final List<Consumer<PayloadRegistrar>> PACKETS = new ArrayList<>();
+    private static final Map<Type<?>, Consumer<CustomPacketPayload>> CLIENT_HANDLERS = new ConcurrentHashMap<>();
 
-    private Packets() {
+    public static <T extends CustomPacketPayload> void toClient(Type<T> type, StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
+        PACKETS.add(registrar -> registrar.playToClient(type, codec,
+                (payload, context) -> CLIENT_HANDLERS.getOrDefault(type, ignored -> {}).accept(payload)));
     }
 
-    public static <T extends CustomPacketPayload> void toClient(CustomPacketPayload.Type<T> type,
-            StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
-        CHANNELS.add(new Channel<>(type, codec, true, null));
+    public static <T extends CustomPacketPayload> void toServer(Type<T> type, StreamCodec<? super RegistryFriendlyByteBuf, T> codec,
+                                                                BiConsumer<T, ServerPlayer> handler) {
+        PACKETS.add(registrar -> registrar.playToServer(type, codec,
+                (payload, context) -> handler.accept(payload, (ServerPlayer) context.player())));
     }
 
-    public static <T extends CustomPacketPayload> void toServer(CustomPacketPayload.Type<T> type,
-            StreamCodec<? super RegistryFriendlyByteBuf, T> codec, BiConsumer<T, ServerPlayer> handler) {
-        CHANNELS.add(new Channel<>(type, codec, false, handler));
-    }
-
-    public static <T extends CustomPacketPayload> void onClient(CustomPacketPayload.Type<T> type, Consumer<T> handler) {
-        CLIENT_HANDLERS.put(type, handler);
+    @SuppressWarnings("unchecked")
+    public static <T extends CustomPacketPayload> void onClient(Type<T> type, Consumer<T> handler) {
+        CLIENT_HANDLERS.put(type, (Consumer<CustomPacketPayload>) handler);
     }
 
     static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
-        for (Channel<?> channel : CHANNELS) {
-            channel.register(registrar);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T extends CustomPacketPayload> void handleOnClient(T payload) {
-        Consumer<T> handler = (Consumer<T>) CLIENT_HANDLERS.get(payload.type());
-        if (handler != null) {
-            handler.accept(payload);
-        }
-    }
-
-    private record Channel<T extends CustomPacketPayload>(CustomPacketPayload.Type<T> type,
-            StreamCodec<? super RegistryFriendlyByteBuf, T> codec, boolean toClient, BiConsumer<T, ServerPlayer> handler) {
-        void register(PayloadRegistrar registrar) {
-            if (toClient) {
-                registrar.playToClient(type, codec, (payload, context) -> handleOnClient(payload));
-            } else {
-                registrar.playToServer(type, codec, (payload, context) -> handler.accept(payload, (ServerPlayer) context.player()));
-            }
-        }
+        PACKETS.forEach(packet -> packet.accept(registrar));
     }
 }

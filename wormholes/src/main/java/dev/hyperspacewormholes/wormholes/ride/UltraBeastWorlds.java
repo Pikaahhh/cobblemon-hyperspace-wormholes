@@ -1,40 +1,35 @@
 package dev.hyperspacewormholes.wormholes.ride;
 
 import dev.hyperspacewormholes.wormholes.Wormholes;
+import java.util.*;
+import net.minecraft.Util;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.*;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
-/** The Ultra Beasts' own worlds, and the way home kept open while anyone is in one. */
 public final class UltraBeastWorlds {
     public static final List<ResourceKey<Level>> WORLDS = List.of(Wormholes.ULTRA_DEEP_SEA, Wormholes.ULTRA_JUNGLE,
             Wormholes.ULTRA_PLANT, Wormholes.ULTRA_DESERT, Wormholes.ULTRA_CRATER, Wormholes.ULTRA_MEGALOPOLIS,
             Wormholes.ULTRA_RUIN, Wormholes.ULTRA_FOREST);
 
-    private UltraBeastWorlds() {}
-
     public static void register() {
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> tick(event.getServer()));
+        // Radical Cobblemon Trainers shouldn't spawn in Ultra Space
         Wormholes.onEntityLoad((entity, level) -> {
-            if (UltraDimensions.isUltra(level)
-                    && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace().equals("rctmod")) {
-                entity.discard();
-            }
+            String mod = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getNamespace();
+            if (mod.equals("rctmod") && UltraDimensions.isUltra(level)) entity.discard();
         });
     }
 
-    public static List<ResourceKey<Level>> all() {
+    public static List<ResourceKey<Level>> getAll() {
         List<ResourceKey<Level>> worlds = new ArrayList<>(WORLDS);
-        worlds.addAll(UltraWorlds.all());
+        worlds.addAll(UltraWorlds.getDimensions());
         return worlds;
     }
 
@@ -46,26 +41,28 @@ public final class UltraBeastWorlds {
         return WORLDS.contains(world) || UltraWorlds.has(world);
     }
 
-    public static List<String> beastsOf(ResourceKey<Level> home) {
+    public static List<String> getBeasts(ResourceKey<Level> home) {
         if (!isHome(home)) return List.of();
-        return UltraBeasts.livingIn(home).stream().map(UltraBeasts.Beast::species).filter(WormholePokemon::known).toList();
+        return UltraBeasts.getBeastsIn(home).stream().map(UltraBeasts.Beast::species)
+                .filter(WormholePokemon::isImplemented).toList();
     }
 
-    public static @Nullable ResourceKey<Level> homeOf(@Nullable String properties) {
-        if (properties == null || !properties.startsWith("species=")) return null;
-        String species = properties.substring("species=".length()).split(" ")[0];
-        return UltraBeasts.homeOf(species);
+    static @Nullable String pickBeast(ResourceKey<Level> world, RandomSource random) {
+        List<String> beasts = getBeasts(world);
+        if (beasts.isEmpty()) return null;
+        return WormholePokemon.createUltraBeast(Util.getRandom(beasts, random), random);
     }
 
     private static void tick(MinecraftServer server) {
+        CustomWormholes.tick(server);
         if (server.getTickCount() % 40 != 0) return;
-        for (ResourceKey<Level> key : all()) {
+        for (ResourceKey<Level> key : getAll()) {
             ServerLevel level = server.getLevel(key);
             if (level == null || level.players().isEmpty() || WaysHome.hasOpenUntilEmpty(level)) continue;
             ServerPlayer player = level.players().getFirst();
             if (!player.isAlive() || UltraWarpRide.isRiding(player)) continue;
-            HomePoint home = player.getExistingDataOrNull(Wormholes.ULTRA_HOME);
-            WormholeDestinations.openWayHomeBeside(player, home != null ? home : HomePoint.worldSpawn(server));
+            HomePoint home = player.getExistingData(Wormholes.ULTRA_HOME).orElse(HomePoint.worldSpawn(server));
+            WormholeExits.openWayHomeBeside(player, home);
         }
     }
 }

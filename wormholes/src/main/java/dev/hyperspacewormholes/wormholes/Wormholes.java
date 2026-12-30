@@ -1,95 +1,35 @@
 package dev.hyperspacewormholes.wormholes;
 
-import dev.hyperspacewormholes.wormholes.ride.UltraWorldCommand;
-import dev.hyperspacewormholes.wormholes.ride.UltraWorlds;
-import com.mojang.serialization.Codec;
+import com.google.gson.*;
+import com.mojang.serialization.*;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.boss.Bosses;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
 import dev.hyperspacewormholes.wormholes.lodestone.Lodestones;
 import dev.hyperspacewormholes.wormholes.modes.HwModes;
-import dev.hyperspacewormholes.wormholes.network.BossHudPayload;
-import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
-import dev.hyperspacewormholes.wormholes.network.BurnsSkyPayload;
-import dev.hyperspacewormholes.wormholes.network.BurnsSkyStopPayload;
-import dev.hyperspacewormholes.wormholes.network.NecrozmaScenePayload;
-import dev.hyperspacewormholes.wormholes.network.RideEndPayload;
-import dev.hyperspacewormholes.wormholes.network.RideFollowPayload;
-import dev.hyperspacewormholes.wormholes.network.RideMusicPayload;
-import dev.hyperspacewormholes.wormholes.network.RideStartPayload;
-import dev.hyperspacewormholes.wormholes.network.RideStatePayload;
-import dev.hyperspacewormholes.wormholes.network.RiderEmergeDonePayload;
-import dev.hyperspacewormholes.wormholes.network.RiderEmergePayload;
-import dev.hyperspacewormholes.wormholes.network.RoarPayload;
-import dev.hyperspacewormholes.wormholes.network.RoarRequestPayload;
-import dev.hyperspacewormholes.wormholes.network.UltraBurstPayload;
-import dev.hyperspacewormholes.wormholes.network.WarpFlashPayload;
-import dev.hyperspacewormholes.wormholes.ride.CraterGiants;
-import dev.hyperspacewormholes.wormholes.ride.DuplicatePokemonCleanup;
-import dev.hyperspacewormholes.wormholes.ride.HomePoint;
-import dev.hyperspacewormholes.wormholes.ride.ItemAnalyser;
-import dev.hyperspacewormholes.wormholes.ride.LegendRoar;
-import dev.hyperspacewormholes.wormholes.ride.MegaloKeepOut;
-import dev.hyperspacewormholes.wormholes.ride.Mounts;
-import dev.hyperspacewormholes.wormholes.ride.NecrozmaFight;
-import dev.hyperspacewormholes.wormholes.ride.OwnEncounters;
-import dev.hyperspacewormholes.wormholes.ride.PlantXurkitrees;
-import dev.hyperspacewormholes.wormholes.ride.PokemonArrivals;
-import dev.hyperspacewormholes.wormholes.ride.RiderArrival;
-import dev.hyperspacewormholes.wormholes.ride.RuinGuzzlord;
-import dev.hyperspacewormholes.wormholes.ride.UltraBeastWorlds;
-import dev.hyperspacewormholes.wormholes.ride.UltraBeasts;
-import dev.hyperspacewormholes.wormholes.ride.UltraDeepSea;
-import dev.hyperspacewormholes.wormholes.ride.UltraDimensions;
-import dev.hyperspacewormholes.wormholes.ride.UltraNoBuilding;
-import dev.hyperspacewormholes.wormholes.ride.UltraPlantLightning;
-import dev.hyperspacewormholes.wormholes.ride.UltraStays;
-import dev.hyperspacewormholes.wormholes.ride.UltraWarpRide;
-import dev.hyperspacewormholes.wormholes.ride.UltraZones;
-import dev.hyperspacewormholes.wormholes.ride.WaysHome;
-import dev.hyperspacewormholes.wormholes.ride.WildsShadows;
-import dev.hyperspacewormholes.wormholes.ride.WormholeOrder;
-import dev.hyperspacewormholes.wormholes.ride.WormholePools;
-import dev.hyperspacewormholes.wormholes.ride.ZoneLeaps;
-import dev.hyperspacewormholes.wormholes.trainers.ZoneTrainers;
-import dev.hyperspacewormholes.wormholes.world.LuminescentIceFeature;
-import dev.hyperspacewormholes.wormholes.world.OffZoneFilter;
-import dev.hyperspacewormholes.wormholes.world.SteamVent;
-import dev.hyperspacewormholes.wormholes.world.UltraCraterFeature;
-import dev.hyperspacewormholes.wormholes.world.UltraDesertFeature;
-import dev.hyperspacewormholes.wormholes.world.UltraDesertSandFeature;
-import dev.hyperspacewormholes.wormholes.world.UltraPlantCanopyFeature;
-import dev.hyperspacewormholes.wormholes.world.UltraPlantFeature;
-import dev.hyperspacewormholes.wormholes.world.ZoneClearing;
-import dev.hyperspacewormholes.wormholes.world.ZoneGround;
-import dev.hyperspacewormholes.wormholes.world.ZoneProcessors;
-import dev.hyperspacewormholes.wormholes.world.ZoneRocksFeature;
-import dev.hyperspacewormholes.wormholes.world.ZoneSpotPlacement;
-import dev.hyperspacewormholes.wormholes.world.ZoneStructure;
-import dev.hyperspacewormholes.wormholes.world.ZoneTilePiece;
-import dev.hyperspacewormholes.wormholes.world.ZoneTreesFeature;
+import dev.hyperspacewormholes.wormholes.network.*;
+import dev.hyperspacewormholes.wormholes.ride.*;
+import dev.hyperspacewormholes.wormholes.world.*;
 import dev.hyperspacewormholes.wormholes.zmove.LightThatBurnsTheSky;
-import com.mojang.serialization.MapCodec;
-import net.minecraft.commands.synchronization.ArgumentTypeInfo;
-import net.minecraft.commands.synchronization.ArgumentTypeInfos;
-import net.minecraft.commands.synchronization.SingletonArgumentInfo;
-import net.minecraft.core.UUIDUtil;
+import java.io.*;
+import java.util.*;
+import java.util.function.*;
+import java.util.stream.IntStream;
+import net.minecraft.advancements.CriterionTrigger;
+import net.minecraft.commands.synchronization.*;
+import net.minecraft.core.*;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.packs.PackType;
-import net.minecraft.server.packs.repository.Pack;
-import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.resources.*;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.*;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.level.GameRules;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.GameRules.*;
 import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.placement.PlacementModifierType;
@@ -97,170 +37,169 @@ import net.minecraft.world.level.levelgen.structure.StructureType;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.*;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.*;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.server.*;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.neoforged.neoforge.registries.*;
+import org.slf4j.*;
 
-import java.util.List;
-import java.util.UUID;
-import java.util.function.BiConsumer;
-import java.util.function.Supplier;
-import java.util.stream.IntStream;
-
-/** The main class for the wormholes half of the mod. */
 public class Wormholes {
     public static final String MOD_ID = "hyperspace_wormholes";
-    public static final boolean TEST_COMMANDS = Boolean.getBoolean("horizons.autotest");
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    private static final DeferredRegister<Feature<?>> FEATURES = DeferredRegister.create(Registries.FEATURE, MOD_ID);
-    private static final DeferredRegister<MapCodec<? extends DensityFunction>> DENSITY_FUNCTION_TYPES =
-            DeferredRegister.create(Registries.DENSITY_FUNCTION_TYPE, MOD_ID);
-    private static final DeferredRegister<PlacementModifierType<?>> PLACEMENT_MODIFIER_TYPES =
-            DeferredRegister.create(Registries.PLACEMENT_MODIFIER_TYPE, MOD_ID);
-    private static final DeferredRegister<StructureType<?>> STRUCTURE_TYPES = DeferredRegister.create(Registries.STRUCTURE_TYPE, MOD_ID);
-    private static final DeferredRegister<StructurePlacementType<?>> STRUCTURE_PLACEMENTS =
-            DeferredRegister.create(Registries.STRUCTURE_PLACEMENT, MOD_ID);
-    private static final DeferredRegister<StructurePieceType> STRUCTURE_PIECES = DeferredRegister.create(Registries.STRUCTURE_PIECE, MOD_ID);
-    private static final DeferredRegister<StructureProcessorType<?>> STRUCTURE_PROCESSORS =
-            DeferredRegister.create(Registries.STRUCTURE_PROCESSOR, MOD_ID);
-    private static final DeferredRegister<SoundEvent> SOUND_EVENTS = DeferredRegister.create(Registries.SOUND_EVENT, MOD_ID);
-    private static final DeferredRegister<EntityType<?>> ENTITY_TYPES = DeferredRegister.create(Registries.ENTITY_TYPE, MOD_ID);
-    private static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
-            DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, MOD_ID);
-    private static final DeferredRegister<ArgumentTypeInfo<?, ?>> ARGUMENT_TYPES =
-            DeferredRegister.create(Registries.COMMAND_ARGUMENT_TYPE, MOD_ID);
+    private static final List<DeferredRegister<?>> REGISTERS = new ArrayList<>();
+    private static final DeferredRegister<Feature<?>> FEATURES = createRegister(Registries.FEATURE);
+    private static final DeferredRegister<MapCodec<? extends DensityFunction>> DENSITY_FUNCTIONS =
+            createRegister(Registries.DENSITY_FUNCTION_TYPE);
+    private static final DeferredRegister<PlacementModifierType<?>> PLACEMENT_MODIFIERS =
+            createRegister(Registries.PLACEMENT_MODIFIER_TYPE);
+    private static final DeferredRegister<StructureType<?>> STRUCTURES = createRegister(Registries.STRUCTURE_TYPE);
+    private static final DeferredRegister<StructurePlacementType<?>> STRUCTURE_PLACEMENTS = createRegister(Registries.STRUCTURE_PLACEMENT);
+    private static final DeferredRegister<StructurePieceType> STRUCTURE_PIECES = createRegister(Registries.STRUCTURE_PIECE);
+    private static final DeferredRegister<StructureProcessorType<?>> PROCESSORS = createRegister(Registries.STRUCTURE_PROCESSOR);
+    private static final DeferredRegister<SoundEvent> SOUNDS = createRegister(Registries.SOUND_EVENT);
+    private static final DeferredRegister<EntityType<?>> ENTITIES = createRegister(Registries.ENTITY_TYPE);
+    private static final DeferredRegister<AttachmentType<?>> ATTACHMENTS = createRegister(NeoForgeRegistries.Keys.ATTACHMENT_TYPES);
+    private static final DeferredRegister<ArgumentTypeInfo<?, ?>> ARGUMENTS = createRegister(Registries.COMMAND_ARGUMENT_TYPE);
+    static final DeferredRegister<DataComponentType<?>> COMPONENTS = createRegister(Registries.DATA_COMPONENT_TYPE);
+    static final DeferredRegister<CreativeModeTab> TABS = createRegister(Registries.CREATIVE_MODE_TAB);
+    static final DeferredRegister<CriterionTrigger<?>> TRIGGERS = createRegister(Registries.TRIGGER_TYPE);
+    static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
+    static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
 
-    public static final ResourceKey<Level> ULTRA_WARP = dimension("ultra_warp");
-    public static final ResourceKey<Level> ULTRA_DEEP_SEA = dimension("ultra_deep_sea");
-    public static final ResourceKey<Level> ULTRA_JUNGLE = dimension("ultra_jungle");
-    public static final ResourceKey<Level> ULTRA_PLANT = dimension("ultra_plant");
-    public static final ResourceKey<Level> ULTRA_DESERT = dimension("ultra_desert");
-    public static final ResourceKey<Level> ULTRA_CRATER = dimension("ultra_crater");
-    public static final ResourceKey<Level> ULTRA_MEGALOPOLIS = dimension("ultra_megalopolis");
-    public static final ResourceKey<Level> ULTRA_RUIN = dimension("ultra_ruin");
-    public static final ResourceKey<Level> ULTRA_FOREST = dimension("ultra_forest");
-    public static final ResourceKey<Level> WILDS_CLIFF = dimension("ultra_wilds_cliff");
-    public static final ResourceKey<Level> WILDS_CRAG = dimension("ultra_wilds_crag");
-    public static final ResourceKey<Level> WILDS_CAVE = dimension("ultra_wilds_cave");
-    public static final ResourceKey<Level> WILDS_WATER = dimension("ultra_wilds_water");
+    public static final ResourceKey<Level> ULTRA_WARP = createDimensionKey("ultra_warp");
+    public static final ResourceKey<Level> ULTRA_DEEP_SEA = createDimensionKey("ultra_deep_sea");
+    public static final ResourceKey<Level> ULTRA_JUNGLE = createDimensionKey("ultra_jungle");
+    public static final ResourceKey<Level> ULTRA_PLANT = createDimensionKey("ultra_plant");
+    public static final ResourceKey<Level> ULTRA_DESERT = createDimensionKey("ultra_desert");
+    public static final ResourceKey<Level> ULTRA_CRATER = createDimensionKey("ultra_crater");
+    public static final ResourceKey<Level> ULTRA_MEGALOPOLIS = createDimensionKey("ultra_megalopolis");
+    public static final ResourceKey<Level> ULTRA_RUIN = createDimensionKey("ultra_ruin");
+    public static final ResourceKey<Level> ULTRA_FOREST = createDimensionKey("ultra_forest");
+    public static final ResourceKey<Level> WILDS_CLIFF = createDimensionKey("ultra_wilds_cliff");
+    public static final ResourceKey<Level> WILDS_CRAG = createDimensionKey("ultra_wilds_crag");
+    public static final ResourceKey<Level> WILDS_CAVE = createDimensionKey("ultra_wilds_cave");
+    public static final ResourceKey<Level> WILDS_WATER = createDimensionKey("ultra_wilds_water");
 
     static {
-        feature("ultra_plant_towers", UltraPlantFeature::new);
-        feature("ultra_plant_canopy", UltraPlantCanopyFeature::new);
-        feature("ultra_desert_formations", UltraDesertFeature::new);
-        feature("ultra_desert_sands", UltraDesertSandFeature::new);
-        feature("ultra_crater_formations", UltraCraterFeature::new);
-        feature("luminescent_ice", LuminescentIceFeature::new);
-        feature("wilds_290_rocks", () -> new ZoneRocksFeature("wilds_290",
+        registerFeature("ultra_plant_towers", UltraPlantFeature::new);
+        registerFeature("ultra_plant_canopy", UltraPlantCanopyFeature::new);
+        registerFeature("ultra_desert_formations", UltraDesertFeature::new);
+        registerFeature("ultra_desert_sands", UltraDesertSandFeature::new);
+        registerFeature("ultra_crater_formations", UltraCraterFeature::new);
+        registerFeature("scattered_zones", ScatteredZones::new);
+        registerFeature("luminescent_ice", LuminescentIceFeature::new);
+        registerFeature("wilds_290_rocks", () -> new ZoneRocksFeature("wilds_290",
                 IntStream.rangeClosed(1, 20).mapToObj(i -> "wilds_290_rock" + i).toList()));
-        feature("jungle_286_trees", () -> new ZoneTreesFeature("jungle_286",
+        registerFeature("jungle_286_trees", () -> new ZoneTreesFeature("jungle_286",
                 List.of("jungle_286_tree1", "jungle_286_tree2", "jungle_286_tree3")));
-        DENSITY_FUNCTION_TYPES.register("zone_clearing", () -> ZoneClearing.CODEC);
-        DENSITY_FUNCTION_TYPES.register("zone_ground", () -> ZoneGround.CODEC);
-        PLACEMENT_MODIFIER_TYPES.register("off_zone", () -> OffZoneFilter.TYPE);
-        STRUCTURE_TYPES.register("zone", () -> ZoneStructure.TYPE);
+        DENSITY_FUNCTIONS.register("zone_clearing", () -> ZoneClearing.CODEC);
+        DENSITY_FUNCTIONS.register("zone_ground", () -> ZoneGround.CODEC);
+        PLACEMENT_MODIFIERS.register("off_zone", () -> OffZoneFilter.TYPE);
+        STRUCTURES.register("zone", () -> ZoneStructure.TYPE);
         STRUCTURE_PLACEMENTS.register("zone_spot", () -> ZoneSpotPlacement.TYPE);
         STRUCTURE_PIECES.register("zone_tile", () -> ZoneTilePiece.TYPE);
-        STRUCTURE_PROCESSORS.register("zone_shading", () -> ZoneProcessors.SHADING);
-        STRUCTURE_PROCESSORS.register("waterlog_in_water", () -> ZoneProcessors.WATERLOGGING);
-        STRUCTURE_PROCESSORS.register("zone_carve", () -> ZoneProcessors.CARVING);
+        PROCESSORS.register("zone_shading", () -> ZoneProcessors.SHADING);
+        PROCESSORS.register("waterlog_in_water", () -> ZoneProcessors.WATERLOGGING);
+        PROCESSORS.register("zone_carve", () -> ZoneProcessors.CARVING);
         for (String world : List.of("ultra_jungle", "ultra_deep_sea", "ultra_space_wilds", "ultra_crater", "ultra_desert",
                 "ultra_plant", "ultra_megalopolis", "ultra_ruin", "ultra_forest")) {
-            sound("music." + world);
+            registerSound("music." + world);
         }
     }
 
-    public static final Supplier<AttachmentType<HomePoint>> RETURN_POINT = attachment("return_point", HomePoint.CODEC);
-    public static final Supplier<AttachmentType<HomePoint>> ULTRA_HOME = attachment("deep_sea_home", HomePoint.CODEC);
-    public static final Supplier<AttachmentType<Long>> NEXT_RUN = attachment("next_run", Codec.LONG);
-    public static final GameRules.Key<GameRules.IntegerValue> WORMHOLE_COOLDOWN = intRule(
-            "wormholeCooldown", GameRules.Category.PLAYER, 150, 0, Integer.MAX_VALUE);
-    public static final GameRules.Key<GameRules.IntegerValue> MAX_DISTORTIONS_PER_PLAYER = intRule(
-            "maxDistortionsPerPlayer", GameRules.Category.SPAWNING, 2, 0, 16);
-    public static final GameRules.Key<GameRules.IntegerValue> DISTORTION_LIFE_TIME = intRule(
-            "distortionLifeTime", GameRules.Category.SPAWNING, 60, 1, 10080);
-    public static final GameRules.Key<GameRules.BooleanValue> DISTORTION_AVOID_BASES = GameRules.register(
-            "distortionAvoidBases", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(false));
-    public static final GameRules.Key<GameRules.IntegerValue> DISTORTION_BASE_DISTANCE = intRule(
-            "distortionBaseDistance", GameRules.Category.SPAWNING, 128, 0, 1000);
-    public static final GameRules.Key<GameRules.BooleanValue> ENABLE_HARD_BOSS_MODE = GameRules.register(
-            "enableHardBossMode", GameRules.Category.MOBS, GameRules.BooleanValue.create(false));
-    public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_HYPERSPACE = GameRules.register(
-            "enableLegendaryHyperspace", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(true));
-    public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_WORMHOLE = GameRules.register(
-            "enableLegendaryWormhole", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(true));
-    public static final GameRules.Key<GameRules.BooleanValue> ENABLE_LEGENDARY_ALPHA = GameRules.register(
-            "enableLegendaryAlpha", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(true));
-    public static final GameRules.Key<GameRules.BooleanValue> MOVE_BREAKS_MONITOR = GameRules.register(
-            "moveBreaksMonitor", GameRules.Category.MOBS, GameRules.BooleanValue.create(true));
-    public static final GameRules.Key<GameRules.BooleanValue> FORCE_PROGRESSION_MODE = GameRules.register(
-            "forceProgressionMode", GameRules.Category.PLAYER, GameRules.BooleanValue.create(false,
-                    (server, rule) -> HwModes.forceChanged(server, rule.get())));
-    public static final GameRules.Key<GameRules.BooleanValue> DISABLE_NATURAL_LEGENDARIES = GameRules.register(
-            "disableNaturalLegendaries", GameRules.Category.SPAWNING, GameRules.BooleanValue.create(true));
-    public static final Supplier<AttachmentType<Integer>> WHITE_WITHOUT_NECROZMA = attachment("white_without_necrozma", Codec.INT);
-    public static final Supplier<AttachmentType<Boolean>> NECROZMA_BEATEN = attachment("necrozma_beaten", Codec.BOOL);
-    public static final Supplier<AttachmentType<Boolean>> HOOPA_BEATEN = attachment("hoopa_beaten", Codec.BOOL);
-    public static final Supplier<AttachmentType<Integer>> SPLICES_WITHOUT_HOOPA = attachment("splices_without_hoopa", Codec.INT);
-    public static final Supplier<AttachmentType<Boolean>> PRISON_BOTTLE_TAKEN = attachment("prison_bottle_taken", Codec.BOOL);
+    public static final Supplier<AttachmentType<HomePoint>> RETURN_POINT = registerAttachment("return_point", HomePoint.CODEC);
+    // For all Ultra worlds, people have it saved as deep_sea_home
+    public static final Supplier<AttachmentType<HomePoint>> ULTRA_HOME = registerAttachment("deep_sea_home", HomePoint.CODEC);
+    public static final Supplier<AttachmentType<Long>> NEXT_RUN = registerAttachment("next_run", Codec.LONG);
+    public static final Supplier<AttachmentType<Integer>> WHITE_WITHOUT_NECROZMA = registerAttachment("white_without_necrozma", Codec.INT);
+    public static final Supplier<AttachmentType<Boolean>> NECROZMA_BEATEN = registerAttachment("necrozma_beaten", Codec.BOOL);
+    public static final Supplier<AttachmentType<Boolean>> HOOPA_BEATEN = registerAttachment("hoopa_beaten", Codec.BOOL);
+    public static final Supplier<AttachmentType<Integer>> SPLICES_WITHOUT_HOOPA = registerAttachment("splices_without_hoopa", Codec.INT);
+    public static final Supplier<AttachmentType<Boolean>> PRISON_BOTTLE_TAKEN = registerAttachment("prison_bottle_taken", Codec.BOOL);
+    public static final Supplier<AttachmentType<String>> HW_MODE = registerAttachment("hw_mode", Codec.STRING);
+    public static final Supplier<AttachmentType<UUID>> OWN_PLAYER = registerAttachment("own_player", UUIDUtil.CODEC);
 
-    public static final Supplier<AttachmentType<String>> HW_MODE = attachment("hw_mode", Codec.STRING);
+    public static final Key<IntegerValue> WORMHOLE_COOLDOWN =
+            registerIntRule("wormholeCooldown", Category.PLAYER, 150, 0, Integer.MAX_VALUE);
+    public static final Key<IntegerValue> MAX_DISTORTIONS_PER_PLAYER =
+            registerIntRule("maxDistortionsPerPlayer", Category.SPAWNING, 2, 0, 16);
+    public static final Key<IntegerValue> DISTORTION_LIFE_TIME = registerIntRule("distortionLifeTime", Category.SPAWNING, 60, 1, 10080);
+    public static final Key<BooleanValue> DISTORTION_AVOID_BASES = registerBooleanRule("distortionAvoidBases", Category.SPAWNING, false);
+    public static final Key<IntegerValue> DISTORTION_BASE_DISTANCE =
+            registerIntRule("distortionBaseDistance", Category.SPAWNING, 128, 0, 1000);
+    public static final Key<BooleanValue> ENABLE_HARD_BOSS_MODE = registerBooleanRule("enableHardBossMode", Category.MOBS, false);
+    public static final Key<BooleanValue> ENABLE_LEGENDARY_HYPERSPACE =
+            registerBooleanRule("enableLegendaryHyperspace", Category.SPAWNING, true);
+    public static final Key<BooleanValue> ENABLE_LEGENDARY_WORMHOLE =
+            registerBooleanRule("enableLegendaryWormhole", Category.SPAWNING, true);
+    public static final Key<BooleanValue> ENABLE_LEGENDARY_ALPHA = registerBooleanRule("enableLegendaryAlpha", Category.SPAWNING, true);
+    public static final Key<BooleanValue> MOVE_BREAKS_MONITOR = registerBooleanRule("moveBreaksMonitor", Category.MOBS, true);
+    public static final Key<BooleanValue> FORCE_PROGRESSION_MODE = GameRules.register("forceProgressionMode", Category.PLAYER,
+            BooleanValue.create(false, (server, rule) -> HwModes.onForceChanged(server, rule.get())));
+    public static final Key<BooleanValue> DISABLE_NATURAL_LEGENDARIES =
+            registerBooleanRule("disableNaturalLegendaries", Category.SPAWNING, true);
 
-    public static final Supplier<AttachmentType<UUID>> OWN_PLAYER = attachment("own_player", UUIDUtil.CODEC);
-
-    public static final DeferredHolder<EntityType<?>, EntityType<WormholeEntity>> WORMHOLE = ENTITY_TYPES.register("wormhole",
-            () -> EntityType.Builder.<WormholeEntity>of(WormholeEntity::new, MobCategory.MISC)
-                    .sized(WormholeEntity.SIZE, WormholeEntity.SIZE)
-                    .clientTrackingRange(32)
-                    .updateInterval(20)
-                    .fireImmune()
-                    .build(MOD_ID + ":wormhole"));
-
-    public static final SoundEvent ULTRA_WORMHOLE_MUSIC = sound("music_disc.ultra_wormhole");
+    public static final DeferredHolder<EntityType<?>, EntityType<WormholeEntity>> WORMHOLE = ENTITIES.register("wormhole", () ->
+            EntityType.Builder.<WormholeEntity>of(WormholeEntity::new, MobCategory.MISC).sized(WormholeEntity.SIZE, WormholeEntity.SIZE)
+                    .clientTrackingRange(32).updateInterval(20).fireImmune().build(MOD_ID + ":wormhole"));
+    public static final SoundEvent ULTRA_WORMHOLE_MUSIC = registerSound("music_disc.ultra_wormhole");
 
     public static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
     }
 
-    private static ResourceKey<Level> dimension(String path) {
+    private static ResourceKey<Level> createDimensionKey(String path) {
         return ResourceKey.create(Registries.DIMENSION, id(path));
     }
 
-    private static void feature(String path, Supplier<Feature<?>> feature) {
+    public static void readFiles(ResourceManager manager, FileToIdConverter files, String error,
+                                 BiConsumer<ResourceLocation, JsonObject> consumer) {
+        files.listMatchingResources(manager).forEach((file, resource) -> {
+            try (Reader reader = resource.openAsReader()) {
+                consumer.accept(files.fileToId(file), JsonParser.parseReader(reader).getAsJsonObject());
+            } catch (IOException | RuntimeException e) {
+                LOGGER.error(error, file, e);
+            }
+        });
+    }
+
+    private static <T> DeferredRegister<T> createRegister(ResourceKey<Registry<T>> key) {
+        DeferredRegister<T> register = DeferredRegister.create(key, MOD_ID);
+        REGISTERS.add(register);
+        return register;
+    }
+
+    private static void registerFeature(String path, Supplier<Feature<?>> feature) {
         FEATURES.register(path, feature);
     }
 
-    private static SoundEvent sound(String path) {
+    private static SoundEvent registerSound(String path) {
         SoundEvent sound = SoundEvent.createVariableRangeEvent(id(path));
-        SOUND_EVENTS.register(path, () -> sound);
+        SOUNDS.register(path, () -> sound);
         return sound;
     }
 
-    public static <T> Supplier<AttachmentType<T>> attachment(String path, Codec<T> codec) {
-        return ATTACHMENT_TYPES.register(path, () -> AttachmentType.<T>builder(() -> null).serialize(codec).copyOnDeath().build());
+    public static <T> Supplier<AttachmentType<T>> registerAttachment(String path, Codec<T> codec) {
+        return ATTACHMENTS.register(path, () -> AttachmentType.<T>builder(() -> null).serialize(codec).copyOnDeath().build());
     }
 
-    private static GameRules.Key<GameRules.IntegerValue> intRule(String name, GameRules.Category category, int value, int min, int max) {
-        return GameRules.register(name, category, GameRules.IntegerValue.create(value, min, max, (server, rule) -> {
-        }));
+    private static Key<IntegerValue> registerIntRule(String name, Category category, int defaultValue, int min, int max) {
+        return GameRules.register(name, category, IntegerValue.create(defaultValue, min, max, (server, rule) -> {}));
     }
 
+    private static Key<BooleanValue> registerBooleanRule(String name, Category category, boolean defaultValue) {
+        return GameRules.register(name, category, BooleanValue.create(defaultValue));
+    }
+
+    // Like Fabric's ENTITY_LOAD. Discarding the entity in there works too
     public static void onEntityLoad(BiConsumer<Entity, ServerLevel> handler) {
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
             if (!(event.getLevel() instanceof ServerLevel level)) return;
@@ -270,17 +209,9 @@ public class Wormholes {
     }
 
     public static void init(IEventBus modBus, ModContainer container) {
-        FEATURES.register(modBus);
-        DENSITY_FUNCTION_TYPES.register(modBus);
-        PLACEMENT_MODIFIER_TYPES.register(modBus);
-        STRUCTURE_TYPES.register(modBus);
-        STRUCTURE_PLACEMENTS.register(modBus);
-        STRUCTURE_PIECES.register(modBus);
-        STRUCTURE_PROCESSORS.register(modBus);
-        SOUND_EVENTS.register(modBus);
-        ENTITY_TYPES.register(modBus);
-        ATTACHMENT_TYPES.register(modBus);
-        ARGUMENT_TYPES.register(modBus);
+        REGISTERS.forEach(register -> register.register(modBus));
+        BLOCKS.register(modBus);
+        ITEMS.register(modBus);
 
         WormholeConfig.load();
         GameplayConfig.register();
@@ -288,41 +219,20 @@ public class Wormholes {
         PokemonTags.register();
         WormholePools.register();
         UltraBeasts.register();
-        modBus.addListener((AddPackFindersEvent event) -> event.addPackFinders(id("resourcepacks/full_mipmaps"),
-                PackType.CLIENT_RESOURCES, Component.literal("Full Mipmaps"), PackSource.BUILT_IN, true, Pack.Position.TOP));
-        DesertBlocks.register(modBus);
-        ForestBlocks.register(modBus);
+        DesertBlocks.register();
+        ForestBlocks.register();
 
-        Packets.toClient(RideStartPayload.TYPE, RideStartPayload.CODEC);
-        Packets.toClient(RideEndPayload.TYPE, RideEndPayload.CODEC);
-        Packets.toClient(RideFollowPayload.TYPE, RideFollowPayload.CODEC);
-        Packets.toClient(WarpFlashPayload.TYPE, WarpFlashPayload.CODEC);
-        Packets.toClient(RoarPayload.TYPE, RoarPayload.CODEC);
-        Packets.toClient(RideMusicPayload.TYPE, RideMusicPayload.CODEC);
-        Packets.toClient(RiderEmergePayload.TYPE, RiderEmergePayload.CODEC);
-        Packets.toServer(RiderEmergeDonePayload.TYPE, RiderEmergeDonePayload.CODEC, (payload, player) -> RiderArrival.onDone(player));
-        Packets.toServer(RoarRequestPayload.TYPE, RoarRequestPayload.CODEC, (payload, player) -> LegendRoar.request(player, payload.waystones()));
-        Packets.toServer(RideStatePayload.TYPE, RideStatePayload.CODEC, (payload, player) -> UltraWarpRide.onState(player, payload));
-        Packets.toClient(UltraBurstPayload.TYPE, UltraBurstPayload.CODEC);
-        Packets.toClient(BossTransitionPayload.TYPE, BossTransitionPayload.CODEC);
-        Packets.toClient(BossHudPayload.TYPE, BossHudPayload.CODEC);
-        Packets.toClient(NecrozmaScenePayload.TYPE, NecrozmaScenePayload.CODEC);
-        Packets.toClient(BurnsSkyPayload.TYPE, BurnsSkyPayload.CODEC);
-        Packets.toClient(BurnsSkyStopPayload.TYPE, BurnsSkyStopPayload.CODEC);
-
-        ARGUMENT_TYPES.register("wormhole_order", () -> ArgumentTypeInfos.registerByClass(WormholeOrder.Argument.class,
-                SingletonArgumentInfo.contextFree(WormholeOrder.Argument::new)));
-        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> {
-            WormholeCommand.register(event.getDispatcher());
-            UltraWorldCommand.register(event.getDispatcher());
-        });
+        registerPackets();
+        registerCommands();
 
         UltraBeastSpawns.register();
         NaturalLegendaries.register();
-        LuminescentIce.register(modBus);
-        MegaloLights.register(modBus);
-        NaturalShapes.register(modBus);
-        UltraSpaceTab.register(modBus);
+        CosmicJar.register();
+        LuminescentIce.register();
+        UltraBarrier.register();
+        MegaloLights.register();
+        NaturalShapes.register();
+        UltraSpaceTab.register();
         ItemAnalyser.register(modBus);
         SteamVent.register(modBus);
         DuplicatePokemonCleanup.register();
@@ -345,11 +255,45 @@ public class Wormholes {
         LightThatBurnsTheSky.register();
         UltraStays.register();
         UltraPlantLightning.register();
-        WormholesAdvancements.register(modBus);
+        WormholesAdvancements.register();
         Lodestones.register(modBus);
-        ZoneTrainers.register();
+
+        registerEvents();
+    }
+
+    private static void registerPackets() {
+        Packets.toClient(RideStartPayload.TYPE, RideStartPayload.CODEC);
+        Packets.toClient(RideEndPayload.TYPE, RideEndPayload.CODEC);
+        Packets.toClient(RideFollowPayload.TYPE, RideFollowPayload.CODEC);
+        Packets.toClient(WarpFlashPayload.TYPE, WarpFlashPayload.CODEC);
+        Packets.toClient(RoarPayload.TYPE, RoarPayload.CODEC);
+        Packets.toClient(RideMusicPayload.TYPE, RideMusicPayload.CODEC);
+        Packets.toClient(RiderEmergePayload.TYPE, RiderEmergePayload.CODEC);
+        Packets.toServer(RiderEmergeDonePayload.TYPE, RiderEmergeDonePayload.CODEC, (payload, player) -> RiderArrival.onDone(player));
+        Packets.toServer(RoarRequestPayload.TYPE, RoarRequestPayload.CODEC,
+                (payload, player) -> LegendRoar.request(player, payload.waystones()));
+        Packets.toServer(RideStatePayload.TYPE, RideStatePayload.CODEC, (payload, player) ->
+                UltraWarpRide.handleRideState(player, payload));
+        Packets.toClient(UltraBurstPayload.TYPE, UltraBurstPayload.CODEC);
+        Packets.toClient(BossTransitionPayload.TYPE, BossTransitionPayload.CODEC);
+        Packets.toClient(BossHudPayload.TYPE, BossHudPayload.CODEC);
+        Packets.toClient(NecrozmaScenePayload.TYPE, NecrozmaScenePayload.CODEC);
+        Packets.toClient(BurnsSkyPayload.TYPE, BurnsSkyPayload.CODEC);
+        Packets.toClient(BurnsSkyStopPayload.TYPE, BurnsSkyStopPayload.CODEC);
+    }
+
+    private static void registerCommands() {
+        ARGUMENTS.register("wormhole_order", () -> ArgumentTypeInfos.registerByClass(WormholeOrder.Argument.class,
+                SingletonArgumentInfo.contextFree(WormholeOrder.Argument::new)));
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> {
+            WormholeCommand.register(event.getDispatcher());
+            UltraWorldCommand.register(event.getDispatcher());
+        });
+    }
+
+    private static void registerEvents() {
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
-            InteractionResult result = ItemAnalyser.onUse(event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
+            InteractionResult result = ItemAnalyser.onUseBlock(event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
             if (result == InteractionResult.PASS) return;
             event.setCanceled(true);
             event.setCancellationResult(result);
@@ -363,20 +307,28 @@ public class Wormholes {
 
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> UltraWarpRide.tick(event.getServer()));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> LegendRoar.tick(event.getServer()));
+        WormholeEntity.register();
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> WaysHome.tick(event.getServer()));
-        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> PokemonArrivals.tick(event.getServer()));
+        PokemonArrivals.register();
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> RiderArrival.tick(event.getServer()));
-        onEntityLoad((entity, level) -> UltraWarpRide.onEntityLoad(entity));
+        onEntityLoad((entity, level) -> StrayPokemon.onEntityLoad(entity));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> {
-            LegendRoar.forgetCooldowns();
+            LegendRoar.onStopping();
             PokemonArrivals.finishAll();
             RiderArrival.finishAll();
         });
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
-            ServerPlayer player = (ServerPlayer) event.getEntity();
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> WaysHome.onStopped());
+        onDisconnect((server, player) -> {
             UltraWarpRide.onDisconnect(player);
             WaysHome.onDisconnect(player);
-            RiderArrival.onDisconnect(player);
+            RiderArrival.onDone(player);
+        });
+    }
+
+    public static void onDisconnect(BiConsumer<MinecraftServer, ServerPlayer> task) {
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
+            ServerPlayer player = (ServerPlayer) event.getEntity();
+            task.accept(player.server, player);
         });
     }
 }

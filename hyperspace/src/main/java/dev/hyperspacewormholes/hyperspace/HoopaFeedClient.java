@@ -1,118 +1,132 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import com.cobblemon.mod.common.api.scheduling.SchedulingFunctionsKt;
+import com.cobblemon.mod.common.client.entity.PokemonClientDelegate;
 import com.cobblemon.mod.common.client.render.models.blockbench.PosableState;
 import com.cobblemon.mod.common.client.render.models.blockbench.animation.PrimaryAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockActiveAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockAnimation;
-import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.BedrockAnimationRepository;
+import com.cobblemon.mod.common.client.render.models.blockbench.bedrock.animation.*;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.Packets;
+import java.util.*;
+import kotlin.Unit;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
-import java.util.Set;
-
-/** Plays Hoopa's animations on the client when the server asks for them. */
 public class HoopaFeedClient {
-    private static final float FADE_IN = 0.25f, FADE_OUT = 0.4f, TURN = 30f;
+    private static final float FADE_IN = 0.25f, FADE_OUT = 0.4f;
+    private static final double NEARLY_FADED = 0.15;
+    private static final float MAX_TURN = 30f;
     private static final int MAX_WAIT = 40;
-    private static final Map<Integer, Run> runs = new HashMap<>();
+    private static final Map<Integer, PlayingAnimation> PLAYING = new HashMap<>();
 
-    private static class Run {
-        String motion;
-        long start;
-        PrimaryAnimation playing;
+    private static class PlayingAnimation {
+        final String group;
+        final String name;
+        final boolean fadesIn, fadesOut;
+        final long startTime;
+        PrimaryAnimation animation;
+        Float shownYaw;
         float yaw;
-        Float shown;
+
+        PlayingAnimation(String animationName, long startTime, float yaw) {
+            int slash = animationName.indexOf('/');
+            boolean isConfined = slash < 0;
+            group = isConfined ? HoopaFeed.GROUP : animationName.substring(0, slash);
+            name = animationName.substring(slash + 1);
+            fadesIn = isConfined || name.startsWith("summon");
+            fadesOut = isConfined || name.startsWith("catch");
+            this.startTime = startTime;
+            this.yaw = yaw;
+        }
     }
 
     public static void register() {
-        Packets.onClient(HoopaFeed.Play.TYPE, payload -> {
+        Packets.onClient(HoopaFeed.HoopaAnimationPacket.TYPE, packet -> {
             Minecraft mc = Minecraft.getInstance();
-            if (mc.level == null) return;
-            if (payload.motion().equals(HoopaFeed.Play.FACE)) {
-                Run run = runs.get(payload.entity());
-                if (run != null) run.yaw = payload.yaw();
-                return;
-            }
-            Run old = runs.remove(payload.entity());
-            if (payload.motion().isEmpty()) {
-                if (old != null && mc.level.getEntity(payload.entity()) instanceof PokemonEntity pokemon
-                        && pokemon.getDelegate() instanceof PosableState state && state.getPrimaryAnimation() == old.playing) {
-                    state.setPrimaryAnimation(null);
-                }
-                return;
-            }
-            Run run = new Run();
-            run.motion = payload.motion();
-            run.start = mc.level.getGameTime();
-            run.yaw = payload.yaw();
-            runs.put(payload.entity(), run);
-            tick(mc);
+            if (mc.level != null) handlePacket(mc, packet);
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> tick(Minecraft.getInstance()));
     }
 
+    private static void handlePacket(Minecraft mc, HoopaFeed.HoopaAnimationPacket packet) {
+        PlayingAnimation current = PLAYING.get(packet.entityId());
+        PokemonClientDelegate state = null;
+        if (mc.level.getEntity(packet.entityId()) instanceof PokemonEntity pokemon
+                && pokemon.getDelegate() instanceof PokemonClientDelegate delegate) state = delegate;
+
+        switch (packet.action()) {
+            case PLAY -> {
+                PLAYING.put(packet.entityId(), new PlayingAnimation(packet.animation(), mc.level.getGameTime(), packet.yaw()));
+                tick(mc);
+            }
+            case STOP -> {
+                PLAYING.remove(packet.entityId());
+                boolean stillPlaying = current != null && state != null && state.getPrimaryAnimation() == current.animation;
+                if (stillPlaying) state.setPrimaryAnimation(null);
+            }
+            case TURN -> {
+                if (current != null) current.yaw = packet.yaw();
+            }
+            case SHRINK -> {
+                if (state != null) shrink(state);
+            }
+        }
+    }
+
+    private static void shrink(PokemonClientDelegate state) {
+        SchedulingFunctionsKt.lerpOnClient(0.4f, progress -> {
+            state.setActiveSendoutScale(1 - progress);
+            return Unit.INSTANCE;
+        });
+    }
+
     private static void tick(Minecraft mc) {
-        if (mc.level == null) {
-            runs.clear();
-            return;
-        }
-        long now = mc.level.getGameTime();
-        Iterator<Map.Entry<Integer, Run>> it = runs.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<Integer, Run> entry = it.next();
-            Run run = entry.getValue();
-            float elapsed = (now - run.start) / 20f;
-            int slash = run.motion.indexOf('/');
-            boolean chained = slash >= 0;
-            String group = chained ? run.motion.substring(0, slash) : HoopaFeed.GROUP;
-            String name = run.motion.substring(slash + 1);
-            BedrockAnimation animation = BedrockAnimationRepository.INSTANCE.getAnimationOrNull(group, "animation." + group + "." + name);
-            double endEarly = chained && !name.startsWith("catch") ? 0 : 0.15;
-            if (animation == null || elapsed >= animation.getAnimationLength() - endEarly) {
-                it.remove();
-                continue;
-            }
-            if (!(mc.level.getEntity(entry.getKey()) instanceof PokemonEntity pokemon) || pokemon.isRemoved()
-                    || !(pokemon.getDelegate() instanceof PosableState state)) {
-                if (now - run.start > MAX_WAIT) it.remove();
-                continue;
-            }
-            face(pokemon, run);
-            if (run.playing != null && state.getPrimaryAnimation() == run.playing) continue;
-            float length = (float) animation.getAnimationLength();
-            float fadeIn = chained && !name.startsWith("summon") ? 0 : FADE_IN;
-            float fadeOut = chained && !name.startsWith("catch") ? 0 : FADE_OUT;
-            BedrockActiveAnimation active = new BedrockActiveAnimation(animation);
-            PrimaryAnimation primary = new PrimaryAnimation(active, t -> weight(t, length, fadeIn, fadeOut), Set.of(), false);
-            state.addPrimaryAnimation(primary);
-            primary.setStarted(primary.getStarted() - elapsed);
-            active.setStartedSeconds(active.getStartedSeconds() - elapsed);
-            run.playing = primary;
-        }
+        if (mc.level == null) PLAYING.clear();
+        PLAYING.entrySet().removeIf(entry -> !tickAnimation(mc.level, entry.getKey(), entry.getValue()));
     }
 
-    private static float weight(float progress, float length, float fadeIn, float fadeOut) {
-        float in = fadeIn == 0 ? 1 : progress * length / fadeIn;
-        float out = fadeOut == 0 ? 1 : (1 - progress) * length / fadeOut;
-        return Mth.clamp(Math.min(in, out), 0f, 1f);
+    private static boolean tickAnimation(ClientLevel level, int id, PlayingAnimation current) {
+        long age = level.getGameTime() - current.startTime;
+        float elapsed = age / 20f;
+        BedrockAnimation animation = BedrockAnimationRepository.INSTANCE.getAnimationOrNull(current.group,
+                "animation." + current.group + "." + current.name);
+        if (animation == null) return false;
+        double stopAt = animation.getAnimationLength();
+        if (current.fadesOut) stopAt -= NEARLY_FADED;
+        if (elapsed >= stopAt) return false;
+        if (!(level.getEntity(id) instanceof PokemonEntity pokemon) || pokemon.isRemoved()
+                || !(pokemon.getDelegate() instanceof PosableState state)) return age <= MAX_WAIT;
+
+        turnTowardsYaw(pokemon, current);
+        if (current.animation == null || state.getPrimaryAnimation() != current.animation) {
+            startAnimation(state, current, animation, elapsed);
+        }
+        return true;
     }
 
-    private static void face(PokemonEntity pokemon, Run run) {
-        float before = run.shown == null ? pokemon.yBodyRot : run.shown;
-        float now = Mth.approachDegrees(before, run.yaw, TURN);
-        run.shown = now;
-        pokemon.yRotO = before;
-        pokemon.setYRot(now);
-        pokemon.yBodyRotO = before;
-        pokemon.setYBodyRot(now);
-        pokemon.yHeadRotO = before;
-        pokemon.setYHeadRot(now);
+    private static void startAnimation(PosableState state, PlayingAnimation current, BedrockAnimation animation, float elapsed) {
+        float length = (float) animation.getAnimationLength();
+        BedrockActiveAnimation activeAnimation = new BedrockActiveAnimation(animation);
+        current.animation = new PrimaryAnimation(activeAnimation, progress -> {
+            float fadeIn = current.fadesIn ? progress * length / FADE_IN : 1;
+            float fadeOut = current.fadesOut ? (1 - progress) * length / FADE_OUT : 1;
+            return Mth.clamp(Math.min(fadeIn, fadeOut), 0f, 1f);
+        }, Set.of(), false);
+        state.addPrimaryAnimation(current.animation);
+        current.animation.setStarted(current.animation.getStarted() - elapsed);
+        activeAnimation.setStartedSeconds(activeAnimation.getStartedSeconds() - elapsed);
+    }
+
+    private static void turnTowardsYaw(PokemonEntity pokemon, PlayingAnimation current) {
+        float previousYaw = current.shownYaw == null ? pokemon.yBodyRot : current.shownYaw;
+        float newYaw = Mth.approachDegrees(previousYaw, current.yaw, MAX_TURN);
+        current.shownYaw = newYaw;
+        HoopaBody.setYaw(pokemon, newYaw);
+        pokemon.yRotO = previousYaw;
+        pokemon.yBodyRotO = previousYaw;
+        pokemon.yHeadRotO = previousYaw;
     }
 }

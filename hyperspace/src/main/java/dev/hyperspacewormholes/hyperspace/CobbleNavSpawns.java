@@ -1,81 +1,82 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
-import com.cobblemon.mod.common.api.spawning.detail.PokemonHerdSpawnDetail;
-import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail;
-import com.cobblemon.mod.common.api.spawning.detail.SpawnDetail;
-import com.cobblemon.mod.common.api.spawning.position.SpawnablePosition;
-import com.cobblemon.mod.common.api.spawning.position.SpawnablePositionType;
-import com.metacontent.cobblenav.spawndata.BlockConditions;
-import com.metacontent.cobblenav.spawndata.CheckedSpawnData;
-import com.metacontent.cobblenav.spawndata.SpawnData;
+import com.cobblemon.mod.common.api.spawning.detail.*;
+import com.cobblemon.mod.common.api.spawning.position.*;
+import com.metacontent.cobblenav.spawndata.*;
 import com.metacontent.cobblenav.spawndata.resultdata.SpawnResultData;
 import com.metacontent.cobblenav.utils.WeightedBucket;
+import java.util.*;
 import kotlin.Pair;
 import kotlin.ranges.IntRange;
 import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-
-/** Shows your trip's spawns in CobbleNav's list while you're in Hyperspace. */
 public class CobbleNavSpawns {
     private static final List<String> BUCKETS = List.of("common", "uncommon", "rare", "ultra-rare");
     private static final String ALPHA_BUCKET = "boss";
 
-    public static Pair<WeightedBucket, List<CheckedSpawnData>> check(ServerPlayer player, String bucketName) {
-        if (!player.level().dimension().equals(Hyperspace.HYPERSPACE)) return null;
-        boolean alpha = bucketName.equals(ALPHA_BUCKET);
-        int index = alpha ? 0 : BUCKETS.indexOf(bucketName);
-        if (index < 0) return new Pair<>(new WeightedBucket(bucketName, 0f), List.of());
+    public static Pair<WeightedBucket, List<CheckedSpawnData>> getSpawns(ServerPlayer player, String bucketName) {
+        boolean isAlphaBucket = bucketName.equals(ALPHA_BUCKET);
+        int index = BUCKETS.indexOf(bucketName);
+        if (index < 0 && !isAlphaBucket) return new Pair<>(new WeightedBucket(bucketName, 0f), List.of());
 
-        WorldData.Trip trip = WorldData.get(player.server).trips.get(player.getUUID());
-        int stars = Spawns.stars(trip);
-        List<List<Spawns.Listed>> buckets = Spawns.pool(trip);
-        IntRange levels = new IntRange(DonutBoosts.minLevel(stars), DonutBoosts.maxLevel(stars));
-        SpawnablePositionType<?> grounded = SpawnablePosition.Companion.getByName("grounded");
-        List<Spawns.Listed> pool = alpha ? buckets.stream().flatMap(List::stream).distinct().toList() : buckets.get(index);
+        WorldData.Trip trip = WorldData.trip(player);
+        SpawnPool pool = SpawnPool.get(trip);
+        List<SpawnEntry> entries;
+        if (isAlphaBucket) entries = pool.buckets().stream().flatMap(bucket -> bucket.entries().stream()).distinct().toList();
+        else entries = pool.buckets().get(index).entries();
+        double total = entries.stream().mapToDouble(entry -> entry.pokemonEntry().weight()).sum();
         List<CheckedSpawnData> list = new ArrayList<>();
-        for (Spawns.Listed entry : pool) {
-            SpawnDetail detail;
-            if (alpha && (buckets.get(2).contains(entry) || buckets.get(3).contains(entry))) {
-                PokemonHerdSpawnDetail herd = new PokemonHerdSpawnDetail();
-                List<PokemonHerdSpawnDetail.Herdable> members = new ArrayList<>();
-                members.add(member(entry, true));
-                List<Spawns.Listed> kinds = Spawns.herdKinds(entry);
-                for (int i = 0; i < Math.max(2, kinds.size()); i++) members.add(member(kinds.get(i % kinds.size()), false));
-                herd.setHerdablePokemon(members);
-                herd.setLevelRange(levels);
-                detail = herd;
-            } else {
-                PokemonSpawnDetail single = new PokemonSpawnDetail();
-                single.setPokemon(PokemonProperties.Companion.parse(entry.properties()));
-                single.setLevelRange(levels);
-                detail = single;
-            }
-            detail.setId("hyperspace-" + entry.name().replace(' ', '-'));
-            detail.setBucket(bucketName);
-            if (grounded != null) detail.setSpawnablePositionType(grounded);
-
-            SpawnResultData result = SpawnResultData.Companion.fromDetail(detail, player);
-            if (result == null) continue;
-            SpawnData data = new SpawnData(detail.getId(), result, "grounded", bucketName, 1f, null,
-                    List.of(), List.of(), new BlockConditions(new HashSet<>()), new BlockConditions(new HashSet<>()));
-            double share = 1.0 / pool.size();
-            if (Spawns.wholeList(trip)) {
-                share = entry.entry().weight() / pool.stream().mapToDouble(other -> other.entry().weight()).sum();
-            }
+        for (SpawnEntry entry : entries) {
+            boolean leadsHerd = isAlphaBucket && pool.isRare(entry);
+            int stars = trip.getStarsOrOne();
+            SpawnDetail detail = leadsHerd ? createHerd(entry, stars) : createSpawn(entry, stars);
+            SpawnData data = createData(detail, entry, bucketName, player);
+            if (data == null) continue;
+            double share = pool.isComplete() ? entry.pokemonEntry().weight() / total : 1.0 / entries.size();
             list.add(new CheckedSpawnData(data, (float) (100 * share)));
         }
-        float chance = alpha ? Spawns.alphaChance(trip)
-                : Spawns.bucketChances(buckets, Spawns.rarity(trip), Spawns.wholeList(trip))[index];
+
+        float chance = isAlphaBucket ? trip.alphaChance : pool.getBucketChances(trip.rarity)[index];
         return new Pair<>(new WeightedBucket(bucketName, chance), list);
     }
 
-    private static PokemonHerdSpawnDetail.Herdable member(Spawns.Listed entry, boolean leader) {
+    private static @Nullable SpawnData createData(SpawnDetail detail, SpawnEntry entry, String bucketName, ServerPlayer player) {
+        detail.setId("hyperspace-" + entry.getName().replace(' ', '-'));
+        detail.setBucket(bucketName);
+        SpawnablePositionType<?> grounded = SpawnablePosition.Companion.getByName("grounded");
+        if (grounded != null) detail.setSpawnablePositionType(grounded);
+        SpawnResultData result = SpawnResultData.Companion.fromDetail(detail, player);
+        if (result == null) return null;
+        return new SpawnData(detail.getId(), result, "grounded", bucketName, 1f, null,
+                List.of(), List.of(), new BlockConditions(new HashSet<>()), new BlockConditions(new HashSet<>()));
+    }
+
+    private static SpawnDetail createSpawn(SpawnEntry entry, int stars) {
+        PokemonSpawnDetail detail = new PokemonSpawnDetail();
+        detail.setPokemon(PokemonProperties.Companion.parse(entry.getProperties()));
+        detail.setLevelRange(new IntRange(DonutBoosts.getMinLevel(stars), DonutBoosts.getMaxLevel(stars)));
+        return detail;
+    }
+
+    private static SpawnDetail createHerd(SpawnEntry leader, int stars) {
+        List<PokemonHerdSpawnDetail.Herdable> members = new ArrayList<>();
+        members.add(createMember(leader, true));
+        List<SpawnEntry> followers = Spawns.getHerdEntries(leader);
+        for (int i = 0; i < Math.max(2, followers.size()); i++) {
+            members.add(createMember(followers.get(i % followers.size()), false));
+        }
+
+        PokemonHerdSpawnDetail detail = new PokemonHerdSpawnDetail();
+        detail.setHerdablePokemon(members);
+        detail.setLevelRange(new IntRange(DonutBoosts.getMinLevel(stars), DonutBoosts.getMaxLevel(stars)));
+        return detail;
+    }
+
+    private static PokemonHerdSpawnDetail.Herdable createMember(SpawnEntry entry, boolean leader) {
         PokemonHerdSpawnDetail.Herdable member = new PokemonHerdSpawnDetail.Herdable();
-        member.setPokemon(PokemonProperties.Companion.parse(entry.properties()));
+        member.setPokemon(PokemonProperties.Companion.parse(entry.getProperties()));
         member.setLeader(leader);
         member.setFollower(!leader);
         return member;

@@ -2,11 +2,10 @@ package dev.hyperspacewormholes.hyperspace.mixin;
 
 import com.cobblemon.mod.common.api.pokemon.experience.Erratic;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Gives Cobblemon's Erratic EXP group sensible numbers past level 100. */
+// Cobblemon gets this EXP group wrong past level 100
 @Mixin(value = Erratic.class, remap = false)
 public class ErraticMixin {
     @Inject(method = "getExperience", at = @At("HEAD"), cancellable = true)

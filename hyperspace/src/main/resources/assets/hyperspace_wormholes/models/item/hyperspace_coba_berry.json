@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "hyperspace_wormholes:item/hyperspace_coba_berry"
+    "layer0": "cobblemon:item/berries/coba_berry_hyperspace"
   }
 }

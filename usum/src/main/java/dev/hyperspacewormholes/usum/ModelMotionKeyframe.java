@@ -1,20 +1,16 @@
 package dev.hyperspacewormholes.usum;
 
-import com.cobblemon.mod.common.api.moves.animations.ActionEffectContext;
-import com.cobblemon.mod.common.api.moves.animations.EntityProvider;
-import com.cobblemon.mod.common.api.moves.animations.TargetsProvider;
-import com.cobblemon.mod.common.api.moves.animations.UsersProvider;
+import com.cobblemon.mod.common.api.moves.animations.*;
 import com.cobblemon.mod.common.api.moves.animations.keyframes.ActionEffectKeyframe;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import kotlin.Unit;
 import net.minecraft.world.entity.Entity;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-
-/** A move animation step that moves the user's or target's model. */
 public class ModelMotionKeyframe implements ActionEffectKeyframe {
-    public static final String TYPE = "horizons_movefx:model_motion";
+    private static final int KEY_SIZE = ModelMotionPayload.KEY_SIZE;
+    private static final int FORWARD = 1;
+    private static final int FIRST_SIZE = 7;
 
     public String who = "user";
     public float delay = 0;
@@ -22,34 +18,37 @@ public class ModelMotionKeyframe implements ActionEffectKeyframe {
 
     @Override
     public CompletableFuture<Unit> play(ActionEffectContext context) {
-        List<Entity> users = new ArrayList<>(), targets = new ArrayList<>();
-        for (Object provider : context.getProviders()) {
-            if (provider instanceof TargetsProvider) targets.addAll(((EntityProvider) provider).getEntities());
-            else if (provider instanceof UsersProvider) users.addAll(((EntityProvider) provider).getEntities());
+        List<Entity> movers = MoveFx.getEntities(context, UsersProvider.class);
+        List<Entity> others = MoveFx.getEntities(context, TargetsProvider.class);
+        if ("target".equals(who)) {
+            List<Entity> users = movers;
+            movers = others;
+            others = users;
         }
-        boolean moveTargets = "target".equals(who);
-        List<Entity> movers = moveTargets ? targets : users;
-        if (movers.isEmpty() || keys.length == 0) return CompletableFuture.completedFuture(Unit.INSTANCE);
-        List<Entity> battlers = MoveFx.battlers(context);
         for (Entity mover : movers) {
-            List<Entity> others = moveTargets ? users : targets;
-            Entity other = others.isEmpty() ? null : others.getFirst();
-            double distance = other == null || other == mover || other.level() != mover.level() ? 0
-                    : Math.hypot(other.getX() - mover.getX(), other.getZ() - mover.getZ());
-            List<Float> flat = new ArrayList<>();
+            double distance = 0;
+            if (!others.isEmpty() && others.getFirst().level() == mover.level()) {
+                Entity other = others.getFirst();
+                distance = Math.hypot(other.getX() - mover.getX(), other.getZ() - mover.getZ());
+            }
+            List<Float> values = new ArrayList<>();
             for (float[] key : keys) {
-                if (key == null || key.length == 0) continue;
-                float reach = key.length > ModelMotionPayload.STRIDE ? key[ModelMotionPayload.STRIDE] : 0f;
-                for (int i = 0; i < ModelMotionPayload.STRIDE; i++) {
-                    float value = i < key.length ? key[i] : i >= 7 ? 1f : 0f;
-                    if (i == 1) value += (float) (reach * distance);
-                    flat.add(value);
-                }
+                if (key != null && key.length > 0) addKey(values, key, distance);
             }
-            if (!flat.isEmpty()) {
-                MoveFx.sendNear(battlers, new ModelMotionPayload(mover.getId(), Math.max(0, delay), flat));
-            }
+            if (values.isEmpty()) continue;
+            ModelMotionPayload motion = new ModelMotionPayload(mover.getId(), Math.max(0, delay), values);
+            MoveFx.sendNearby(MoveFx.getEntities(context, EntityProvider.class), motion);
         }
         return CompletableFuture.completedFuture(Unit.INSTANCE);
+    }
+
+    private static void addKey(List<Float> values, float[] key, double distance) {
+        for (int i = 0; i < KEY_SIZE; i++) {
+            float value = i >= FIRST_SIZE ? 1 : 0;
+            if (i < key.length) value = key[i];
+            // An extra number is how much of the way to the other Pokemon it goes
+            if (i == FORWARD && key.length > KEY_SIZE) value += (float) (key[KEY_SIZE] * distance);
+            values.add(value);
+        }
     }
 }

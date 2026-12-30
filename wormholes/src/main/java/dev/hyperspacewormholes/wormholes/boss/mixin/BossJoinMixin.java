@@ -1,33 +1,27 @@
 package dev.hyperspacewormholes.wormholes.boss.mixin;
 
 import com.cobblemon.mod.common.api.storage.party.PartyStore;
-import com.cobblemon.mod.common.battles.BattleBuilder;
-import com.cobblemon.mod.common.battles.BattleFormat;
-import com.cobblemon.mod.common.battles.BattleStartResult;
+import com.cobblemon.mod.common.battles.*;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import dev.hyperspacewormholes.wormholes.boss.Boss;
-import dev.hyperspacewormholes.wormholes.boss.Bosses;
-import dev.hyperspacewormholes.wormholes.modes.Progression;
+import dev.hyperspacewormholes.wormholes.boss.*;
+import dev.hyperspacewormholes.wormholes.modes.Minibosses;
+import java.util.UUID;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.UUID;
-
-/** Starting a battle with a boss joins its fight instead. */
 @Mixin(BattleBuilder.class)
 public abstract class BossJoinMixin {
     @Inject(method = "pve", at = @At("HEAD"), cancellable = true, remap = false)
     private void hyperspace_wormholes$joinBoss(ServerPlayer player, PokemonEntity entity, UUID lead, BattleFormat format, boolean clone,
             boolean heal, float flee, PartyStore party, CallbackInfoReturnable<BattleStartResult> cir) {
-        BattleStartResult miniboss = Progression.minibossBattle(player, entity, lead);
+        BattleStartResult miniboss = Minibosses.startBattle(player, entity, lead);
         if (miniboss != null) {
             cir.setReturnValue(miniboss);
             return;
         }
-        Boss boss = Bosses.of(entity);
+        Boss boss = Bosses.get(entity);
         if (boss != null) cir.setReturnValue(boss.join(player, lead));
     }
 }
