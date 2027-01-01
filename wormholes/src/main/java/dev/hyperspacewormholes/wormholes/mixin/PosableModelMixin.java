@@ -1,9 +1,13 @@
 package dev.hyperspacewormholes.wormholes.mixin;
 
 import com.cobblemon.mod.common.client.render.models.blockbench.*;
+import com.cobblemon.mod.common.client.render.models.blockbench.pose.Pose;
+import com.cobblemon.mod.common.entity.PosableEntity;
+import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.client.*;
 import dev.hyperspacewormholes.wormholes.client.cinematic.Cinematics;
 import dev.hyperspacewormholes.wormholes.client.render.ModePoses;
+import dev.hyperspacewormholes.wormholes.ride.UltraWarpRules;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
@@ -11,7 +15,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.*;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.*;
 
 @Mixin(value = PosableModel.class, remap = false)
 public abstract class PosableModelMixin {
@@ -22,6 +26,21 @@ public abstract class PosableModelMixin {
     private static final float SKY_NECK_LIFT = 40f * Mth.DEG_TO_RAD;
     private static final float SKY_HEAD_LIFT = 30f * Mth.DEG_TO_RAD;
 
+    // They only lean into it when they're sprinting, and nobody's holding sprint in an Ultra Wormhole
+    @Inject(method = "validatePose", at = @At("HEAD"), cancellable = true)
+    private void hyperspace_wormholes$sprintInTunnel(PosableEntity entity, PosableState state, CallbackInfoReturnable<Pose> cir) {
+        if (!(entity instanceof PokemonEntity mount) || !mount.isVehicle() || !UltraWarpRules.inWarp(mount)) return;
+        ChainedMount type = ChainedMount.get(mount.getPokemon());
+        String name;
+        if (type == ChainedMount.NECROZMA) name = "ride-run";
+        else if (type == ChainedMount.ULTRA_NECROZMA) name = "ride-walking";
+        else return;
+        Pose pose = ((PosableModel) (Object) this).getPoses().get(name);
+        if (pose == null) return;
+        if (!name.equals(state.getCurrentPose())) state.setPose(name);
+        cir.setReturnValue(pose);
+    }
+
     @Inject(method = "applyAnimations", at = @At("TAIL"))
     private void hyperspace_wormholes$pose(Entity entity, PosableState state, float limbSwing, float limbSwingAmount,
                                            float ageInTicks, float headYaw, float headPitch, CallbackInfo ci) {
@@ -30,6 +49,7 @@ public abstract class PosableModelMixin {
             ModePoses.applyPose(model, state);
             return;
         }
+        if (entity instanceof PokemonEntity pokemon) RiderPoses.update(pokemon, model, state);
         if (RoarClient.isAnyRoaring() || !BurnsSkyClient.runs().isEmpty()) {
             float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
             hyperspace_wormholes$roar(model.getRelevantPartsByName(), RoarClient.getRoarAmount(entity, partialTick),

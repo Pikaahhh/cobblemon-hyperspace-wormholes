@@ -42,6 +42,7 @@ public final class Minibosses {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             OPENINGS.values().removeIf(Opening::tick);
             MINIBOSSES.values().removeIf(Miniboss::tick);
+            PrivateFights.set(server, findPrivateFights());
         });
         ServerEntityEvents.ENTITY_LOAD.register(Minibosses::turnBack);
         CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
@@ -52,6 +53,19 @@ public final class Minibosses {
             MINIBOSSES.clear();
             OPENINGS.clear();
         });
+    }
+
+    private static Map<UUID, PokemonEntity> findPrivateFights() {
+        Map<UUID, PokemonEntity> fights = new HashMap<>();
+        for (Miniboss fight : MINIBOSSES.values()) {
+            Boss boss = Bosses.get(fight.entity);
+            if (boss == null || boss.getDef().getMaxTrainers() > 1) continue;
+            boss.getPlayers().forEach(player -> fights.put(player.getUUID(), fight.entity));
+            for (Opening opening : OPENINGS.values()) {
+                if (opening.boss == boss && opening.isStarting()) fights.put(opening.player.getUUID(), fight.entity);
+            }
+        }
+        return fights;
     }
 
     // The fight isn't saved and minibosses go back to normal after a restart
@@ -110,6 +124,8 @@ public final class Minibosses {
         Miniboss fight = MINIBOSSES.get(entity);
         boolean isOver = boss.getPhase() != Boss.Phase.FIGHT || fight != null && fight.beaten;
         if (isOver || OPENINGS.containsKey(player.getUUID()) || boss.isFighting(player)) return new ErroredBattleStart();
+        int starting = (int) OPENINGS.values().stream().filter(opening -> opening.boss == boss && opening.isStarting()).count();
+        if (!boss.hasRoom(starting)) return boss.refuseFull(player);
         if (!ServerPlayNetworking.canSend(player, OPENING.type())) {
             MinibossPlacement.findSeat(boss, player, entity);
             return boss.join(player, lead);
@@ -160,6 +176,11 @@ public final class Minibosses {
             return false;
         }
 
+        @Override
+        public boolean resetsBoosts() {
+            return true;
+        }
+
         boolean tick() {
             Boss boss = Bosses.get(entity);
             if (entity.isRemoved() || boss == null) return true;
@@ -204,6 +225,10 @@ public final class Minibosses {
             this.entity = entity;
             this.boss = boss;
             this.lead = lead;
+        }
+
+        boolean isStarting() {
+            return ticks < OPENING.getBlackTick();
         }
 
         boolean tick() {

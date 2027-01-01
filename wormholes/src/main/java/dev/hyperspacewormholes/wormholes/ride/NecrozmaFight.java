@@ -80,7 +80,7 @@ public final class NecrozmaFight implements Boss.Rules {
         this.shiny = shiny;
         this.variant = level.getRandom().nextBoolean() ? "dusk" : "dawn";
         this.spots = new NecrozmaSpots(level, centre);
-        this.trainers = new NecrozmaTrainers(level, centre);
+        this.trainers = new NecrozmaTrainers(level, centre, getBossDef());
         this.prizes = new NecrozmaPrizes(level, spots.getStairsYaw());
         this.boss = spawnBoss(arrival);
     }
@@ -93,11 +93,14 @@ public final class NecrozmaFight implements Boss.Rules {
             if (!(player instanceof ServerPlayer clicker)) return InteractionResult.PASS;
             for (NecrozmaFight fight : FIGHTS) {
                 if (fight.boss != entity) continue;
-                if (hand == InteractionHand.MAIN_HAND) fight.markReady(clicker);
+                // One right-click gets here twice, and only the first has a hit
+                if (hand == InteractionHand.MAIN_HAND && hit != null) fight.markReady(clicker);
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;
         });
+        BossArena.blockSendOuts(player ->
+                FIGHTS.stream().anyMatch(fight -> fight.stage == Stage.OPENING && fight.trainers.isFighting(player)));
         PrizeOwners.register();
         CobblemonEvents.THROWN_POKEBALL_HIT.subscribe(Priority.HIGHEST, event -> {
             if (!event.getPokemon().getTags().contains(BOSS_TAG)) return Unit.INSTANCE;
@@ -285,9 +288,7 @@ public final class NecrozmaFight implements Boss.Rules {
 
         trainers.setChallenger(players.getFirst());
         Boss bossFight = Bosses.makeBoss(boss, getBossDef(), variant, this);
-        boolean hardMode = level.getGameRules().getBoolean(Wormholes.ENABLE_HARD_BOSS_MODE)
-                || players.getFirst().getAttachedOrElse(Wormholes.NECROZMA_BEATEN, false);
-        if (hardMode && !bossFight.isHard()) Bosses.startHardMode(bossFight);
+        Bosses.checkHardMode(bossFight, players.getFirst(), Wormholes.NECROZMA_BEATEN);
         boss.setNoGravity(false);
 
         boolean joined = false;
@@ -297,6 +298,7 @@ public final class NecrozmaFight implements Boss.Rules {
             if (bossFight.join(player, null) instanceof SuccessfulBattleStart) joined = true;
         }
         if (joined) {
+            bossFight.waitForEveryone();
             setStage(Stage.BATTLE);
             return;
         }
@@ -354,6 +356,9 @@ public final class NecrozmaFight implements Boss.Rules {
     private void setStage(Stage next) {
         stage = next;
         stageTicks = 0;
+        // Cobblemon ignores send outs at an unbattleable Pokemon, so you'd never get told that the battle already started
+        boolean isFighting = stage == Stage.BATTLE || stage == Stage.BURST;
+        if (boss != null) boss.getEntityData().set(PokemonEntity.getUNBATTLEABLE(), !isFighting);
         Wormholes.LOGGER.debug("[necrozma] {} Necrozma: {} with {} trainers", variant, stage, trainers.count());
     }
 
@@ -425,11 +430,21 @@ public final class NecrozmaFight implements Boss.Rules {
     @Override
     public boolean onDefeated(Boss boss) {
         boss.endAllAsWins();
-        for (ServerPlayer player : boss.getPlayers()) {
+        for (ServerPlayer player : trainers.getPresent()) {
             player.setAttached(Wormholes.NECROZMA_BEATEN, true);
             Progression.necrozmaDefeated(player);
             WormholesAdvancements.onUltraNecrozmaBeaten(player);
         }
+        return true;
+    }
+
+    @Override
+    public boolean showsAllies() {
+        return true;
+    }
+
+    @Override
+    public boolean hasReadyUp() {
         return true;
     }
 

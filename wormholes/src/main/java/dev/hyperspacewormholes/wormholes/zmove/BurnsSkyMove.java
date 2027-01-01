@@ -178,7 +178,7 @@ final class BurnsSkyMove {
 
     private void playSoundAt(Vec3 pos, LightThatBurnsTheSky.Cue cue) {
         SoundEvent sound = SoundEvent.createFixedRangeEvent(Wormholes.id("usum.se." + cue.sound()), SOUND_RANGE);
-        OwnEncounters.runForOwner(level.getEntity(targetId),
+        OwnEncounters.runForViewerOf(level.getEntity(targetId),
                 () -> level.playSound(null, pos.x, pos.y, pos.z, sound, SoundSource.NEUTRAL, 1f, cue.pitch()));
     }
 

@@ -60,6 +60,10 @@ public final class UltraWorldCommand {
                 .executes(ctx -> setSpawning(ctx, BoolArgumentType.getBool(ctx, "enabled")));
         var setWeather = Commands.argument("enabled", BoolArgumentType.bool())
                 .executes(ctx -> setWeather(ctx, BoolArgumentType.getBool(ctx, "enabled")));
+        var setBuilding = Commands.argument("enabled", BoolArgumentType.bool())
+                .executes(ctx -> setBuilding(ctx, BoolArgumentType.getBool(ctx, "enabled")));
+        var setReset = Commands.argument("enabled", BoolArgumentType.bool())
+                .executes(ctx -> setReset(ctx, BoolArgumentType.getBool(ctx, "enabled")));
         var setBeastFacing = Commands.literal("setUltraBeastFacing").executes(UltraWorldCommand::setBeastFacing)
                 .then(Commands.literal("normal").executes(UltraWorldCommand::clearBeastFacing));
         var setTime = Commands.literal("setTime")
@@ -83,6 +87,8 @@ public final class UltraWorldCommand {
                 .then(Commands.literal("saveBuild").then(saveBuild))
                 .then(Commands.literal("setSpawning").then(setSpawning))
                 .then(Commands.literal("setWeather").then(setWeather))
+                .then(Commands.literal("setBuilding").then(setBuilding))
+                .then(Commands.literal("setReset").then(setReset))
                 .then(setTime));
     }
 
@@ -231,6 +237,24 @@ public final class UltraWorldCommand {
     private static int setWeather(CommandContext<CommandSourceStack> ctx, boolean enabled) {
         String message = enabled ? "It can now rain here." : "It won't rain here anymore.";
         return changeWorldFile(ctx, message, json -> json.addProperty("weather", enabled));
+    }
+
+    private static int setBuilding(CommandContext<CommandSourceStack> ctx, boolean enabled) {
+        String message = enabled ? "Players can now build here." : "Only players in Creative can build here now.";
+        return changeWorldFile(ctx, message, json -> json.addProperty("building", enabled));
+    }
+
+    private static int setReset(CommandContext<CommandSourceStack> ctx, boolean enabled) {
+        UltraWorlds.World world = UltraWorlds.get(ctx.getSource().getLevel().dimension());
+        if (enabled && world != null && !UltraWorldBuilds.isSaved(ctx.getSource().getServer(), world.build())) {
+            return fail(ctx, "Save your build with /ultraworld saveBuild first, or there would be nothing to put back.");
+        }
+        String message = "This world won't reset anymore.";
+        if (enabled) {
+            message = "This world will now go back to its saved build on every restart. "
+                    + "Anything you change after /ultraworld saveBuild will be lost.";
+        }
+        return changeWorldFile(ctx, message, json -> json.addProperty("reset", enabled));
     }
 
     private static int setBeastFacing(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {

@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 
 public final class RideCamera {
     private static final float FOV = 95f;
-    private static final float DISTANCE = 11f, FUSED_DISTANCE = 13f;
+    private static final float DISTANCE = 11f, FUSED_DISTANCE = 13f, ULTRA_DISTANCE = 20f;
     private static final float PIVOT_HEIGHT = 0.6f;
     private static final float OPENING_HEIGHT = 13.6f;
     // Straight from the games, in their own units
@@ -36,6 +36,8 @@ public final class RideCamera {
     }
 
     private static float getDistance(@Nullable Entity body) {
+        boolean isUltra = body instanceof PokemonEntity mount && ChainedMount.get(mount.getPokemon()) == ChainedMount.ULTRA_NECROZMA;
+        if (isUltra) return ULTRA_DISTANCE;
         return isFused(body) ? FUSED_DISTANCE : DISTANCE;
     }
 

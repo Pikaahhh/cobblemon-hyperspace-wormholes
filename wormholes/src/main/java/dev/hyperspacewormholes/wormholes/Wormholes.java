@@ -22,9 +22,12 @@ import net.fabricmc.fabric.api.event.player.*;
 import net.fabricmc.fabric.api.gamerule.v1.*;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.fabricmc.fabric.api.resource.*;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.commands.synchronization.SingletonArgumentInfo;
 import net.minecraft.core.*;
 import net.minecraft.core.registries.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.resources.*;
@@ -170,6 +173,7 @@ public class Wormholes implements ModInitializer {
 
         registerPackets();
         registerCommands();
+        registerPurplePack();
 
         UltraBeastSpawns.register();
         NaturalLegendaries.register();
@@ -221,6 +225,7 @@ public class Wormholes implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(UltraBurstPayload.TYPE, UltraBurstPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BossTransitionPayload.TYPE, BossTransitionPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BossHudPayload.TYPE, BossHudPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(BossAlliesPayload.TYPE, BossAlliesPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(NecrozmaScenePayload.TYPE, NecrozmaScenePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BurnsSkyPayload.TYPE, BurnsSkyPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BurnsSkyStopPayload.TYPE, BurnsSkyStopPayload.CODEC);
@@ -240,6 +245,12 @@ public class Wormholes implements ModInitializer {
             WormholeCommand.register(dispatcher);
             UltraWorldCommand.register(dispatcher);
         });
+    }
+
+    private static void registerPurplePack() {
+        ModContainer mod = FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow();
+        ResourceManagerHelper.registerBuiltinResourcePack(id("purple_wormholes"), mod,
+                Component.translatable("hyperspace_wormholes.pack.purple_wormholes"), ResourcePackActivationType.NORMAL);
     }
 
     private static void registerEvents() {

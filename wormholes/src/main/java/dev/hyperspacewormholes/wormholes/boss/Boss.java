@@ -62,6 +62,18 @@ public final class Boss {
             return false;
         }
 
+        default boolean hasReadyUp() {
+            return false;
+        }
+
+        default boolean resetsBoosts() {
+            return false;
+        }
+
+        default boolean showsAllies() {
+            return false;
+        }
+
         default int getTrainerSlots(ServerPlayer player) {
             return 1;
         }
@@ -86,7 +98,9 @@ public final class Boss {
     final BossHealth health;
     final BossRounds rounds = new BossRounds(this);
     final BossMoves moves = new BossMoves(this);
+    final BossGate gate = new BossGate(this);
     final BossBars hud = new BossBars(this);
+    private final BossAllies allies = new BossAllies(this);
     final BossChat chat = new BossChat(this);
     private final BossFormScene formScene = new BossFormScene(this);
     private final Map<UUID, Vec3> sendOutSpots = new HashMap<>();
@@ -246,6 +260,7 @@ public final class Boss {
 
     void setWave(@Nullable LegendWave wave) {
         this.wave = wave;
+        if (wave != null) gate.close();
         hud.resendHealth();
     }
 
@@ -263,9 +278,10 @@ public final class Boss {
         forms.placeCamera(camera);
     }
 
-    int getMaxTrainers() {
-        if (def.maxTrainers > 0) return def.maxTrainers;
-        return Math.max(1, BossConfig.get().maxTrainers);
+    public BattleStartResult joinBySendingOut(ServerPlayer player, UUID lead) {
+        if (!rules.hasReadyUp() || isFighting(player)) return join(player, lead);
+        if (trainers.isEmpty()) return refuseJoin(player, "ready_up_first", "Right-click %s when you're ready.", getName());
+        return refuseJoin(player, "already_started", "The battle with %s has already started.", getName());
     }
 
     public BattleStartResult join(ServerPlayer player, @Nullable UUID lead) {
@@ -275,8 +291,7 @@ public final class Boss {
         if (isFighting(player) || BattleRegistry.getBattleByParticipatingPlayer(player) != null) {
             return refuseJoin(player, "in_battle", "You're already in a battle.");
         }
-        int cap = getMaxTrainers();
-        if (trainers.size() >= cap) return refuseJoin(player, "full", "%s already has %s trainers fighting it.", getName(), cap);
+        if (!hasRoom(0)) return refuseFull(player);
 
         List<BattlePokemon> team = new ArrayList<>(PlayerExtensionsKt.party(player).toBattleTeam(false, false, lead));
         team.sort(Comparator.comparing(p -> p.getHealth() <= 0));
@@ -314,6 +329,16 @@ public final class Boss {
         return result;
     }
 
+    public boolean hasRoom(int waiting) {
+        return trainers.size() + waiting < def.getMaxTrainers();
+    }
+
+    public BattleStartResult refuseFull(ServerPlayer player) {
+        int cap = def.getMaxTrainers();
+        if (cap == 1) return refuseJoin(player, "already_started", "The battle with %s has already started.", getName());
+        return refuseJoin(player, "full", "%s already has %s trainers fighting it.", getName(), cap);
+    }
+
     private static BattleStartResult refuseJoin(ServerPlayer player, String key, String fallback, Object... args) {
         player.sendSystemMessage(Component.translatableWithFallback("hyperspace_wormholes.boss." + key, fallback, args)
                 .withStyle(ChatFormatting.RED));
@@ -325,6 +350,7 @@ public final class Boss {
         Bosses.untrackBattle(trainer.battle);
         sendPacket(getPlayer(trainer), new BossBanPayload(List.of()));
         hud.clear(trainer);
+        allies.hideFrom(trainer);
     }
 
     private void reveal() {
@@ -341,10 +367,12 @@ public final class Boss {
         } catch (RuntimeException e) {
             Wormholes.LOGGER.error("[boss] {}'s round failed", getNameText(), e);
         }
+        gate.tick();
         reveal();
         updateEntity();
         chat.tick();
         hud.tick();
+        allies.tick();
         if (phase == Phase.CATCH) tickCatchPhase();
         else health.tickEmptyHeal();
     }
@@ -358,7 +386,8 @@ public final class Boss {
     private void removeFinishedTrainers() {
         for (BossTrainer t : getActiveTrainers()) {
             ServerPlayer player = getPlayer(t);
-            if (player == null || player.isRemoved()) t.battle.stop();
+            boolean isHere = player != null && player.isAlive() && !player.isRemoved() && player.level() == level;
+            if (!isHere) t.battle.stop();
         }
         List<BossTrainer> done = trainers.stream().filter(t -> t.battle != null && t.battle.getEnded()).toList();
         if (done.isEmpty()) return;
@@ -366,8 +395,18 @@ public final class Boss {
         done.forEach(this::cleanUp);
         Wormholes.LOGGER.debug("[boss] {} left {} ({} trainers left)", done.stream().map(t -> t.name).toList(), getNameText(),
                 trainers.size());
-        if (trainers.isEmpty()) health.sync();
-        else health.rescale();
+        if (trainers.isEmpty()) {
+            if (rules.resetsBoosts()) resetBoosts();
+            health.sync();
+        } else {
+            health.rescale();
+        }
+    }
+
+    private void resetBoosts() {
+        ShowdownPool.call("resetBoosts", id);
+        statStages = Map.of();
+        rounds.allowStartBoosts();
     }
 
     void changeForm(BossDef.Form next) {
@@ -399,8 +438,13 @@ public final class Boss {
         health.sync();
     }
 
+    public void waitForEveryone() {
+        gate.close();
+    }
+
     public void resume() {
         paused = false;
+        gate.close();
         rounds.restartIdleTime();
     }
 

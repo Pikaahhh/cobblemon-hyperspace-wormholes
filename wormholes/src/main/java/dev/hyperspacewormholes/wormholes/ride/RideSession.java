@@ -69,8 +69,10 @@ final class RideSession {
         passengers.removeIf(id -> {
             ServerPlayer passenger = player.server.getPlayerList().getPlayer(id);
             boolean gone = passenger == null || !passenger.isAlive() || !UltraWarpRules.inWarp(passenger);
-            if (gone) UltraWarpRide.removePassenger(id);
-            return gone;
+            if (!gone) return false;
+            UltraWarpRide.removePassenger(id);
+            if (passenger != null) ServerPlayNetworking.send(passenger, RideEndPayload.INSTANCE);
+            return true;
         });
 
         ticks++;
@@ -177,7 +179,7 @@ final class RideSession {
             plan = WormholeDestinations.plan(player, wormhole, seed, warpDistance, start);
             StructureWormholes.Target structure = findStructure(player, wormhole, plan);
             if (structure != null) {
-                onArrive = rider -> UltraWarpRide.arriveNearStructure(rider, structure);
+                onArrive = rider -> UltraWarpRide.arriveNearStructure(rider, structure, wormhole.type());
                 return;
             }
         }
@@ -187,9 +189,9 @@ final class RideSession {
 
     private StructureWormholes.@Nullable Target findStructure(ServerPlayer player, WarpTunnel.Wormhole wormhole,
                                                               WormholeDestinations.Plan plan) {
-        if (wormhole.type() != WormholeType.PURPLE) return null;
+        if (!wormhole.type().leadsToStructures()) return null;
         long structureSeed = seed ^ (wormhole.index() * 0x632BE59BD9B4E019L);
-        return StructureWormholes.findStructure(player.server, wormhole.rings(), plan.x(), plan.z(), structureSeed);
+        return StructureWormholes.findStructure(player.server, wormhole.type(), wormhole.rings(), plan.x(), plan.z(), structureSeed);
     }
 
     private static void showStatBoost(ServerPlayer player) {

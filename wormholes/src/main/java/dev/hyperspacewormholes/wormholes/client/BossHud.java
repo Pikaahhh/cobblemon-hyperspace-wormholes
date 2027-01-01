@@ -13,7 +13,7 @@ import net.minecraft.client.gui.*;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.*;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
+import net.minecraft.util.*;
 
 public final class BossHud {
     private static final int BAR_WIDTH = 182, BAR_HEIGHT = 8, BAR_TOP = 13;
@@ -33,13 +33,15 @@ public final class BossHud {
     private static final int BOX_BORDER = 2, BOX_TEXT_LEFT = 3;
     private static final int OUTLINE = 0x2F2F2F;
     private static final int EMPTY = 0x676767;
+    private static final int TRAIL = 0xC30000;
     private static final int TEXT = 0xFFFFFF;
     private static final int BOX_EDGE = 0x8D8D8D, BOX_FILL = 0x676767;
     private static final int SLANT = (BAR_HEIGHT - 1) / 2;
     private static final float YELLOW_BELOW = 0.5f, RED_BELOW = 0.2f;
     private static final float HP_SHADE = 0.8f, HP_BLUE = 0.27f;
-    private static final float MIN_SPEED = 0.15f;
-    private static final float EASE_RATE = 2.5f;
+    private static final float HP_MIN_SPEED = 0.3f, HP_EASE_RATE = 7.5f;
+    private static final float TRAIL_MIN_SPEED = 0.15f, TRAIL_EASE_RATE = 2.5f;
+    private static final float TRAIL_WAIT = 0.45f;
     private static final float FADE_SPEED = 4f;
     private static final float MIN_ALPHA = 0.05f;
     private static final Set<String> STATUSES = Set.of("par", "brn", "psn", "tox", "slp", "frz");
@@ -59,13 +61,31 @@ public final class BossHud {
         BossHudPayload payload;
         boolean shown;
         float displayedHp;
+        float trail;
+        float trailWait;
         float visibility;
 
         void animate(float dt, boolean inBattle) {
             visibility = Mth.clamp(visibility + (shown && inBattle ? dt : -dt) * FADE_SPEED, 0f, 1f);
-            float target = Mth.clamp(payload.hp(), 0f, 1f);
-            float speed = Math.max(MIN_SPEED, Math.abs(target - displayedHp) * EASE_RATE);
-            displayedHp = Mth.approach(displayedHp, target, speed * dt);
+            displayedHp = easeHp(displayedHp, getHp(), dt);
+            trailWait -= dt;
+            if (trailWait <= 0f) trail = ease(trail, displayedHp, TRAIL_MIN_SPEED, TRAIL_EASE_RATE, dt);
+            trail = Math.max(trail, displayedHp);
+        }
+
+        private float getHp() {
+            return Mth.clamp(payload.hp(), 0f, 1f);
+        }
+
+        void receive(BossHudPayload next) {
+            boolean isHit = payload != null && next.hp() < payload.hp();
+            boolean isNewForm = payload != null && !next.name().equals(payload.name());
+            boolean isNew = !shown && visibility <= 0f;
+            payload = next;
+            shown = true;
+            // Otherwise it'd slide down from the last boss's or form's HP
+            if (isNew || isNewForm) displayedHp = trail = getHp();
+            else if (isHit) trailWait = TRAIL_WAIT;
         }
     }
 
@@ -79,14 +99,23 @@ public final class BossHud {
             if (hidden != null) hidden.shown = false;
             return;
         }
-        Bar bar = BARS.computeIfAbsent(payload.entityId(), id -> new Bar());
-        // A new bar would slide down from the last boss's HP
-        if (!bar.shown && bar.visibility <= 0f) bar.displayedHp = Mth.clamp(payload.hp(), 0f, 1f);
-        bar.payload = payload;
-        bar.shown = true;
+        BARS.computeIfAbsent(payload.entityId(), id -> new Bar()).receive(payload);
     }
 
-    public static boolean hidesOpponentTiles() {
+    static float easeHp(float from, float to, float dt) {
+        return ease(from, to, HP_MIN_SPEED, HP_EASE_RATE, dt);
+    }
+
+    private static float ease(float from, float to, float minSpeed, float rate, float dt) {
+        return Mth.approach(from, to, Math.max(minSpeed, Math.abs(to - from) * rate) * dt);
+    }
+
+    static boolean isUiHidden() {
+        return Minecraft.getInstance().options.hideGui || BossTransition.hidesUi() || UltraBurstCinematic.isShowing()
+                || Cinematics.isShowing();
+    }
+
+    public static boolean isShowing() {
         return CobblemonClient.INSTANCE.getBattle() != null && BARS.values().stream().anyMatch(bar -> bar.shown);
     }
 
@@ -97,8 +126,7 @@ public final class BossHud {
         for (Bar bar : BARS.values()) bar.animate(dt, inBattle);
         BARS.values().removeIf(bar -> bar.visibility <= 0f && !bar.shown);
         if (BARS.values().stream().noneMatch(bar -> bar.visibility > 0f)) return false;
-        if (mc.options.hideGui || BossTransition.hidesUi()) return true;
-        if (UltraBurstCinematic.isShowing() || Cinematics.isShowing()) return true;
+        if (isUiHidden()) return true;
 
         int scale = Math.max(1, (int) mc.getWindow().getGuiScale());
         int width = Math.max(MIN_WIDTH, Math.min(BAR_WIDTH, g.guiWidth() - 2 * SIDE_ROOM));
@@ -153,12 +181,24 @@ public final class BossHud {
                 continue;
             }
             int inner0 = x0 + scale, inner1 = x1 - scale;
-            int split = inner0 + Math.max(Math.round(bar.displayedHp * (inner1 - inner0)), least);
+            float hpEnd = inner0 + Math.max(bar.displayedHp * (inner1 - inner0), least);
+            float trailEnd = Math.max(inner0 + bar.trail * (inner1 - inner0), hpEnd);
             g.fill(x0, y0, inner0, y1, alpha | OUTLINE);
             g.fill(inner1, y0, x1, y1, alpha | OUTLINE);
-            if (split > inner0) g.fill(inner0, y0, split, y1, hpColour);
-            if (split < inner1) g.fill(split, y0, inner1, y1, alpha | EMPTY);
+            fillBetween(g, inner0, Mth.floor(hpEnd), y0, y1, hpColour);
+            fillBetween(g, Mth.floor(hpEnd) + 1, Mth.floor(trailEnd), y0, y1, alpha | TRAIL);
+            fillBetween(g, Mth.floor(trailEnd) + 1, inner1, y0, y1, alpha | EMPTY);
+            for (int x : new int[]{Mth.floor(hpEnd), Mth.floor(trailEnd)}) {
+                float hpPart = Mth.clamp(hpEnd - x, 0f, 1f);
+                float trailPart = Mth.clamp(trailEnd - x, 0f, 1f) - hpPart;
+                int behind = FastColor.ARGB32.lerp(hpPart < 1f ? trailPart / (1f - hpPart) : 0f, alpha | EMPTY, alpha | TRAIL);
+                fillBetween(g, x, Math.min(x + 1, inner1), y0, y1, FastColor.ARGB32.lerp(hpPart, behind, hpColour));
+            }
         }
+    }
+
+    private static void fillBetween(GuiGraphics g, int x0, int x1, int y0, int y1, int colour) {
+        if (x0 < x1) g.fill(x0, y0, x1, y1, colour);
     }
 
     private static int toChannel(float value) {

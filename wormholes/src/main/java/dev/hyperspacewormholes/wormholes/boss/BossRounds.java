@@ -23,6 +23,10 @@ final class BossRounds {
         usedStartBoosts = true;
     }
 
+    void allowStartBoosts() {
+        usedStartBoosts = false;
+    }
+
     void restartIdleTime() {
         idleTicks = 0;
     }
@@ -88,6 +92,7 @@ final class BossRounds {
     }
 
     private boolean isEveryoneReady() {
+        if (boss.gate.isClosed()) return false;
         List<BossTrainer> active = boss.getActiveTrainers();
         return !active.isEmpty() && active.stream().allMatch(trainer -> trainer.bossActor.isReady() && trainer.hasPicked());
     }

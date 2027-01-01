@@ -13,7 +13,6 @@ import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.mixin.ChunkMapAccessor;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.*;
 import net.minecraft.server.level.*;
 import net.minecraft.tags.DamageTypeTags;
@@ -41,6 +40,7 @@ public final class OwnEncounters {
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> LOADED.remove(entity));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             LOADED.clear();
+            PrivateFights.clear();
             CURRENT_OWNER.remove();
         });
         CobblemonEvents.BATTLE_STARTED_PRE.subscribe(Priority.HIGHEST, event -> {
@@ -60,6 +60,10 @@ public final class OwnEncounters {
         if (!(entity.level() instanceof ServerLevel level) || level.getEntity(entity.getId()) != entity) return;
 
         LOADED.add(entity);
+        retrack(entity, level);
+    }
+
+    static void retrack(Entity entity, ServerLevel level) {
         ChunkMapAccessor chunkMap = (ChunkMapAccessor) level.getChunkSource().chunkMap;
         Object tracked = chunkMap.hyperspace_wormholes$entityMap().get(entity.getId());
         if (tracked instanceof Tracked tracker) tracker.hyperspace_wormholes$retrack(level.players());
@@ -74,13 +78,32 @@ public final class OwnEncounters {
         return entity.getAttached(Wormholes.OWN_PLAYER);
     }
 
+    private static @Nullable UUID getOwnerOrFighter(Entity entity) {
+        UUID owner = getOwner(entity);
+        return owner != null ? owner : PrivateFights.getFighterAgainst(entity);
+    }
+
+    // The one player who can see this, or null if everyone can. In a private fight that goes for anything they send out or throw too
+    static @Nullable UUID getOnlyViewer(Entity entity) {
+        if (PrivateFights.isEmpty() || entity.level().isClientSide()) return getOwner(entity);
+        UUID viewer = getOwnerOrFighter(entity);
+        if (viewer != null) return viewer;
+        UUID player = getControllingPlayer(entity);
+        return PrivateFights.isFighting(player) ? player : null;
+    }
+
+    private static boolean isNothingHidden() {
+        return LOADED.isEmpty() && PrivateFights.isEmpty();
+    }
+
     static List<PokemonEntity> getLoadedPokemon() {
         return LOADED.stream().filter(entity -> entity instanceof PokemonEntity).map(PokemonEntity.class::cast).toList();
     }
 
-    private static @Nullable UUID getPlayerBehind(Entity entity) {
+    private static @Nullable UUID getControllingPlayer(Entity entity) {
         if (entity instanceof Player) return entity.getUUID();
-        if (getOwner(entity) != null) return getOwner(entity);
+        UUID owner = getOwnerOrFighter(entity);
+        if (owner != null) return owner;
         if (entity instanceof PokemonEntity pokemon && pokemon.getOwnerUUID() != null) return pokemon.getOwnerUUID();
 
         Entity source = null;
@@ -95,29 +118,29 @@ public final class OwnEncounters {
     }
 
     public static boolean isHiddenFrom(Entity entity, @Nullable Entity viewer) {
-        UUID owner = getOwner(entity);
-        if (owner == null) owner = PrizeOwners.get(entity);
-        return owner != null && (viewer == null || !owner.equals(getPlayerBehind(viewer)));
+        UUID onlyViewer = getOnlyViewer(entity);
+        if (onlyViewer == null) onlyViewer = PrizeOwners.get(entity);
+        return onlyViewer != null && (viewer == null || !onlyViewer.equals(getControllingPlayer(viewer)));
     }
 
     private static boolean belongsToOther(Entity entity, Entity other) {
-        UUID owner = getOwner(entity);
-        return owner != null && !owner.equals(getPlayerBehind(other));
+        UUID onlyViewer = getOnlyViewer(entity);
+        return onlyViewer != null && !onlyViewer.equals(getControllingPlayer(other));
     }
 
     public static boolean cannotInteract(@Nullable Entity a, @Nullable Entity b) {
-        return a != null && b != null && a != b && !LOADED.isEmpty() && (belongsToOther(a, b) || belongsToOther(b, a));
+        return a != null && b != null && a != b && !isNothingHidden() && (belongsToOther(a, b) || belongsToOther(b, a));
     }
 
     public static boolean ignoresDamage(Entity entity, DamageSource source) {
-        if (LOADED.isEmpty()) return false;
+        if (isNothingHidden()) return false;
         Entity attacker = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
         if (attacker != null) return cannotInteract(entity, attacker);
-        return getOwner(entity) != null && source.is(DamageTypeTags.IS_EXPLOSION);
+        return getOnlyViewer(entity) != null && source.is(DamageTypeTags.IS_EXPLOSION);
     }
 
     public static <T extends Entity> List<T> filterHidden(@Nullable Entity viewer, List<T> entities) {
-        if (viewer == null || LOADED.isEmpty() || viewer.level().isClientSide()) return entities;
+        if (viewer == null || isNothingHidden() || viewer.level().isClientSide()) return entities;
         List<T> kept = new ArrayList<>(entities);
         if (kept.removeIf(entity -> cannotInteract(viewer, entity))) return kept;
         return entities;
@@ -133,6 +156,8 @@ public final class OwnEncounters {
     }
 
     private static boolean canJoin(PokemonBattle battle, UUID player) {
+        UUID fighter = PrivateFights.getFighterInBattle(battle);
+        if (fighter != null && !fighter.equals(player)) return false;
         for (BattleActor actor : battle.getActors()) {
             for (BattlePokemon pokemon : actor.getPokemonList()) {
                 PokemonEntity entity = pokemon.getEntity();
@@ -146,22 +171,26 @@ public final class OwnEncounters {
         return battle == null || canJoin(battle, watcher.getUUID());
     }
 
-    public static void runForOwner(@Nullable Entity entity, Runnable action) {
-        checkForOwner(entity, () -> {
-            action.run();
-            return true;
-        });
+    public static void runForViewerOf(@Nullable Entity entity, Runnable action) {
+        runForPlayer(entity == null || entity.level().isClientSide() ? null : getOnlyViewer(entity), action);
     }
 
-    public static boolean checkForOwner(@Nullable Entity entity, BooleanSupplier check) {
-        if (entity == null || entity.level().isClientSide() || getOwner(entity) == null) return check.getAsBoolean();
+    public static void runForPlayer(@Nullable UUID player, Runnable action) {
+        if (player == null) {
+            action.run();
+            return;
+        }
         UUID previousOwner = getCurrentOwner();
-        CURRENT_OWNER.set(getOwner(entity));
+        CURRENT_OWNER.set(player);
         try {
-            return check.getAsBoolean();
+            action.run();
         } finally {
             CURRENT_OWNER.set(previousOwner);
         }
+    }
+
+    public static void tickBattle(PokemonBattle battle, Runnable tick) {
+        runForPlayer(PrivateFights.getFighterInBattle(battle), tick);
     }
 
     public static @Nullable UUID getCurrentOwner() {
@@ -174,7 +203,7 @@ public final class OwnEncounters {
 
     public static void onTickStart(Entity entity) {
         tickingEntity = true;
-        CURRENT_OWNER.set(LOADED.isEmpty() ? null : getOwner(entity));
+        CURRENT_OWNER.set(isNothingHidden() ? null : getOnlyViewer(entity));
     }
 
     public static void onTickEnd() {
@@ -195,7 +224,7 @@ public final class OwnEncounters {
     }
 
     public static boolean shouldHidePacket(ServerPlayer player, Object packet) {
-        if (LOADED.isEmpty()) return false;
+        if (isNothingHidden()) return false;
         if (packet instanceof PlayPosableAnimationPacket p) return isHidden(player, p.getEntityId());
         if (packet instanceof RunPosableMoLangPacket p) return isHidden(player, p.getEntityId());
         if (packet instanceof SpawnSnowstormEntityParticlePacket p) {

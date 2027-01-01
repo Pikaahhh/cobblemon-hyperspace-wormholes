@@ -19,7 +19,7 @@ public final class GameplayConfig {
     public static final int STARS = 5;
     public static final String MONUMENTS = "monuments";
     public static final String BOTH = "both";
-    public static final List<String> COLOURS = List.of("red", "green", "yellow", "blue", "white", "purple", "orange", "gold");
+    public static final List<String> COLOURS = List.of("red", "green", "yellow", "blue", "white", "orange", "gold");
     public static final List<String> ULTRA_BEASTS = List.of("nihilego", "buzzwole", "pheromosa", "xurkitree", "kartana",
             "celesteela", "guzzlord", "necrozma", "stakataka", "blacephalon", "poipole");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

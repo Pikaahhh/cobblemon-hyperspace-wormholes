@@ -85,7 +85,7 @@ public abstract class EntityMixin {
 
     @WrapMethod(method = "playSound(Lnet/minecraft/sounds/SoundEvent;FF)V")
     private void hyperspace_wormholes$heard(SoundEvent sound, float volume, float pitch, Operation<Void> original) {
-        OwnEncounters.runForOwner((Entity) (Object) this, () -> original.call(sound, volume, pitch));
+        OwnEncounters.runForViewerOf((Entity) (Object) this, () -> original.call(sound, volume, pitch));
     }
 
     @Inject(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"), cancellable = true)

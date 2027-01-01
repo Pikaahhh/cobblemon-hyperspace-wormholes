@@ -12,18 +12,17 @@ public enum WormholeType implements WormholeKind {
     GOLD(1.00f, 0.78f, 0.20f),
     GREEN(0.30f, 1.00f, 0.42f),
     WHITE(0.90f, 0.92f, 1.00f),
-    PURPLE(0.72f, 0.34f, 1.00f),
     ORANGE(1.00f, 0.55f, 0.10f),
     YELLOW(1.00f, 0.88f, 0.18f),
     WATER(0.10f, 0.32f, 1.00f);
 
-    private static final double PURPLE_FROM = 4_000;
     private static final double WHITE_FROM = 9_000;
     private static final double GOLD_FROM = 12_000;
-    private static final double PURPLE_CHANCE = 21 / 211.0;
     private static final double STAGE_LENGTH = 20_000;
     private static final int LAST_STAGE = 4;
     static final List<WormholeType> WILDS_COLOURS = List.of(RED, GREEN, YELLOW, WATER);
+    // The numbers older worlds saved. The second blue was purple
+    private static final List<WormholeType> SAVED_IDS = List.of(BLUE, RED, GOLD, GREEN, WHITE, BLUE, ORANGE, YELLOW, WATER);
 
     public final float r, g, b;
 
@@ -43,8 +42,8 @@ public enum WormholeType implements WormholeKind {
         return CustomWormholes.getColour(this);
     }
 
-    public static WormholeType byId(int id) {
-        if (id >= 0 && id < values().length) return values()[id];
+    public static WormholeType bySavedId(int id) {
+        if (id >= 0 && id < SAVED_IDS.size()) return SAVED_IDS.get(id);
         return BLUE;
     }
 
@@ -77,13 +76,11 @@ public enum WormholeType implements WormholeKind {
         if (warpDistance >= WHITE_FROM) white = stage / 8.0;
         double gold = 0;
         if (!gameColours && legendaries && warpDistance >= GOLD_FROM) gold = stage / 12.0;
-        double purple = (1 - white - gold) * (warpDistance >= PURPLE_FROM ? PURPLE_CHANCE : 0);
-        double regular = 1 - white - gold - purple;
+        double regular = 1 - white - gold;
 
         Map<WormholeType, Double> chances = new LinkedHashMap<>();
         chances.put(WHITE, white);
         chances.put(GOLD, gold);
-        chances.put(PURPLE, purple);
         if (gameColours) {
             for (WormholeType type : WILDS_COLOURS) chances.put(type, regular / WILDS_COLOURS.size());
         } else {

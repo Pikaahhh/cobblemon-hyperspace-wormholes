@@ -45,7 +45,7 @@ public final class ZoneLeaps {
                 ticks = 0;
                 startPos = entity.position();
                 spot = findLanding(level(), spot, startPos);
-                OwnEncounters.runForOwner(entity, () -> WormholeSounds.playRumble(level(), startPos));
+                OwnEncounters.runForViewerOf(entity, () -> WormholeSounds.playRumble(level(), startPos));
             }
 
             ticks++;
@@ -66,7 +66,7 @@ public final class ZoneLeaps {
         }
 
         private void land() {
-            OwnEncounters.runForOwner(entity, () -> WildsShadows.playThud(level(), spot, 2f, 0.7f, 24, 0.9, 0.06));
+            OwnEncounters.runForViewerOf(entity, () -> WildsShadows.playThud(level(), spot, 2f, 0.7f, 24, 0.9, 0.06));
             Player player = OwnEncounters.getNearestPlayer(entity, spot, -1);
             float yaw = player != null ? WildsShadows.getYawTo(spot, player.position()) : entity.getYRot();
             WildsShadows.place(entity, spot, yaw);

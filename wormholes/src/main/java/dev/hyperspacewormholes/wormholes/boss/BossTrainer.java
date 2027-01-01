@@ -3,12 +3,13 @@ package dev.hyperspacewormholes.wormholes.boss;
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle;
 import com.cobblemon.mod.common.api.battles.model.ai.BattleAI;
+import com.cobblemon.mod.common.battles.ActiveBattlePokemon;
 import com.cobblemon.mod.common.battles.actor.PlayerBattleActor;
 import com.cobblemon.mod.common.battles.ai.StrongBattleAI;
 import com.cobblemon.mod.common.battles.pokemon.BattlePokemon;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.activestate.SentOutState;
-import dev.hyperspacewormholes.wormholes.network.BossHudPayload;
+import dev.hyperspacewormholes.wormholes.network.*;
 import java.util.*;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -25,9 +26,13 @@ final class BossTrainer {
     final HpBar bar = new HpBar();
     @Nullable PokemonBattle battle;
     @Nullable BossHudPayload shownHud;
+    @Nullable BossAlliesPayload shownAllies;
     int shownHp = -1;
     int shownWait;
     boolean wasBusy;
+    boolean isWatching;
+    boolean turnHeld;
+    private BattlePokemon lastSentOut;
 
     private BossTrainer(ServerPlayer player, Pokemon bossCopy, BossActor bossActor, PlayerBattleActor playerActor) {
         this.player = player.getUUID();
@@ -35,6 +40,7 @@ final class BossTrainer {
         this.bossCopy = bossCopy;
         this.bossActor = bossActor;
         this.playerActor = playerActor;
+        this.lastSentOut = playerActor.getPokemonList().getFirst();
     }
 
     static BossTrainer create(Boss boss, ServerPlayer player, List<BattlePokemon> team, int healthyCount) {
@@ -79,6 +85,13 @@ final class BossTrainer {
 
     String getBattleId() {
         return battle.getBattleId().toString();
+    }
+
+    // There's nothing out between one fainting and the next one coming in
+    BattlePokemon getLastSentOut() {
+        playerActor.getActivePokemon().stream().map(ActiveBattlePokemon::getBattlePokemon).filter(Objects::nonNull).findFirst()
+                .ifPresent(pokemon -> lastSentOut = pokemon);
+        return lastSentOut;
     }
 
     @Nullable Entity getSentOutPokemon() {

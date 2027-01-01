@@ -94,6 +94,7 @@ final class BossBars {
         boolean isWaiting = !isPlaying && boss.getActiveTrainers().stream().anyMatch(trainer -> !trainer.hasPicked());
         for (BossTrainer trainer : boss.getActiveTrainers()) {
             int state = isWaiting && trainer.hasPicked() ? BossWaitPayload.PICKS : BossWaitPayload.NONE;
+            if (boss.gate.isClosed()) state = BossWaitPayload.PLAYERS;
             boolean isNew = state != trainer.shownWait;
             if (isNew && Boss.sendPacket(boss.getPlayer(trainer), new BossWaitPayload(state))) trainer.shownWait = state;
         }

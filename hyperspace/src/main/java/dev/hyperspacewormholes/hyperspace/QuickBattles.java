@@ -45,7 +45,7 @@ public class QuickBattles {
         final MoveTimeline timeline;
         final int contactTicks;
         final QuickBattleChase chase;
-        boolean timelinePlayed;
+        boolean timelinePlayed, isOver;
         int age;
         int startedAt = -1;
 
@@ -183,7 +183,8 @@ public class QuickBattles {
         MoveTimeline.playParticles(server);
         for (PokemonEntity pokemon : List.copyOf(attacks.keySet())) {
             Attack attack = attacks.get(pokemon);
-            if (!OwnEncounters.checkForOwner(attack.target, () -> tickAttack(server, pokemon, attack))) continue;
+            OwnEncounters.runForViewerOf(attack.target, () -> attack.isOver = tickAttack(server, pokemon, attack));
+            if (!attack.isOver) continue;
             attacks.remove(pokemon);
             finish(server, pokemon, attack);
         }

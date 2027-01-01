@@ -114,7 +114,7 @@ public final class PokemonArrivals {
         portal.moveTo(portalPos.x, portalPos.y - WormholeEntity.SIZE / 2, portalPos.z, arrival.yaw, FACING_DOWN);
         OwnEncounters.copyOwner(portal, entity);
         level.addFreshEntity(portal);
-        OwnEncounters.runForOwner(entity, () -> WormholeSounds.playOpen(level, portalPos, 0.5f, 1.9f));
+        OwnEncounters.runForViewerOf(entity, () -> WormholeSounds.playOpen(level, portalPos, 0.5f, 1.9f));
     }
 
     private static void dropPokemon(Emergence arrival) {
@@ -126,7 +126,7 @@ public final class PokemonArrivals {
         entity.setNoGravity(true);
         entity.setNoAi(true);
         arrival.level().addFreshEntity(entity);
-        OwnEncounters.runForOwner(entity, () -> {
+        OwnEncounters.runForViewerOf(entity, () -> {
             ServerLevel level = arrival.level();
             level.playSound(null, startPos.x, startPos.y, startPos.z, SoundEvents.PORTAL_TRAVEL, SoundSource.NEUTRAL, 0.3f, 1.8f);
             if (arrival.type != WormholeType.GOLD && arrival.type != WormholeType.WHITE) return;

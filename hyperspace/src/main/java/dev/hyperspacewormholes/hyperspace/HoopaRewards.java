@@ -25,20 +25,13 @@ final class HoopaRewards {
         this.trainers = trainers;
     }
 
-    static void saveWin(Boss boss) {
-        for (ServerPlayer player : boss.getPlayers()) {
-            player.setAttached(Wormholes.HOOPA_BEATEN, true);
-            HwModes.beatHoopa(player);
-        }
-    }
-
-    void start(Boss boss) {
-        List<ServerPlayer> players = trainers.getPresent();
+    void start() {
+        List<ServerPlayer> players = trainers.getFighting();
         for (ServerPlayer player : players) {
             player.setAttached(Wormholes.HOOPA_BEATEN, true);
             HyperspaceAdvancements.fire(player, "hoopa");
+            HwModes.beatHoopa(player);
         }
-        saveWin(boss);
         bottles.place(spots.level, players, side -> spots.findGroundPos(5, side, 4));
     }
 
@@ -66,7 +59,7 @@ final class HoopaRewards {
 
     private void swapForPrizes(PokemonEntity hoopa, HoopaSkyRing skyRing) {
         String properties = Objects.requireNonNullElse(HoopaFight.getBossDef().defeatedProperties, "djinn_state=confined");
-        prizes.spawn(spots.level, hoopa, properties, trainers.getPresent());
+        prizes.spawn(spots.level, hoopa, properties, trainers.getFighting());
 
         hoopa.setInvisible(true);
         skyRing.hideHoopa();

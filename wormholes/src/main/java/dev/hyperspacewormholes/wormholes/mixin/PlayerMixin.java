@@ -3,6 +3,7 @@ package dev.hyperspacewormholes.wormholes.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.hyperspacewormholes.wormholes.ride.*;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.injection.*;
@@ -23,6 +24,11 @@ public abstract class PlayerMixin {
 
     @WrapMethod(method = "attack")
     private void hyperspace_wormholes$onlyTheirs(Entity target, Operation<Void> original) {
-        OwnEncounters.runForOwner(target, () -> original.call(target));
+        OwnEncounters.runForViewerOf(target, () -> original.call(target));
+    }
+
+    @WrapMethod(method = "playSound")
+    private void hyperspace_wormholes$heard(SoundEvent sound, float volume, float pitch, Operation<Void> original) {
+        OwnEncounters.runForViewerOf((Player) (Object) this, () -> original.call(sound, volume, pitch));
     }
 }

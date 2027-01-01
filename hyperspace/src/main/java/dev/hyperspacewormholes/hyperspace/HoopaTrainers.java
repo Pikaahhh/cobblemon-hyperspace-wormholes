@@ -1,5 +1,7 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
+import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.boss.*;
 import java.util.*;
 import net.minecraft.ChatFormatting;
@@ -17,12 +19,12 @@ final class HoopaTrainers {
     private final ServerLevel level;
     private final int island;
     private final Set<UUID> entered = new HashSet<>();
-    private final List<UUID> ready = new ArrayList<>();
-    private final List<UUID> seated = new ArrayList<>();
+    private final BossParty party;
 
-    HoopaTrainers(ServerLevel level, int island) {
+    HoopaTrainers(ServerLevel level, int island, BossDef def) {
         this.level = level;
         this.island = island;
+        this.party = new BossParty(level, def, this::getPresent);
     }
 
     void enter(UUID player) {
@@ -44,8 +46,13 @@ final class HoopaTrainers {
         return players;
     }
 
-    List<ServerPlayer> getAble() {
-        return getPresent().stream().filter(BossArena::canBattle).toList();
+    List<ServerPlayer> getFighting() {
+        List<ServerPlayer> here = getPresent();
+        return party.getPresent().stream().filter(here::contains).toList();
+    }
+
+    boolean canAnyoneBattle() {
+        return getPresent().stream().anyMatch(BossArena::canBattle);
     }
 
     Vec3 getNearestPos(Vec3 pos, Vec3 fallback) {
@@ -57,32 +64,22 @@ final class HoopaTrainers {
     }
 
     void markReady(ServerPlayer player) {
-        if (!BossArena.canReadyUp(player) || ready.contains(player.getUUID())) return;
-        ready.add(player.getUUID());
-        BossArena.announceReady(getPresent(), player, ready.size(), getAble().size());
+        party.markReady(player);
     }
 
-    boolean areAllReady(List<ServerPlayer> able) {
-        List<UUID> ableIds = able.stream().map(Entity::getUUID).toList();
-        ready.retainAll(ableIds);
-        return !ready.isEmpty() && ready.containsAll(ableIds);
+    boolean areAllReady() {
+        return party.areAllReady();
     }
 
-    void takeSeats() {
-        seated.clear();
-        seated.addAll(ready);
-        Hyperspace.LOGGER.debug("[hoopa] island {}: opening for {} trainers", island, seated.size());
+    void startFighting() {
+        party.startFighting();
+        Hyperspace.LOGGER.debug("[hoopa] island {}: opening for {} trainers", island, party.count());
     }
 
     void teleportToSeats(HoopaSpots spots, Boss boss) {
-        List<ServerPlayer> players = getPresent();
-        for (ServerPlayer player : players) {
-            if (!seated.contains(player.getUUID())) seated.add(player.getUUID());
-        }
-
-        double[] sides = SIDES[Math.clamp(seated.size(), 1, SIDES.length) - 1];
-        for (ServerPlayer player : players) {
-            double side = sides[Math.min(seated.indexOf(player.getUUID()), sides.length - 1)];
+        double[] sides = SIDES[party.count() - 1];
+        for (ServerPlayer player : getFighting()) {
+            double side = sides[party.getNumber(player.getUUID())];
             Vec3 pos = spots.findGroundPos(TRAINER_DISTANCE, side, 6);
             player.teleportTo(level, pos.x, pos.y, pos.z, Set.of(), HoopaFeed.getYawTo(pos, spots.hoopaPos), 0f);
             Vec3 pokemonPos = spots.findGroundPos(POKEMON_DISTANCE, side * BossArena.POKEMON_SPREAD, 6);
@@ -90,9 +87,14 @@ final class HoopaTrainers {
         }
     }
 
-    void joinBattle(Boss boss) {
-        for (ServerPlayer player : getPresent()) {
-            if (!boss.isFighting(player) && BossArena.canBattle(player)) boss.join(player, null);
+    boolean joinBattle(Boss boss) {
+        List<ServerPlayer> players = getFighting();
+        if (players.isEmpty()) return false;
+        Bosses.checkHardMode(boss, players.getFirst(), Wormholes.HOOPA_BEATEN);
+        boolean joined = false;
+        for (ServerPlayer player : players) {
+            if (boss.join(player, null) instanceof SuccessfulBattleStart) joined = true;
         }
+        return joined;
     }
 }

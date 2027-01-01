@@ -28,7 +28,7 @@ final class WormholeExits {
         List<ServerPlayer> passengers = UltraWarpRide.getPassengers(owner);
         WormholeEntity wormhole = openBehind(arrival, type, 0, false);
         WaysHome.track(wormhole, home, owner, passengers, UltraBeastWorlds.isHome(arrival.level()));
-        if (type instanceof CustomWormhole) CustomWormholes.onArrived(owner, passengers);
+        if (type instanceof CustomWormhole && !type.leadsToStructures()) CustomWormholes.onArrived(owner, passengers);
         return wormhole;
     }
 

@@ -29,9 +29,11 @@ public final class UltraWorlds {
     private static final int NO_SET_TIME = -1;
     private static volatile Map<ResourceKey<Level>, World> customWorlds = Map.of();
     private static volatile Map<ResourceKey<Level>, World> changedBuiltIns = Map.of();
+    private static final Set<ResourceKey<Level>> brokenFiles = new HashSet<>();
 
     record World(ResourceLocation id, JsonObject json, Supplier<Zone> zoneSupplier, List<UltraWorldBosses.BossSpot> bosses,
-                 @Nullable Build build, boolean spawning, boolean weather, int time, @Nullable Float beastFacing) {
+                 @Nullable Build build, boolean spawning, boolean weather, boolean building,
+                 boolean reset, int time, @Nullable Float beastFacing) {
         Zone zone() {
             return zoneSupplier.get();
         }
@@ -101,6 +103,27 @@ public final class UltraWorlds {
         return world == null || world.weather();
     }
 
+    static boolean allowsBuilding(Level level) {
+        World world = customWorlds.getOrDefault(level.dimension(), changedBuiltIns.get(level.dimension()));
+        return world != null && world.building();
+    }
+
+    // Someone might have built in a world before breaking its file, so those are kept too
+    static List<ResourceKey<Level>> getKeptBuiltIns() {
+        return Stream.concat(brokenFiles.stream(), changedBuiltIns.values().stream().filter(world -> !world.reset()).map(World::dimension))
+                .filter(UltraZones::isBuiltIn).toList();
+    }
+
+    static List<ResourceKey<Level>> getResettingCustomWorlds(MinecraftServer server) {
+        List<ResourceKey<Level>> worlds = new ArrayList<>();
+        for (World world : customWorlds.values()) {
+            if (!world.reset()) continue;
+            if (UltraWorldBuilds.isSaved(server, world.build())) worlds.add(world.dimension());
+            else Wormholes.LOGGER.warn("Not resetting {}, as there's no saved build to put back", world.id());
+        }
+        return worlds;
+    }
+
     static float getBeastFacing(Level level, float normalFacing) {
         World world = customWorlds.get(level.dimension());
         if (world == null || world.beastFacing() == null) return normalFacing;
@@ -160,6 +183,7 @@ public final class UltraWorlds {
 
     private static void loadWorlds(MinecraftServer server) {
         ScatteredZones.load(server);
+        brokenFiles.clear();
         Map<ResourceKey<Level>, World> worlds = new HashMap<>();
         new TreeMap<>(FILES.listMatchingResources(server.getResourceManager())).forEach((file, resource) -> {
             try (Reader reader = resource.openAsReader()) {
@@ -169,6 +193,7 @@ public final class UltraWorlds {
                     Wormholes.LOGGER.warn("The bosses in {} won't be used, as they only work in custom worlds", file);
                 }
             } catch (IOException | RuntimeException e) {
+                brokenFiles.add(ResourceKey.create(Registries.DIMENSION, FILES.fileToId(file)));
                 Wormholes.LOGGER.error("Skipping Ultra Beast world file {} from {}: {}", file, resource.sourcePackId(), e.getMessage());
             }
         });
@@ -211,11 +236,13 @@ public final class UltraWorlds {
         for (JsonElement boss : getList(json, "bosses")) bosses.add(parseBoss(boss.getAsJsonObject()));
         boolean spawning = GsonHelper.getAsBoolean(json, "spawning", false);
         boolean weather = GsonHelper.getAsBoolean(json, "weather", false);
+        boolean building = GsonHelper.getAsBoolean(json, "building", false);
+        boolean reset = GsonHelper.getAsBoolean(json, "reset", builtIn);
         int time = GsonHelper.getAsInt(json, "time", NO_SET_TIME);
         if (time < NO_SET_TIME || time >= DAY_LENGTH) throw new IllegalArgumentException("time needs to be from 0 to 23999");
         Float beastFacing = null;
         if (json.has("ultra_beast_facing")) beastFacing = getFacing(json, "ultra_beast_facing", 0);
-        return new World(id, json, zone, List.copyOf(bosses), build, spawning, weather, time, beastFacing);
+        return new World(id, json, zone, List.copyOf(bosses), build, spawning, weather, building, reset, time, beastFacing);
     }
 
     private static Build parseBuild(JsonObject json) {

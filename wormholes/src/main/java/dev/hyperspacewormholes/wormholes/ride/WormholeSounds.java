@@ -21,7 +21,7 @@ public final class WormholeSounds {
     public static void playCry(PokemonEntity entity) {
         entity.cry();
         ResourceLocation cry = entity.getPokemon().getSpecies().getResourceIdentifier().withPath(name -> "pokemon." + name + ".cry");
-        OwnEncounters.runForOwner(entity, () -> playSound((ServerLevel) entity.level(), SoundEvent.createVariableRangeEvent(cry),
+        OwnEncounters.runForViewerOf(entity, () -> playSound((ServerLevel) entity.level(), SoundEvent.createVariableRangeEvent(cry),
                 entity.getEyePosition(), 1.5f, 1f, 96));
     }
 

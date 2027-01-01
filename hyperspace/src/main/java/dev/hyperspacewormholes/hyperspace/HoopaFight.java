@@ -10,7 +10,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
@@ -36,7 +35,6 @@ final class HoopaFight implements Boss.Rules {
     private static final int DESCEND_TICKS = 80;
 
     private static final int RESEND_CLIP_EVERY = 400;
-    private static final int JOIN_EVERY = 40;
     private static final int FAIL_TICKS = 200;
     private static final int WAIT_LIMIT = 20 * 120;
     private static final float TURN_STEP = 12;
@@ -46,7 +44,6 @@ final class HoopaFight implements Boss.Rules {
 
     private final int island;
     private final ServerLevel level;
-    private final UUID startedBy;
     private final HoopaSpots spots;
     private final HoopaTrainers trainers;
     private final HoopaRewards rewards;
@@ -67,10 +64,9 @@ final class HoopaFight implements Boss.Rules {
 
     HoopaFight(ServerPlayer startedBy, int island) {
         this.island = island;
-        this.startedBy = startedBy.getUUID();
         level = startedBy.serverLevel();
         spots = new HoopaSpots(level, island);
-        trainers = new HoopaTrainers(level, island);
+        trainers = new HoopaTrainers(level, island, getBossDef());
         rewards = new HoopaRewards(spots, trainers);
         enter(startedBy);
     }
@@ -81,6 +77,10 @@ final class HoopaFight implements Boss.Rules {
 
     boolean isHoopa(Entity entity) {
         return hoopa == entity;
+    }
+
+    boolean isOpeningFor(ServerPlayer player) {
+        return joinAt >= 0 && trainers.getFighting().contains(player);
     }
 
     boolean isPortalOpen() {
@@ -175,13 +175,6 @@ final class HoopaFight implements Boss.Rules {
         hoopa = Scenes.trackEntity(spawned, HoopaEvent.TAG);
         skyRing = new HoopaSkyRing(spots, hoopa);
         skyRing.hideHoopa();
-
-        MinecraftServer server = level.getServer();
-        ServerPlayer starter = server.getPlayerList().getPlayer(startedBy);
-        boolean beatenBefore = starter != null && starter.getAttachedOrElse(Wormholes.HOOPA_BEATEN, false);
-        if (beatenBefore || server.getGameRules().getBoolean(Wormholes.ENABLE_HARD_BOSS_MODE)) {
-            Bosses.startHardMode(Bosses.get(hoopa));
-        }
         return true;
     }
 
@@ -227,17 +220,16 @@ final class HoopaFight implements Boss.Rules {
 
     private void tickWaiting() {
         if (!trainers.getPresent().isEmpty()) HoopaBody.turnTowards(hoopa, getNearestPlayerPos(), TURN_STEP);
-        List<ServerPlayer> able = trainers.getAble();
-        boolean allReady = trainers.areAllReady(able);
-        failIfStuck(able.isEmpty(), WAIT_LIMIT);
-        if (allReady) startOpening();
+        failIfStuck(!trainers.canAnyoneBattle(), WAIT_LIMIT);
+        if (trainers.areAllReady()) startOpening();
     }
 
     private void startOpening() {
-        trainers.takeSeats();
+        trainers.startFighting();
+        BossArena.recallPokemon(trainers.getFighting());
         BossDef def = getBossDef();
         BossTransitionPayload transition = BossArena.createOpening(def, 1);
-        for (ServerPlayer player : trainers.getPresent()) {
+        for (ServerPlayer player : trainers.getFighting()) {
             if (def.music != null) Boss.playMusic(player, def.music);
             ServerPlayNetworking.send(player, transition);
         }
@@ -253,13 +245,16 @@ final class HoopaFight implements Boss.Rules {
             joinAt = -1;
             HoopaBody.setYaw(hoopa, spots.yaw);
             trainers.teleportToSeats(spots, boss);
-            trainers.joinBattle(boss);
-        } else if (joinAt < 0 && ticks % JOIN_EVERY == 0) {
-            trainers.joinBattle(boss);
+            if (!trainers.joinBattle(boss)) {
+                trainers.getFighting().forEach(player -> Boss.playMusic(player, null));
+                setStage(Stage.WAITING);
+                return;
+            }
+            boss.waitForEveryone();
         }
 
         if (boss.getPhase() == Boss.Phase.CATCH) {
-            rewards.start(boss);
+            rewards.start();
             setStage(Stage.CATCH);
             return;
         }
@@ -271,7 +266,7 @@ final class HoopaFight implements Boss.Rules {
 
         turnHoopa(boss);
         faceOpponents(boss);
-        failIfStuck(joinAt < 0 && isNobodyFighting(boss), FAIL_TICKS);
+        failIfStuck(joinAt < 0 && boss.getBattles().isEmpty(), FAIL_TICKS);
     }
 
     private @Nullable Boss findBoss() {
@@ -304,10 +299,6 @@ final class HoopaFight implements Boss.Rules {
             pokemon.getLookControl().setLookAt(opponent);
         }
         if (legends != null && !fighters.isEmpty()) legends.turnTowardsClosest(fighters, TURN_STEP);
-    }
-
-    private boolean isNobodyFighting(Boss boss) {
-        return boss.getBattles().isEmpty() && trainers.getAble().isEmpty();
     }
 
     private void failIfStuck(boolean stuck, int limit) {
@@ -345,8 +336,7 @@ final class HoopaFight implements Boss.Rules {
             if (legends.isEmpty()) bringHoopaBack();
             return;
         }
-        if (ticks % JOIN_EVERY == 0) trainers.joinBattle(boss);
-        failIfStuck(isNobodyFighting(boss), FAIL_TICKS);
+        failIfStuck(boss.getBattles().isEmpty(), FAIL_TICKS);
     }
 
     private void bringHoopaBack() {
@@ -394,7 +384,6 @@ final class HoopaFight implements Boss.Rules {
 
     @Override
     public boolean onDefeated(Boss boss) {
-        HoopaRewards.saveWin(boss);
         boss.endAllAsWins();
         return true;
     }
@@ -421,6 +410,16 @@ final class HoopaFight implements Boss.Rules {
     @Override
     public boolean isSaved() {
         return false;
+    }
+
+    @Override
+    public boolean showsAllies() {
+        return true;
+    }
+
+    @Override
+    public boolean hasReadyUp() {
+        return true;
     }
 
     @Override

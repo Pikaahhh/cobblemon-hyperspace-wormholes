@@ -1,7 +1,7 @@
 package dev.hyperspacewormholes.hyperspace;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
-import dev.hyperspacewormholes.wormholes.boss.Boss;
+import dev.hyperspacewormholes.wormholes.boss.*;
 import dev.hyperspacewormholes.wormholes.ride.WormholeDestinations;
 import io.netty.buffer.ByteBuf;
 import java.util.*;
@@ -37,11 +37,13 @@ public final class HoopaEvent {
         ServerTickEvents.END_SERVER_TICK.register(server ->
                 FIGHTS.entrySet().removeIf(each -> !tick(each.getKey(), each.getValue())));
         Scenes.removeLeftovers(TAG);
+        BossArena.blockSendOuts(player -> FIGHTS.values().stream().anyMatch(fight -> fight.isOpeningFor(player)));
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (!(player instanceof ServerPlayer clicker)) return InteractionResult.PASS;
             for (HoopaFight fight : FIGHTS.values()) {
                 if (!fight.isHoopa(entity)) continue;
-                if (hand == InteractionHand.MAIN_HAND) fight.markReady(clicker);
+                // One right-click gets here twice, and only the first has a hit
+                if (hand == InteractionHand.MAIN_HAND && hit != null) fight.markReady(clicker);
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;

@@ -54,7 +54,9 @@ public class WormholesClient implements ClientModInitializer {
         BurnsSkyClient.register();
         BossClient.register();
         onPacket(BossHudPayload.TYPE, BossHud::receive);
+        onPacket(BossAlliesPayload.TYPE, BossAlliesHud::receive);
         BossHud.register();
+        BossAlliesHud.register();
         Cinematics.register();
         onPacket(NecrozmaScenePayload.TYPE, Cinematics::receive);
         UltraWorldMusic.register();

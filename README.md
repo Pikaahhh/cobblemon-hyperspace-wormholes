@@ -15,7 +15,7 @@ Hyperspace can be accessed through Spatial Distortions across the world.
 
 # Wormholes
 
-Wormholes are the other side of this mod, introducing the Ultra Warp Ride. You'll need a Solgaleo, Lunala or a fused form of Necrozma.
+Wormholes are the other side of this mod, introducing the Ultra Warp Ride. You'll need a Solgaleo, Lunala or Necrozma.
 
 - **New Locations:** Travel through Ultra Space and visit the homes of different Ultra Beasts and other Pokemon.
 - **Rare Encounters:** Like the real games, you can encounter Legendary Pokemon inside some dimensions. You might also find something you aren't really ready for…
@@ -51,7 +51,7 @@ This mod is for Fabric and NeoForge 1.21.1, and needs to be installed on both th
 
 - [CobbleNav](https://modrinth.com/mod/cobblemon-pokenav): Shows available Pokemon inside a Hyperspace instance.
 - [CobbleDollars](https://modrinth.com/mod/cobbledollars): Floating Pokeballs grant money when popped.
-- [Legendary Monuments](https://modrinth.com/mod/legendary-monuments): Some Wormholes can lead to Legendary Monument structures.
+- [Legendary Monuments](https://modrinth.com/mod/legendary-monuments): The Purple Wormholes datapack can take you to Legendary Monument structures.
 - [Xaero's Minimap](https://modrinth.com/mod/xaeros-minimap), [Xaero's World Map](https://modrinth.com/mod/xaeros-world-map) and [JourneyMap](https://modrinth.com/mod/journeymap): Spatial Distortions show up on your maps.
 - [Waystones](https://modrinth.com/mod/waystones): Travel to your activated waystones in style via the Ultra Warp Ride.
 
