@@ -82,7 +82,7 @@ public final class WarpTunnel {
         rolls.next();
 
         int rings;
-        if (gameColours && type != WormholeType.PURPLE) rings = rollGameRings(rolls, getLightYears(warpDistance));
+        if (gameColours && !type.leadsToStructures()) rings = rollGameRings(rolls, getLightYears(warpDistance));
         else rings = rollRings(rolls, warpDistance);
         return new Wormhole(index, distance, x, y, rings, type, 1f, type == WormholeType.GOLD);
     }

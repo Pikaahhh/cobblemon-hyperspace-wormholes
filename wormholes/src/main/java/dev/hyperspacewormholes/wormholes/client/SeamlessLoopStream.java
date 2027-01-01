@@ -16,6 +16,7 @@ public final class SeamlessLoopStream implements AudioStream {
     private static final String MUSIC = "hyperspace_wormholes:sounds/music/";
     // Counted in frames of the file. A stereo file has two samples in each
     private static final Map<String, Loop> LOOPS = Map.of(
+            MUSIC + "ultra_wormhole.ogg", new Loop(695424, 3137886, 44100),
             MUSIC + "usum/ultra_necrozma_battle.ogg", new Loop(516096, 3233405, 32728),
             MUSIC + "usum/necrozma_fused_battle.ogg", new Loop(14336, 2732000, 32728),
             MUSIC + "usum/ultra_beast_battle.ogg", new Loop(329728, 2746564, 32728),

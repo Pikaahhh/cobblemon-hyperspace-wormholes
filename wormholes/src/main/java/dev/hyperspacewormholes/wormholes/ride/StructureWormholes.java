@@ -4,11 +4,15 @@ import com.mojang.datafixers.util.Pair;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.entity.WormholeEntity;
 import java.util.*;
+import java.util.stream.Collectors;
 import net.minecraft.core.*;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.*;
+import net.minecraft.util.ExtraCodecs.TagOrElementLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -17,7 +21,9 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 public final class StructureWormholes {
-    private static final int SEARCH_CHUNKS = 100;
+    // Counted in the gaps between structures, not chunks. Much further and the world freezes while it looks
+    private static final int SEARCH_RANGE = 12;
+    private static final long SEARCH_NANOS = 1_000_000_000L;
     private static final int ATTEMPTS_PER_TIER = 4;
     private static final int SKY_DISTANCE = 40;
     private static final int SKY_ABOVE = 24;
@@ -43,25 +49,63 @@ public final class StructureWormholes {
     private static List<Entry> catalogue = List.of();
     private static @Nullable MinecraftServer catalogueServer;
 
-    static @Nullable Target findStructure(MinecraftServer server, int rings, int x, int z, long seed) {
+    static @Nullable Target findStructure(MinecraftServer server, WormholeKind type, int rings, int x, int z, long seed) {
+        if (type.structures().isEmpty()) return findByRings(server, rings, x, z, seed);
+        return findFromList(server, type.structures(), x, z, seed);
+    }
+
+    private static @Nullable Target findByRings(MinecraftServer server, int rings, int x, int z, long seed) {
         List<Entry> all = getCatalogue(server);
         Random random = new Random(seed);
+        long deadline = System.nanoTime() + SEARCH_NANOS;
         for (int tier = Mth.clamp(rings, 0, 3); tier >= 0; tier--) {
             int wanted = tier;
             List<Entry> choices = all.stream().filter(entry -> getTier(entry.id()) == wanted).toList();
             for (int attempt = 0; attempt < ATTEMPTS_PER_TIER && !choices.isEmpty(); attempt++) {
+                if (System.nanoTime() > deadline) return null;
                 Entry entry = choices.get(random.nextInt(choices.size()));
-                try {
-                    ServerLevel level = entry.level();
-                    Pair<BlockPos, Holder<Structure>> found = level.getChunkSource().getGenerator().findNearestMapStructure(
-                            level, HolderSet.direct(entry.structure()), new BlockPos(x, 64, z), SEARCH_CHUNKS, false);
-                    if (found != null) return new Target(level.dimension(), found.getFirst(), entry.id());
-                } catch (RuntimeException e) {
-                    Wormholes.LOGGER.warn("Couldn't look for {}", entry.id(), e);
-                }
+                Target target = findNearest(entry.level(), HolderSet.direct(entry.structure()), x, z);
+                if (target != null) return target;
             }
         }
         return null;
+    }
+
+    private static @Nullable Target findFromList(MinecraftServer server, List<TagOrElementLocation> structures, int x, int z, long seed) {
+        long deadline = System.nanoTime() + SEARCH_NANOS;
+        List<TagOrElementLocation> shuffled = new ArrayList<>(structures);
+        Collections.shuffle(shuffled, new Random(seed));
+        for (TagOrElementLocation wanted : shuffled) {
+            Map<ServerLevel, List<Holder<Structure>>> choices = getCatalogue(server).stream().filter(entry -> matches(entry, wanted))
+                    .collect(Collectors.groupingBy(Entry::level, Collectors.mapping(Entry::structure, Collectors.toList())));
+            for (ServerLevel level : choices.keySet()) {
+                if (System.nanoTime() > deadline) return null;
+                Target target = findNearest(level, HolderSet.direct(choices.get(level)), x, z);
+                if (target != null) return target;
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable Target findNearest(ServerLevel level, HolderSet<Structure> structures, int x, int z) {
+        try {
+            Pair<BlockPos, Holder<Structure>> found = level.getChunkSource().getGenerator().findNearestMapStructure(
+                    level, structures, new BlockPos(x, 64, z), SEARCH_RANGE, false);
+            if (found == null) return null;
+            return new Target(level.dimension(), found.getFirst(), found.getSecond().unwrapKey().orElseThrow().location());
+        } catch (RuntimeException e) {
+            Wormholes.LOGGER.warn("Couldn't look for {}", structures, e);
+            return null;
+        }
+    }
+
+    static boolean generates(MinecraftServer server, TagOrElementLocation wanted) {
+        return getCatalogue(server).stream().anyMatch(entry -> matches(entry, wanted));
+    }
+
+    private static boolean matches(Entry entry, TagOrElementLocation wanted) {
+        if (wanted.tag()) return entry.structure().is(TagKey.create(Registries.STRUCTURE, wanted.id()));
+        return entry.id().equals(wanted.id());
     }
 
     // How many rings a Wormhole there has. 0 is for villages, 1 for ordinary structures, 2 for big dungeons and 3 for

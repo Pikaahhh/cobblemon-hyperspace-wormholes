@@ -47,6 +47,16 @@ final class UltraWorldBuilds {
                 size.getX(), size.getY(), size.getZ(), world, (System.nanoTime() - startTime) / 1_000_000);
     }
 
+    static boolean isSaved(MinecraftServer server, @Nullable UltraWorlds.Build build) {
+        if (build == null) return false;
+        try {
+            hashBuild(server, build.structure());
+        } catch (IOException e) {
+            return false;
+        }
+        return server.getStructureManager().get(build.structure()).filter(template -> template.getSize().getX() > 0).isPresent();
+    }
+
     static void markPlaced(ServerLevel level, ResourceLocation structure, BoundingBox box) throws IOException {
         level.getStructureManager().remove(structure);
         PlacedBuild.get(level).set(hashBuild(level.getServer(), structure), box);

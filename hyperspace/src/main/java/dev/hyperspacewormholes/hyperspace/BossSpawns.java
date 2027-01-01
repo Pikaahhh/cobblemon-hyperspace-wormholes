@@ -1,5 +1,6 @@
 package dev.hyperspacewormholes.hyperspace;
 
+import com.cobblemon.mod.common.CobblemonEntities;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
@@ -11,7 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.*;
 import org.jetbrains.annotations.Nullable;
 
 public class BossSpawns {
@@ -83,16 +84,26 @@ public class BossSpawns {
                 HwModes.hyperspaceLegendaryHeld(player);
                 continue;
             }
+            PokemonEntity boss = new PokemonEntity(level, createBoss(legend, trip, player, random), CobblemonEntities.POKEMON);
             BlockPos pos = null;
-            if (Zones.isZone(trip.island)) pos = SpawnSpots.findInMiddle(level, Zones.getMiddle(trip.island), usedPositions);
-            if (pos == null) pos = SpawnSpots.findNear(level, player.blockPosition(), random);
-            if (pos == null || Spawns.spawnAt(level, createBoss(legend, trip, player, random), pos, random) == null) continue;
+            if (Zones.isZone(trip.island)) {
+                pos = SpawnSpots.findForBoss(level, Zones.getMiddle(trip.island), boss.getDimensions(boss.getPose()), usedPositions);
+            }
+            if (pos == null) pos = findNearPlayer(level, player, boss, random);
+            if (pos == null || !Spawns.spawnAt(level, boss, pos, random)) continue;
             usedPositions.add(pos);
             setLegendaryDone(trip);
             if (HwModes.playsProgression(player)) HyperspaceAdvancements.fire(player, "legendary");
             BossCries.play(player, legend.species(), random);
             OtherPlayersLegendaries.sync(level);
         }
+    }
+
+    private static @Nullable BlockPos findNearPlayer(ServerLevel level, ServerPlayer player, PokemonEntity boss, RandomSource random) {
+        EntityDimensions size = boss.getDimensions(boss.getPose());
+        BlockPos pos = SpawnSpots.findNear(level, player.blockPosition(), size, random);
+        if (pos == null) pos = SpawnSpots.findForBoss(level, player.blockPosition(), size, List.of(player.blockPosition()));
+        return pos;
     }
 
     private static void setLegendaryDone(WorldData.Trip trip) {
@@ -124,8 +135,6 @@ public class BossSpawns {
 
     static boolean spawnMega(ServerLevel level, ServerPlayer player, WorldData.Trip trip) {
         RandomSource random = level.getRandom();
-        BlockPos pos = SpawnSpots.findNear(level, player.blockPosition(), random);
-        if (pos == null) return false;
         List<MegaForm> pool = getMegaPool(trip);
         if (pool.isEmpty()) return true;
         MegaForm picked = pool.get(random.nextInt(pool.size()));
@@ -137,7 +146,9 @@ public class BossSpawns {
         pokemon.getPersistentData().putString(MEGA_ASPECT, picked.aspect());
         pokemon.setScaleModifier(BOSS_SCALE);
         pokemon.setCurrentHealth(pokemon.getMaxHealth());
-        if (Spawns.spawnAt(level, pokemon, pos, random) == null) return false;
+        PokemonEntity boss = new PokemonEntity(level, pokemon, CobblemonEntities.POKEMON);
+        BlockPos pos = findNearPlayer(level, player, boss, random);
+        if (pos == null || !Spawns.spawnAt(level, boss, pos, random)) return false;
 
         for (ServerPlayer nearbyPlayer : level.players()) {
             if (nearbyPlayer.distanceToSqr(pos.getX(), pos.getY(), pos.getZ()) >= CRY_RANGE * CRY_RANGE) continue;

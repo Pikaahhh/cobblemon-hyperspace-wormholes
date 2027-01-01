@@ -82,14 +82,12 @@ public final class LegendRoar {
             if (rider instanceof ServerPlayer player) UltraWarpRules.sendWormholeFailed(player, mount.getName());
             return;
         }
-        float yaw = mount.getYRot();
-        float pitch = 0f;
-        if (rider != null) {
-            yaw = rider.getYRot();
-            pitch = Mth.clamp(rider.getXRot(), -MAX_PITCH, MAX_PITCH);
-        }
-        double distance = DISTANCE_AHEAD + mount.getDeltaMovement().horizontalDistance() * LEAD_TICKS;
-        Vec3 centre = mount.position().add(0, mount.getBbHeight() / 2, 0).add(Vec3.directionFromRotation(pitch, yaw).scale(distance));
+        Entity driver = rider == null ? mount : rider;
+        float yaw = driver.getYRot();
+        float pitch = Mth.clamp(driver.getXRot(), -MAX_PITCH, MAX_PITCH);
+        Vec3 look = Vec3.directionFromRotation(pitch, yaw);
+        double speed = Math.max(0, driver.getKnownMovement().dot(look));
+        Vec3 centre = driver.getEyePosition().add(look.scale(DISTANCE_AHEAD + speed * LEAD_TICKS));
 
         ServerLevel level = (ServerLevel) mount.level();
         WormholeEntity wormhole = Wormholes.WORMHOLE.get().create(level);

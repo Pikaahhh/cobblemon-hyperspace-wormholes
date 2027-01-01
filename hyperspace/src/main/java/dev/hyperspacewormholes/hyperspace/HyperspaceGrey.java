@@ -39,9 +39,20 @@ public class HyperspaceGrey {
     private static void render(RenderLevelStageEvent event) {
         HyperspaceEdge.prepare(event);
         if (!HyperspaceMusic.isInside()) return;
+        restoreDepth();
         greyscale(event);
         HyperspaceEdge.render(event);
         recolour(event);
+    }
+
+    // Fabulous graphics clear the screen's depth when they finish, but the water keeps a copy
+    private static void restoreDepth() {
+        Minecraft client = Minecraft.getInstance();
+        RenderTarget water = client.levelRenderer.getTranslucentTarget();
+        if (water == null) return;
+        RenderTarget main = client.getMainRenderTarget();
+        main.copyDepthFrom(water);
+        main.bindWrite(false);
     }
 
     private static void greyscale(RenderLevelStageEvent event) {
@@ -79,6 +90,10 @@ public class HyperspaceGrey {
     public static boolean isHidden(Entity entity) {
         return chain != null && !drawingColour && Hyperspace.inHyperspace(entity)
                 && isColoured(entity, Minecraft.getInstance().gameRenderer.getMainCamera());
+    }
+
+    public static boolean isDrawingColour() {
+        return drawingColour;
     }
 
     public static boolean shouldHoldParticles() {

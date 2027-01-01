@@ -112,7 +112,7 @@ final class WildsShadow {
             return false;
         }
         if (ticks == runTicks && isWater(level(), edge)) {
-            OwnEncounters.runForOwner(entity, () -> playSplash(level(), edge));
+            OwnEncounters.runForViewerOf(entity, () -> playSplash(level(), edge));
         }
 
         double leapLength = Math.max(1, Math.ceil(edge.distanceTo(spot) / LEAP_SPEED));
@@ -163,7 +163,7 @@ final class WildsShadow {
     }
 
     private void land() {
-        OwnEncounters.runForOwner(entity, () -> {
+        OwnEncounters.runForViewerOf(entity, () -> {
             if (isWater(level(), spot)) playSplash(level(), spot);
             else WildsShadows.playThud(level(), spot, 1.5f, 0.8f, 16, 0.6, 0.05);
         });

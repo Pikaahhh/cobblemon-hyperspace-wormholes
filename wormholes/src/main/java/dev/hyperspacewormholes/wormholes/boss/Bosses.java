@@ -13,6 +13,7 @@ import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.network.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import net.minecraft.Util;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -23,6 +24,7 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -62,6 +64,7 @@ public final class Bosses {
         Packets.toClient(BossWaitPayload.TYPE, BossWaitPayload.CODEC);
         Packets.toClient(BossSlotsPayload.TYPE, BossSlotsPayload.CODEC);
         Packets.toClient(BossBanPayload.TYPE, BossBanPayload.CODEC);
+        Packets.toServer(BossSeenPayload.TYPE, BossSeenPayload.CODEC, (payload, player) -> onSeen(player));
     }
 
     private static void registerEvents() {
@@ -180,6 +183,26 @@ public final class Bosses {
         if (!isTurnLine) BOSS_BATTLES.get(battle).chat.addLine(battle, message);
     }
 
+    public static boolean isHoldingMenus(PokemonBattle battle) {
+        Boss boss = BOSS_BATTLES.get(battle);
+        return boss != null && boss.gate.isClosed();
+    }
+
+    public static boolean holdTurn(BattleActor actor) {
+        if (!isHoldingMenus(actor.getBattle())) return false;
+        for (BossTrainer trainer : BOSS_BATTLES.get(actor.getBattle()).trainers) {
+            if (trainer.battle == actor.getBattle()) return trainer.turnHeld = true;
+        }
+        return false;
+    }
+
+    private static void onSeen(ServerPlayer player) {
+        for (Boss boss : BOSSES.values()) {
+            BossTrainer trainer = boss.findTrainer(player.getUUID());
+            if (trainer != null) trainer.isWatching = false;
+        }
+    }
+
     public static @Nullable Vec3 getSendOutPos(ActiveBattlePokemon active) {
         Boss boss = BOSS_BATTLES.get(active.getBattle());
         return boss == null ? null : boss.getSendOutPos(active);
@@ -233,7 +256,12 @@ public final class Bosses {
         });
     }
 
-    public static void startHardMode(Boss boss) {
+    public static void checkHardMode(Boss boss, ServerPlayer firstReady, Supplier<AttachmentType<Boolean>> beaten) {
+        boolean isAlwaysOn = boss.level.getGameRules().getBoolean(Wormholes.ENABLE_HARD_BOSS_MODE);
+        if (!boss.isHard() && (isAlwaysOn || firstReady.getExistingData(beaten).orElse(false))) startHardMode(boss);
+    }
+
+    private static void startHardMode(Boss boss) {
         Pokemon pokemon = boss.entity.getPokemon();
         if (pokemon.getLevel() < 100) pokemon.setLevel(100);
         String item = TYPE_BOOSTERS.getOrDefault(pokemon.getPrimaryType().getShowdownId(), "none");

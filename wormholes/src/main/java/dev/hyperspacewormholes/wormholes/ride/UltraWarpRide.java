@@ -299,7 +299,7 @@ public final class UltraWarpRide {
         travel(player, arrival, WormholeExits.openReturnWormhole(arrival, home, WormholeType.BLUE, player));
     }
 
-    static void arriveNearStructure(ServerPlayer player, StructureWormholes.Target target) {
+    static void arriveNearStructure(ServerPlayer player, StructureWormholes.Target target, WormholeKind type) {
         HomePoint home = takeReturnPoint(player);
         ServerLevel level = WormholeDestinations.getLevelOrOverworld(player.server, target.dimension());
         StructureWormholes.SkySpot spot = StructureWormholes.findSkySpot(level, target.pos(), level.getRandom());
@@ -309,7 +309,7 @@ public final class UltraWarpRide {
         putAwayParty(player);
         boolean mounted = mountPokemon != null && !Mounts.isTemporary(mountPokemon);
         boolean flying = mounted && Mounts.canFly(mountPokemon);
-        WormholeEntity exit = WormholeExits.openWormhole(level, spot.base(), spot.yaw(), 0f, 1f, WormholeType.PURPLE, 0, false);
+        WormholeEntity exit = WormholeExits.openWormhole(level, spot.base(), spot.yaw(), 0f, 1f, type, 0, false);
         WaysHome.track(exit, home, player, passengers, false);
         Vec3 landing = spot.pos();
         if (!flying) landing = LandingGround.findBelow(level, landing);
@@ -356,6 +356,10 @@ public final class UltraWarpRide {
         return !Mounts.allowDismount && player.isAlive() && (isRiding(player) || RiderArrival.isEmerging(player));
     }
 
+    public static void hopOffToTeleport(ServerPlayer player) {
+        if (blocksDismount(player)) Mounts.dismount(player);
+    }
+
     public static void handleRideState(ServerPlayer player, RideStatePayload state) {
         RideSession session = SESSIONS.get(player.getUUID());
         if (session == null) return;
@@ -370,6 +374,11 @@ public final class UltraWarpRide {
             if (player != null && UltraWarpRules.inWarp(player)) return false;
             freeSlot(entry.getValue());
             if (player != null) PacketDistributor.sendToPlayer(player, RideEndPayload.INSTANCE);
+            for (UUID id : entry.getValue().passengers) {
+                ServerPlayer passenger = server.getPlayerList().getPlayer(id);
+                boolean left = passenger != null && !UltraWarpRules.inWarp(passenger);
+                if (left) PacketDistributor.sendToPlayer(passenger, RideEndPayload.INSTANCE);
+            }
             return true;
         });
 

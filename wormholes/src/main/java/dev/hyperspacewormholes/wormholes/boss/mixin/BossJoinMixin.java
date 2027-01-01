@@ -11,7 +11,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(BattleBuilder.class)
+// Asymmetric Battles starts its own battle here, so ours has to go first
+@Mixin(value = BattleBuilder.class, priority = 900)
 public abstract class BossJoinMixin {
     @Inject(method = "pve", at = @At("HEAD"), cancellable = true, remap = false)
     private void hyperspace_wormholes$joinBoss(ServerPlayer player, PokemonEntity entity, UUID lead, BattleFormat format, boolean clone,
@@ -22,6 +23,6 @@ public abstract class BossJoinMixin {
             return;
         }
         Boss boss = Bosses.get(entity);
-        if (boss != null) cir.setReturnValue(boss.join(player, lead));
+        if (boss != null) cir.setReturnValue(boss.joinBySendingOut(player, lead));
     }
 }

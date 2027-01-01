@@ -10,40 +10,30 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 final class NecrozmaTrainers {
-    private static final int MAX_PARTY = 4;
     private static final double NEARBY_RANGE = 160;
 
     private final ServerLevel level;
     private final Vec3 centre;
-    private final Set<UUID> ready = new LinkedHashSet<>();
-    private final List<UUID> fighting = new ArrayList<>();
+    private final BossParty party;
     private UUID challenger;
 
-    NecrozmaTrainers(ServerLevel level, Vec3 centre) {
+    NecrozmaTrainers(ServerLevel level, Vec3 centre, BossDef def) {
         this.level = level;
         this.centre = centre;
+        this.party = new BossParty(level, def, this::getNearby);
     }
 
     void markReady(ServerPlayer player) {
-        if (!BossArena.canReadyUp(player)) return;
-        if (!ready.contains(player.getUUID()) && ready.size() >= MAX_PARTY) return;
-        ready.add(player.getUUID());
-
-        List<ServerPlayer> nearby = getNearby();
-        BossArena.announceReady(nearby, player, ready.size(), Math.min(MAX_PARTY, nearby.size()));
+        party.markReady(player);
     }
 
     boolean areAllReady() {
-        List<ServerPlayer> nearby = getNearby();
-        ready.removeIf(id -> nearby.stream().noneMatch(player -> player.getUUID().equals(id)));
-        return !ready.isEmpty() && ready.size() >= Math.min(MAX_PARTY, nearby.size());
+        return party.areAllReady();
     }
 
     void startFighting() {
-        fighting.clear();
-        fighting.addAll(ready);
-        ready.clear();
-        challenger = fighting.getFirst();
+        party.startFighting();
+        challenger = getPresent().getFirst().getUUID();
     }
 
     void setChallenger(ServerPlayer player) {
@@ -57,30 +47,25 @@ final class NecrozmaTrainers {
     }
 
     boolean isFighting(ServerPlayer player) {
-        return fighting.contains(player.getUUID());
+        return party.isFighting(player);
     }
 
     int count() {
-        return fighting.size();
+        return party.count();
     }
 
     void clear() {
-        fighting.clear();
+        party.clear();
     }
 
     List<ServerPlayer> getPresent() {
-        List<ServerPlayer> players = new ArrayList<>();
-        for (UUID id : fighting) {
-            Player player = level.getPlayerByUUID(id);
-            if (player != null && player.isAlive() && !player.isSpectator()) players.add((ServerPlayer) player);
-        }
-        return players;
+        return party.getPresent();
     }
 
     Map<ServerPlayer, NecrozmaSpots.Seat> findSeats(NecrozmaSpots spots) {
-        List<NecrozmaSpots.Seat> seats = spots.findSeats(fighting.size(), fighting.indexOf(challenger));
+        List<NecrozmaSpots.Seat> seats = spots.findSeats(party.count(), party.getNumber(challenger));
         Map<ServerPlayer, NecrozmaSpots.Seat> found = new LinkedHashMap<>();
-        for (ServerPlayer player : getPresent()) found.put(player, seats.get(fighting.indexOf(player.getUUID())));
+        for (ServerPlayer player : getPresent()) found.put(player, seats.get(party.getNumber(player.getUUID())));
         return found;
     }
 

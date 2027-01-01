@@ -11,7 +11,7 @@ import net.minecraft.sounds.*;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.level.*;
 import net.minecraft.world.phys.*;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -71,10 +71,22 @@ public class Portals {
     }
 
     public static boolean fits(Level level, Vec3 portalBase, Vec3 normal) {
+        return level.noCollision(getBox(portalBase, normal));
+    }
+
+    private static AABB getBox(Vec3 portalBase, Vec3 normal) {
         Vec3 base = portalBase.add(0, LIFT, 0);
         Vec3 side = new Vec3(-normal.z, 0, normal.x).scale(WIDTH / 2);
-        return level.noCollision(new AABB(base.add(side).add(normal.scale(0.2)),
-                base.subtract(side).subtract(normal.scale(0.2)).add(0, HEIGHT, 0)));
+        return new AABB(base.add(side).add(normal.scale(0.2)),
+                base.subtract(side).subtract(normal.scale(0.2)).add(0, HEIGHT, 0));
+    }
+
+    static boolean isAimingAtReturnPortal(ServerPlayer player) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 reach = eye.add(player.getLookAngle().scale(player.blockInteractionRange()));
+        ClipContext line = new ClipContext(eye, reach, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player);
+        Vec3 end = player.level().clip(line).getLocation();
+        return returnPortals.values().stream().anyMatch(portal -> getBox(portal.base, portal.normal).clip(eye, end).isPresent());
     }
 
     public static boolean isOpenAt(ServerLevel level, Vec3 base) {

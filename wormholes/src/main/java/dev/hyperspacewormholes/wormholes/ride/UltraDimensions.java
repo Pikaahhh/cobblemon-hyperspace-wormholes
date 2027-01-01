@@ -9,13 +9,14 @@ import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -72,15 +73,37 @@ public final class UltraDimensions {
         return true;
     }
 
-    // Everything in our dimensions generates the same again. Nobody can build there in survival and the way home is saved
-    // with the player, so this only loses what's been left lying around
+    // Our dimensions generate the same again and the way home is saved with the player. Without a datapack nobody can build
+    // there in survival either, so this only loses what's been left lying around
     private static void wipeDimensions(MinecraftServer server) {
-        Path folder = server.getWorldPath(LevelResource.ROOT).resolve("dimensions").resolve(Wormholes.MOD_ID);
-        if (!Files.isDirectory(folder)) return;
+        Path root = server.getWorldPath(LevelResource.ROOT);
+        Path folder = root.resolve("dimensions").resolve(Wormholes.MOD_ID);
+        List<Path> kept = UltraWorlds.getKeptBuiltIns().stream().map(world -> DimensionType.getStorageFolder(world, root)).toList();
+        if (Files.isDirectory(folder)) {
+            try (Stream<Path> worlds = Files.list(folder)) {
+                for (Path world : worlds.toList()) {
+                    if (!kept.contains(world)) delete(world);
+                }
+            } catch (IOException e) {
+                Wormholes.LOGGER.error("Couldn't wipe the Ultra dimensions at {}", folder, e);
+            }
+        }
+
+        for (ResourceKey<Level> world : UltraWorlds.getResettingCustomWorlds(server)) {
+            Path worldFolder = DimensionType.getStorageFolder(world, root);
+            try {
+                // The build only gets placed again once data is gone. Another world can be inside this folder, so the rest stays
+                for (String part : List.of("data", "region", "entities", "poi")) delete(worldFolder.resolve(part));
+            } catch (IOException e) {
+                Wormholes.LOGGER.error("Couldn't reset {}", world.location(), e);
+            }
+        }
+    }
+
+    private static void delete(Path folder) throws IOException {
+        if (!Files.exists(folder)) return;
         try (Stream<Path> files = Files.walk(folder)) {
             for (Path file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
-        } catch (IOException e) {
-            Wormholes.LOGGER.error("Couldn't wipe the Ultra dimensions at {}", folder, e);
         }
     }
 

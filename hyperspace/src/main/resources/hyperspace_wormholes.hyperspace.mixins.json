@@ -25,6 +25,7 @@
     "BattleMusicControllerMixin",
     "BattleOverlayMixin",
     "ParticleEngineMixin",
+    "FabulousLayersMixin",
     "EdgeBlockChangeMixin",
     "MinecraftAccessor",
     "MoveTileMixin",

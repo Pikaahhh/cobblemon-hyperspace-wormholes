@@ -142,21 +142,19 @@ public class Spawns {
 
     private static boolean spawnWild(ServerLevel level, ServerPlayer player, WorldData.Trip trip) {
         RandomSource random = level.getRandom();
-        BlockPos pos = SpawnSpots.findNear(level, player.blockPosition(), random);
-        if (pos == null) return false;
         SpawnPool pool = SpawnPool.get(trip).filterFor(player);
         SpawnEntry picked = pool.pick(trip.rarity, random);
         if (picked == null) return false;
-        if (pool.isRare(picked) && random.nextFloat() < HERD_CHANCE) return spawnHerd(level, picked, pos, trip, random);
+        if (pool.isRare(picked) && random.nextFloat() < HERD_CHANCE) return spawnHerd(level, picked, player.blockPosition(), trip, random);
 
         Pokemon pokemon = picked.create(DonutBoosts.rollWildLevel(trip.getStarsOrOne(), random), random);
         rollAlpha(level.getServer(), pokemon, picked, trip.alphaChance, random);
         rollShiny(pokemon, picked, trip, Math.max(1f, Cobblemon.INSTANCE.getConfig().getShinyRate()), random);
         if (!picked.has(PokemonProperties::getScaleModifier)) trip.powers.applySize(pokemon, random);
-        return spawnAt(level, pokemon, pos, random) != null;
+        return spawnNear(level, pokemon, player.blockPosition(), random) != null;
     }
 
-    private static boolean spawnHerd(ServerLevel level, SpawnEntry picked, BlockPos pos, WorldData.Trip trip, RandomSource random) {
+    private static boolean spawnHerd(ServerLevel level, SpawnEntry picked, BlockPos centre, WorldData.Trip trip, RandomSource random) {
         float shinyRate = Math.max(1f, Cobblemon.INSTANCE.getConfig().getShinyRate());
         Pokemon leader = picked.create(DonutBoosts.getMaxLevel(trip.getStarsOrOne()), random);
         rollAlpha(level.getServer(), leader, picked, 1, random);
@@ -165,20 +163,18 @@ public class Spawns {
             PokemonProperties.Companion.parse("held_item=cobblemon:" + type + "_gem").apply(leader);
         }
         rollShiny(leader, picked, trip, shinyRate, random);
-        PokemonEntity leaderEntity = spawnAt(level, leader, pos, random);
+        PokemonEntity leaderEntity = spawnNear(level, leader, centre, random);
         if (leaderEntity == null) return false;
 
         List<SpawnEntry> followerEntries = getHerdEntries(picked);
         int followers = 3 + random.nextInt(3);
         for (int i = 0; i < followers; i++) {
-            BlockPos followerPos = SpawnSpots.findNear(level, pos, random);
-            if (followerPos == null) continue;
             SpawnEntry followerEntry = followerEntries.get(random.nextInt(followerEntries.size()));
             Pokemon follower = followerEntry.create(DonutBoosts.rollWildLevel(trip.getStarsOrOne(), random), random);
             rollShiny(follower, followerEntry, trip, shinyRate, random);
             if (!followerEntry.has(PokemonProperties::getScaleModifier)) trip.powers.applySize(follower, random);
             follower.getPersistentData().putUUID(HERD_LEADER, leaderEntity.getUUID());
-            spawnAt(level, follower, followerPos, random);
+            spawnNear(level, follower, leaderEntity.blockPosition(), random);
         }
         return true;
     }
@@ -209,12 +205,17 @@ public class Spawns {
         if (!entry.has(PokemonProperties::getShiny) && random.nextFloat() < Math.max(1, trip.shinyRolls) / oneIn) pokemon.setShiny(true);
     }
 
-    static @Nullable PokemonEntity spawnAt(ServerLevel level, Pokemon pokemon, BlockPos pos, RandomSource random) {
-        pokemon.getPersistentData().putLong(BORN, level.getGameTime());
+    private static @Nullable PokemonEntity spawnNear(ServerLevel level, Pokemon pokemon, BlockPos centre, RandomSource random) {
         PokemonEntity entity = new PokemonEntity(level, pokemon, CobblemonEntities.POKEMON);
-        entity.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, random.nextFloat() * 360f, 0f);
-        if (level.addFreshEntity(entity)) return entity;
+        BlockPos pos = SpawnSpots.findNear(level, centre, entity.getDimensions(entity.getPose()), random);
+        if (pos != null && spawnAt(level, entity, pos, random)) return entity;
         return null;
+    }
+
+    static boolean spawnAt(ServerLevel level, PokemonEntity entity, BlockPos pos, RandomSource random) {
+        entity.getPokemon().getPersistentData().putLong(BORN, level.getGameTime());
+        entity.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, random.nextFloat() * 360f, 0f);
+        return level.addFreshEntity(entity);
     }
 
     private static void followHerds(ServerLevel level) {

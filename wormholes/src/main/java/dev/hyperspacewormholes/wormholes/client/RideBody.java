@@ -96,8 +96,9 @@ public final class RideBody {
         Entity body = getVehicleOrSelf(player);
         float size = Math.max(WarpEntryClose.getLegendScale(partialTick), 1e-4f);
         float roll = RideClient.getRoll(partialTick);
-        boolean shrinks = size < 1f && (entity == body || entity.getVehicle() == body);
-        boolean banks = Math.abs(roll) >= 0.05f && (entity == player || entity == body);
+        boolean isAboard = entity == body || entity.getVehicle() == body;
+        boolean shrinks = size < 1f && isAboard;
+        boolean banks = Math.abs(roll) >= 0.05f && isAboard;
         if (!shrinks && !banks) return;
 
         // Turn everyone around the middle of the legendary or the rider slides off

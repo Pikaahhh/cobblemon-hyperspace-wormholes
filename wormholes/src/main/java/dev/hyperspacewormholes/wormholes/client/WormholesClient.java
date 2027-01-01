@@ -59,7 +59,9 @@ public class WormholesClient {
         BurnsSkyClient.register();
         BossClient.register();
         Packets.onClient(BossHudPayload.TYPE, BossHud::receive);
+        Packets.onClient(BossAlliesPayload.TYPE, BossAlliesHud::receive);
         BossHud.register();
+        BossAlliesHud.register();
         Cinematics.register();
         Packets.onClient(NecrozmaScenePayload.TYPE, Cinematics::receive);
         UltraWorldMusic.register();

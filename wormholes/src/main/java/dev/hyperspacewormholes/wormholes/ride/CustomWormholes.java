@@ -9,6 +9,7 @@ import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.util.ExtraCodecs.TagOrElementLocation;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -42,8 +43,15 @@ public final class CustomWormholes {
     private static void check(MinecraftServer server, ResourceLocation id, JsonObject json) {
         if (!isOurs(id)) {
             CustomWormhole wormhole = CustomWormhole.parse(id, json);
-            if (server.getLevel(wormhole.dimension()) != null) return;
-            throw new IllegalArgumentException("there's no dimension called " + wormhole.dimension().location());
+            if (server.getLevel(wormhole.dimension()) == null) {
+                throw new IllegalArgumentException("there's no dimension called " + wormhole.dimension().location());
+            }
+            for (TagOrElementLocation structure : wormhole.structures()) {
+                if (StructureWormholes.generates(server, structure)) continue;
+                Wormholes.LOGGER.warn("Wormhole {} can't lead to {} because it doesn't generate anywhere. Is its mod installed?",
+                        id, structure);
+            }
+            return;
         }
         readColour(json);
         if (Arrays.stream(WormholeType.values()).noneMatch(type -> type.colourName().equals(id.getPath()))) {
@@ -91,11 +99,12 @@ public final class CustomWormholes {
     }
 
     static List<ResourceKey<Level>> getWorlds() {
-        return wormholes.stream().map(CustomWormhole::dimension).distinct().toList();
+        return wormholes.stream().filter(wormhole -> !wormhole.leadsToStructures()).map(CustomWormhole::dimension).distinct().toList();
     }
 
     static @Nullable CustomWormhole getLeadingTo(ResourceKey<Level> world) {
-        return wormholes.stream().filter(wormhole -> wormhole.dimension() == world).findFirst().orElse(null);
+        return wormholes.stream().filter(wormhole -> !wormhole.leadsToStructures() && wormhole.dimension() == world)
+                .findFirst().orElse(null);
     }
 
     public static boolean isCustomWorld(Level level) {

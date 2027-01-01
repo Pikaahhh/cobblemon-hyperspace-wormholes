@@ -327,7 +327,7 @@ public class WormholeEntity extends Entity {
         setRings(tag.getInt("Rings"));
         // Older worlds saved a number
         if (tag.contains("Kind")) entityData.set(KIND, tag.getString("Kind"));
-        else setKind(WormholeType.byId(tag.getInt("Type")));
+        else setKind(WormholeType.bySavedId(tag.getInt("Type")));
         singleUse = tag.getBoolean("SingleUse");
         setLifetime(tag.getInt("LifeLeft"));
         commanded = tag.getBoolean("Commanded");

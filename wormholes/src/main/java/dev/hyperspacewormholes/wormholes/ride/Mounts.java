@@ -5,12 +5,17 @@ import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties;
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
+import com.cobblemon.mod.common.api.riding.RidingProperties;
 import com.cobblemon.mod.common.api.riding.RidingStyle;
+import com.cobblemon.mod.common.api.riding.Seat;
 import com.cobblemon.mod.common.api.riding.behaviour.RidingBehaviourSettings;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
+import com.cobblemon.mod.common.pokemon.FormData;
 import com.cobblemon.mod.common.pokemon.Pokemon;
+import com.cobblemon.mod.common.pokemon.Species;
 import com.cobblemon.mod.common.pokemon.SpeciesAdditions;
 import dev.hyperspacewormholes.wormholes.WormholeConfig;
+import dev.hyperspacewormholes.wormholes.mixin.FormDataAccessor;
 import java.util.*;
 import java.util.stream.Stream;
 import kotlin.Unit;
@@ -32,6 +37,8 @@ public final class Mounts {
             Map<RidingStyle, RidingBehaviourSettings> riding = PokemonSpecies.getByName("necrozma").getRiding().getBehaviours();
             RidingBehaviourSettings landRiding = PokemonSpecies.getByName("solgaleo").getRiding().getBehaviours().get(RidingStyle.LAND);
             if (riding != null && landRiding != null) riding.putIfAbsent(RidingStyle.LAND, landRiding);
+            addPassengerSeats();
+            flyLikeLunala();
         });
         CobblemonEvents.SELECT_DRIVER.subscribe(Priority.NORMAL, event -> {
             for (LivingEntity passenger : event.getOptions()) {
@@ -40,6 +47,29 @@ public final class Mounts {
                 if (drives && UltraWarpRules.inWarp(mount)) event.suggest(player, 0);
             }
         });
+    }
+
+    // Mega Showdown's Dawn Wings hovers around like you do in Creative
+    private static void flyLikeLunala() {
+        Species necrozma = PokemonSpecies.getByName("necrozma");
+        RidingBehaviourSettings lunalaFlight = PokemonSpecies.getByName("lunala").getRiding().getBehaviours().get(RidingStyle.AIR);
+        Map<RidingStyle, RidingBehaviourSettings> behaviours = necrozma.getRiding().getBehaviours();
+        if (behaviours == null || lunalaFlight == null) return;
+        Map<RidingStyle, RidingBehaviourSettings> riding = new HashMap<>(behaviours);
+        riding.put(RidingStyle.AIR, lunalaFlight);
+        for (FormData form : necrozma.getForms()) {
+            if (!form.getAspects().contains("dawn-fusion") || form.getRiding() != necrozma.getRiding()) continue;
+            ((FormDataAccessor) (Object) form).hyperspace_wormholes$setRiding(new RidingProperties(
+                    necrozma.getRiding().getSeats(), necrozma.getRiding().getConditions(), riding));
+        }
+    }
+
+    private static void addPassengerSeats() {
+        List<Seat> seats = PokemonSpecies.getByName("necrozma").getRiding().getSeats();
+        List<Seat> solgaleoSeats = PokemonSpecies.getByName("solgaleo").getRiding().getSeats();
+        if (!seats.isEmpty() && seats.size() < solgaleoSeats.size()) {
+            seats.addAll(solgaleoSeats.subList(seats.size(), solgaleoSeats.size()));
+        }
     }
 
     static @Nullable Pokemon createTemporaryMount(ServerPlayer player) {
@@ -58,8 +88,7 @@ public final class Mounts {
     }
 
     public static boolean isAllowedMount(Pokemon pokemon) {
-        if (!WormholeConfig.get().allowedMounts.contains(pokemon.getSpecies().getResourceIdentifier().toString())) return false;
-        return getLegend(pokemon) != RideLegend.NECROZMA;
+        return WormholeConfig.get().allowedMounts.contains(pokemon.getSpecies().getResourceIdentifier().toString());
     }
 
     private static List<Pokemon> getPartyMounts(ServerPlayer player) {

@@ -10,18 +10,22 @@ import com.google.common.collect.Iterables;
 import dev.hyperspacewormholes.Packets;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.boss.*;
+import dev.hyperspacewormholes.wormholes.client.cinematic.*;
 import dev.hyperspacewormholes.wormholes.network.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.network.chat.*;
 import net.minecraft.world.entity.Entity;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 public final class BossClient {
     private static final Map<UUID, Integer> ENTITY_IDS = new ConcurrentHashMap<>();
     private static final Map<Integer, BossCamera> CAMERAS = new ConcurrentHashMap<>();
     private static volatile int waitState;
+    private static boolean isSeenSent;
 
     public static void register() {
         Packets.onClient(BossLinkPayload.TYPE, payload -> setLink(payload.pokemon(), payload.entityId()));
@@ -35,6 +39,7 @@ public final class BossClient {
         Packets.onClient(BossSlotsPayload.TYPE, payload -> setWildSlots(payload.count()));
         // Nothing to do here but the server still sends it
         Packets.onClient(BossBanPayload.TYPE, payload -> {});
+        WormholesClient.onTick(BossClient::tellWhenSeen);
         WormholesClient.onDisconnect(() -> {
             ENTITY_IDS.clear();
             CAMERAS.clear();
@@ -62,10 +67,27 @@ public final class BossClient {
         return CAMERAS.get(boss.getId());
     }
 
+    private static void tellWhenSeen(Minecraft mc) {
+        if (waitState != BossWaitPayload.PLAYERS) isSeenSent = false;
+        if (waitState != BossWaitPayload.PLAYERS || isSeenSent || !hasSeenEverything(mc)) return;
+        isSeenSent = true;
+        PacketDistributor.sendToServer(new BossSeenPayload());
+    }
+
+    private static boolean hasSeenEverything(Minecraft mc) {
+        if (mc.player == null || CobblemonClient.INSTANCE.getBattle() == null || mc.screen instanceof ReceivingLevelScreen) return false;
+        if (BossTransition.hidesUi() || UltraBurstCinematic.isShowing() || Cinematics.isShowing()) return false;
+        return mc.level.hasChunkAt(mc.player.blockPosition());
+    }
+
     public static @Nullable MutableComponent getWaitHint() {
         ClientBattle battle = CobblemonClient.INSTANCE.getBattle();
-        if (waitState != BossWaitPayload.PICKS) return null;
         if (battle == null || battle.getMustChoose() || battle.getSpectating()) return null;
+        if (waitState == BossWaitPayload.PLAYERS && isSeenSent) {
+            return Component.translatableWithFallback("hyperspace_wormholes.boss.waiting_players",
+                    "Waiting for everyone to be ready…");
+        }
+        if (waitState != BossWaitPayload.PICKS) return null;
         return Component.translatableWithFallback("hyperspace_wormholes.boss.waiting_picks",
                 "Waiting for all moves to be selected…");
     }

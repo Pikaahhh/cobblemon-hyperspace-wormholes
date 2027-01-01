@@ -3,7 +3,7 @@ package dev.hyperspacewormholes.hyperspace;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.wormholes.*;
 import dev.hyperspacewormholes.wormholes.modes.HwModes;
-import java.util.List;
+import java.util.*;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,8 +17,11 @@ import net.minecraft.world.level.Level;
 public class DistortionSplicer extends Item {
     private static final int MIN_SECONDS = 90, MAX_SECONDS = 300;
     private static final int USES = 4;
+    private static final int HOLD_TICKS = 10;
     private static final float HEALTH_LOST = 0.5f, ARMOUR_LOST = 0.35f;
     private static final float HOOPA_CHANCE = 0.05f;
+
+    private static final Map<Player, Integer> LAST_CLICKS = new WeakHashMap<>();
 
     public DistortionSplicer(Properties properties) {
         super(properties.durability(USES).rarity(Rarity.EPIC));
@@ -34,8 +37,10 @@ public class DistortionSplicer extends Item {
 
         if (inHyperspace) {
             if (!HoopaEvent.splice(user)) {
-                user.sendSystemMessage(Component.literal("You cant go to Hyperspace Hyperspace, that isn't a thing!")
-                        .withStyle(ChatFormatting.RED));
+                if (!isHolding(user) && Portals.isAimingAtReturnPortal(user)) {
+                    user.sendSystemMessage(Component.literal("You can't go to Hyperspace Hyperspace, that isn't a thing!")
+                            .withStyle(ChatFormatting.RED));
+                }
                 return fail;
             }
         } else if (!spliceNearby(user)) {
@@ -51,6 +56,13 @@ public class DistortionSplicer extends Item {
         boolean hoopa = target instanceof PokemonEntity pokemon && PokemonEntry.matches(pokemon.getPokemon(), "hoopa");
         if (hoopa && Hyperspace.inHyperspace(target)) return InteractionResult.SUCCESS;
         return InteractionResult.PASS;
+    }
+
+    // Holding right click uses it again every few ticks
+    private static boolean isHolding(ServerPlayer player) {
+        int now = player.server.getTickCount();
+        Integer lastClick = LAST_CLICKS.put(player, now);
+        return lastClick != null && now - lastClick <= HOLD_TICKS;
     }
 
     private static boolean spliceNearby(ServerPlayer player) {

@@ -275,6 +275,10 @@ globalThis.hwBoss ??= (function () {
         if (stat in boosts) boosts[stat] = clamp(boosts[stat] + Number(by), -6, 6);
       }
     },
+    resetBoosts(id) {
+      const { boosts } = pools.get(id);
+      for (const stat of STATS) boosts[stat] = 0;
+    },
     status: id => battles(id).map(([bid, b]) => bid + '=' + stateOf(b) + '=' + b.turn + (b.hwError ? '=error' : '')).join(';'),
     takeError(battleId) {
       const b = battleOf(battleId);

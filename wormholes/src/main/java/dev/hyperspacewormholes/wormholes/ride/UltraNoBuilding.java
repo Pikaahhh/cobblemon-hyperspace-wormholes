@@ -23,6 +23,6 @@ public final class UltraNoBuilding {
     }
 
     public static boolean blocksInUltraSpace(@Nullable Player player, Level level) {
-        return UltraDimensions.isUltra(level) && (player == null || !player.isCreative());
+        return UltraDimensions.isUltra(level) && !UltraWorlds.allowsBuilding(level) && (player == null || !player.isCreative());
     }
 }

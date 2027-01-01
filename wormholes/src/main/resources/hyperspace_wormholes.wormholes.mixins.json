@@ -10,6 +10,7 @@
     "EntitySectionSnapshotMixin",
     "TrackedEntityMixin",
     "ServerGamePacketListenerMixin",
+    "ServerPlayerTeleportMixin",
     "LivingEntityMixin",
     "PlayerMixin",
     "RidingTakeOffMixin",
@@ -29,6 +30,8 @@
     "UltraNoUseOnMixin",
     "BattleSoundRangeMixin",
     "ChunkMapAccessor",
+    "FormDataAccessor",
+    "OwnBattleMixin",
     "OwnSensorsMixin",
     "OwnOrbMixin",
     "OwnPacketsMixin",
@@ -37,6 +40,7 @@
     "OwnServerLevelMixin",
     "OwnSpectateMixin",
     "OwnTargetingMixin",
+    "OwnTaskMixin",
     "OwnTraceMixin",
     "OwnTrackingMixin",
     "WormholesAdvancementsMixin",
@@ -54,6 +58,7 @@
     "GameRendererMixin",
     "LivingEntityRendererMixin",
     "MusicManagerMixin",
+    "PlayerRidingPoseMixin",
     "PosableModelMixin",
     "VaryingRenderableResolverMixin",
     "MinecraftLevelChangeSoundMixin",
@@ -76,7 +81,10 @@
     "BattleMusicKeepThemeMixin",
     "BossBarMixin",
     "BossTileMixin",
-    "BattleCameraMixin"
+    "BattleCameraMixin",
+    "ExtrasFieldMixin",
+    "ExtrasStatStageMixin",
+    "ExtrasTurnCounterMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -36,7 +36,7 @@ final class BossHealth {
 
     private int calculateMaxHp() {
         int fighting = (int) boss.trainers.stream().filter(trainer -> trainer.battle == null || trainer.isInBattle()).count();
-        int count = Mth.clamp(fighting, 1, boss.getMaxTrainers());
+        int count = Mth.clamp(fighting, 1, boss.def.getMaxTrainers());
         double multiplier = boss.hpPerTrainer * count;
         List<Double> scaling = boss.def.scaling;
         if (!scaling.isEmpty()) multiplier = scaling.get(Math.min(count, scaling.size()) - 1);

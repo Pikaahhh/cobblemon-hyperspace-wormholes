@@ -20,9 +20,13 @@ import net.minecraft.commands.synchronization.*;
 import net.minecraft.core.*;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.InteractionResult;
@@ -41,6 +45,7 @@ import net.neoforged.bus.api.*;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.player.*;
@@ -224,6 +229,7 @@ public class Wormholes {
 
         registerPackets();
         registerCommands();
+        modBus.addListener(Wormholes::addPurplePack);
 
         UltraBeastSpawns.register();
         NaturalLegendaries.register();
@@ -261,6 +267,12 @@ public class Wormholes {
         registerEvents();
     }
 
+    private static void addPurplePack(AddPackFindersEvent event) {
+        event.addPackFinders(id("resourcepacks/purple_wormholes"), PackType.SERVER_DATA,
+                Component.translatable("hyperspace_wormholes.pack.purple_wormholes"),
+                PackSource.create(PackSource.NO_DECORATION, false), false, Pack.Position.TOP);
+    }
+
     private static void registerPackets() {
         Packets.toClient(RideStartPayload.TYPE, RideStartPayload.CODEC);
         Packets.toClient(RideEndPayload.TYPE, RideEndPayload.CODEC);
@@ -277,6 +289,7 @@ public class Wormholes {
         Packets.toClient(UltraBurstPayload.TYPE, UltraBurstPayload.CODEC);
         Packets.toClient(BossTransitionPayload.TYPE, BossTransitionPayload.CODEC);
         Packets.toClient(BossHudPayload.TYPE, BossHudPayload.CODEC);
+        Packets.toClient(BossAlliesPayload.TYPE, BossAlliesPayload.CODEC);
         Packets.toClient(NecrozmaScenePayload.TYPE, NecrozmaScenePayload.CODEC);
         Packets.toClient(BurnsSkyPayload.TYPE, BurnsSkyPayload.CODEC);
         Packets.toClient(BurnsSkyStopPayload.TYPE, BurnsSkyStopPayload.CODEC);

@@ -1,5 +1,7 @@
 package dev.hyperspacewormholes.wormholes.boss;
 
+import com.cobblemon.mod.common.api.Priority;
+import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
@@ -8,6 +10,8 @@ import com.google.common.collect.Iterables;
 import dev.hyperspacewormholes.wormholes.Wormholes;
 import dev.hyperspacewormholes.wormholes.network.BossTransitionPayload;
 import java.util.List;
+import java.util.function.Predicate;
+import kotlin.Unit;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -55,6 +59,14 @@ public final class BossArena {
         int holdTicks = defaultHoldTicks;
         if (totalTicks > 0) holdTicks = Math.max(1, totalTicks - FLASH_TICKS - CLOSE_TICKS - OPEN_TICKS);
         return new BossTransitionPayload(false, FLASH_TICKS, CLOSE_TICKS, holdTicks, OPEN_TICKS, 0);
+    }
+
+    public static void blockSendOuts(Predicate<ServerPlayer> isOpening) {
+        CobblemonEvents.POKEMON_SENT_PRE.subscribe(Priority.HIGHEST, event -> {
+            ServerPlayer owner = event.getPokemon().getOwnerPlayer();
+            if (owner != null && !isInBattle(owner) && isOpening.test(owner)) event.cancel();
+            return Unit.INSTANCE;
+        });
     }
 
     public static void recallPokemon(List<ServerPlayer> players) {

@@ -94,6 +94,11 @@ public final class BossDef {
         return variants.getOrDefault(name, Variant.NONE);
     }
 
+    public int getMaxTrainers() {
+        if (maxTrainers > 0) return maxTrainers;
+        return Math.max(1, BossConfig.get().maxTrainers);
+    }
+
     public double getHpPerTrainer() {
         if (hpPerTrainer > 0) return hpPerTrainer;
         return BossConfig.get().hpPerTrainer;

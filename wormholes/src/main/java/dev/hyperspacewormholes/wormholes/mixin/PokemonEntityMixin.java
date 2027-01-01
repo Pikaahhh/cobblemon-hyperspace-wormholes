@@ -65,6 +65,6 @@ public abstract class PokemonEntityMixin {
 
     @WrapMethod(method = "dropAllDeathLoot")
     private void hyperspace_wormholes$onlyTheirs(ServerLevel level, DamageSource source, Operation<Void> original) {
-        OwnEncounters.runForOwner((PokemonEntity) (Object) this, () -> original.call(level, source));
+        OwnEncounters.runForViewerOf((PokemonEntity) (Object) this, () -> original.call(level, source));
     }
 }

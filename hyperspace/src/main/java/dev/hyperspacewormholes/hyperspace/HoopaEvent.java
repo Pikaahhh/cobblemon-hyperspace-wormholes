@@ -2,7 +2,7 @@ package dev.hyperspacewormholes.hyperspace;
 
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import dev.hyperspacewormholes.Packets;
-import dev.hyperspacewormholes.wormholes.boss.Boss;
+import dev.hyperspacewormholes.wormholes.boss.*;
 import dev.hyperspacewormholes.wormholes.ride.WormholeDestinations;
 import io.netty.buffer.ByteBuf;
 import java.util.*;
@@ -40,6 +40,7 @@ public final class HoopaEvent {
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) ->
                 FIGHTS.entrySet().removeIf(each -> !tick(each.getKey(), each.getValue())));
         Scenes.removeLeftovers(TAG);
+        BossArena.blockSendOuts(player -> FIGHTS.values().stream().anyMatch(fight -> fight.isOpeningFor(player)));
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract click) -> {
             if (!(click.getEntity() instanceof ServerPlayer clicker)) return;
             for (HoopaFight fight : FIGHTS.values()) {
